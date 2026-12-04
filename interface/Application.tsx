@@ -63,7 +63,9 @@ import {
   carteStatut, changerStatut, enProductionDansLaFamille, familleEtVersion, fichierDeLaVersionSuivante, modifiable, nouveauFichier, renommage,
   STATUTS, texteDuFichier, verifierAvantEnregistrement, type ActionStatut, type FichierRecette, type Statut,
 } from "./recettes/fichiers.ts";
-import { finaliserEau, reglagesParDefaut, type ReglagesEau } from "./recettes/reglages-eau.ts";
+import { contexteEau, finaliserEau, reglagesParDefaut, type ReglagesEau } from "./recettes/reglages-eau.ts";
+import { creeUneVersion } from "./recettes/nouvelle-version.ts";
+import { NouvelleVersion } from "./pages/NouvelleVersion.tsx";
 import type { Badge } from "./recettes/liste.ts";
 import { telecharger } from "./telecharger.ts";
 
@@ -141,6 +143,8 @@ export function Application() {
   const [annonce, setAnnonce] = useState<{ texte: string; alerte: boolean } | null>(null);
   /** Les questions sur le statut : recette figée (« créer la version suivante ? »), passage en production, archivage. */
   const [question, setQuestion] = useState<{ fichier: string; quoi: "figee" | "production" | "archivee" } | null>(null);
+  /** La fenêtre « Enregistrer la version 4 ? » : le fichier de la nouvelle version qui attend d'être confirmée. */
+  const [aConfirmer, setAConfirmer] = useState<string | null>(null);
   const recettes = fichiers;
 
   // ── Les réglages et le matériel (étape 7) : des documents gardés sur l'appareil et synchronisés avec le Nextcloud ──
@@ -672,14 +676,24 @@ export function Application() {
     const b = brouillonDe(fichier);
     if (b) changerBrouillons((x) => ({ ...x, [fichier]: { ...b, reglages: g } }));
   };
-  const enregistrer = (fichier: string) => {
+  /**
+   * « Enregistrer », dans l'éditeur. Quand l'enregistrement crée une nouvelle version, la fenêtre montre d'abord ce
+   * qui change ; un brouillon ou un essai existant s'enregistre d'un geste (ticket n° 5, décidé le 4 décembre 2026).
+   */
+  const demanderEnregistrement = (fichier: string) => {
     const b = brouillonDe(fichier);
-    if (!b) return;
+    if (b && creeUneVersion(b) && fichierDe(b.origine!)) setAConfirmer(fichier);
+    else enregistrer(fichier);
+  };
+  /** Enregistre ; rend faux si rien n'a été gardé (schéma refusé, stockage plein), l'annonce dit pourquoi. */
+  const enregistrer = (fichier: string): boolean => {
+    const b = brouillonDe(fichier);
+    if (!b) return false;
     // Le traitement de l'eau s'écrit aux volumes définitifs, qu'il soit calculé ou réglé à la main.
     const finale = finaliserEau(b.recette, b.reglages, contexte);
     // Un fichier qui ne passerait pas le schéma BeerJSON n'est pas enregistré : le logiciel de brassage le refuserait.
     const verdict = verifierAvantEnregistrement(finale);
-    if (!verdict.valide) { annoncer(verdict.message, true); return; }
+    if (!verdict.valide) { annoncer(verdict.message, true); return false; }
     const e = etatRef.current;
     // Une recette retirée entre-temps par la synchronisation (supprimée ailleurs) revient, avec ses modifications.
     const existe = e.fichiers.some((x) => x.fichier === fichier);
@@ -696,7 +710,7 @@ export function Application() {
     const nomFinal = noms?.get(fichier) ?? fichier;
     if (!ecrireEtat(apres) || !garderReglages(stockageLocal(), fichier, { eau: b.reglages })) {
       annoncer("La recette n’a pas pu être gardée sur cet appareil : le stockage est plein ou refusé. Vos modifications restent dans l’éditeur.", true);
-      return;
+      return false;
     }
     if (noms) renommerReglages(stockageLocal(), noms);
     void synchroniserMaintenant();
@@ -713,6 +727,7 @@ export function Application() {
     if (b.origine || (noms && !b.nouvelle)) { ensuite.current = { adresse: fiche, remplacer: true }; window.history.back(); }
     else if (b.nouvelle) remplacer(fiche);
     else window.history.back();
+    return true;
   };
   const annuler = (fichier: string) => {
     if (modifie(fichier)) setAbandon({ fichier });
@@ -857,7 +872,7 @@ export function Application() {
         surReglages={(g) => changerReglages(adresse.fichier, g)}
         surAjouter={(quoi: QuoiAjouter) => aller({ ecran: "ajouter", fichier: adresse.fichier, onglet: adresse.onglet, quoi })}
         surAnnuler={() => annuler(adresse.fichier)}
-        surEnregistrer={() => enregistrer(adresse.fichier)}
+        surEnregistrer={() => demanderEnregistrement(adresse.fichier)}
         contexte={contexte}
         hubeau={dansLAppli()}
         annoncer={annoncer}
@@ -943,6 +958,21 @@ export function Application() {
       <main className="ecran">{ecran}</main>
       <Annonce texte={annonce?.texte ?? null} alerte={annonce?.alerte ?? false} />
       <QuestionStatut question={question} fichiers={fichiers} contexte={contexte} surFermer={() => setQuestion(null)} surPasser={passer} surNouvelleVersion={nouvelleVersion} />
+      {(() => {
+        // La version figée, telle qu'elle est gardée, face à ce qui serait écrit : l'eau aux volumes définitifs.
+        const b = aConfirmer ? brouillonDe(aConfirmer) : null;
+        const avant = b?.origine ? fichierDe(b.origine) : undefined;
+        return (
+          <NouvelleVersion
+            versions={aConfirmer && b && avant ? {
+              avant: { recette: avant.recette, version: versionDe(avant.fichier), contexte: contexteEau(reglagesDe(avant.fichier, avant.recette), contexte) },
+              apres: { recette: finaliserEau(b.recette, b.reglages, contexte), version: versionDe(aConfirmer), contexte: contexteEau(b.reglages, contexte) },
+            } : null}
+            surRetour={() => setAConfirmer(null)}
+            surEnregistrer={() => { if (aConfirmer && enregistrer(aConfirmer)) setAConfirmer(null); }}
+          />
+        );
+      })()}
       <QuestionDisparues fichiers={disparues} recettes={fichiers} dossier={connexion?.dossier ?? ""} surChoix={repondreDisparues} />
       <Fenetre ouverte={abandon !== null} titre="Abandonner les modifications ?" surFermer={() => setAbandon(null)}>
         <p>Ce que vous avez changé depuis l’ouverture de l’éditeur sera perdu.</p>

@@ -175,6 +175,14 @@ td.hors { color: var(--dn-bad); }
 .fenetre { border: 1px solid var(--dn-line); border-radius: var(--dn-radius-lg); background: var(--dn-card); color: var(--dn-ink); padding: var(--dn-space-8); width: min(440px, calc(100vw - 32px)); }
 .fenetre[open] { display: flex; flex-direction: column; gap: var(--dn-space-6); }
 .fenetre::backdrop { background: color-mix(in srgb, var(--dn-ink) 45%, transparent); }
+/* Les changements d'une nouvelle version : la liste défile dans la fenêtre, les boutons restent en vue. */
+.changements { display: flex; flex-direction: column; gap: var(--dn-space-6); min-height: 0; overflow-y: auto; }
+.changements h3 { margin: 0 0 var(--dn-space-2); }
+.changements ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dn-space-3); }
+.changements li { display: grid; grid-template-columns: 1.25em minmax(0, 1fr); column-gap: var(--dn-space-2); font-size: var(--dn-text-md); overflow-wrap: anywhere; }
+.changements .marque { grid-row: span 2; font-weight: 700; color: var(--dn-ink-2); }
+.changements .valeurs { grid-column: 2; color: var(--dn-ink-2); white-space: pre-line; }
+.changements del { text-decoration: line-through; }
 
 .annonce { position: fixed; left: 50%; bottom: max(var(--dn-space-8), env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; max-width: min(480px, calc(100vw - 32px)); padding: var(--dn-space-5) var(--dn-space-7); border-radius: var(--dn-radius-md); background: var(--dn-ink); color: var(--dn-bg); font-size: var(--dn-text-md); }
 .annonce:empty { display: none; }
