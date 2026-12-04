@@ -4,7 +4,7 @@
 // (Recette, Empâtage, Eau, Fermentation, Notes). Tout est déjà mis en mots et en nombres français ; les composants de
 // `interface/pages/` ne font que l'afficher. Modèle : le prototype (`docs/prototype.html`).
 
-import { isMass, srmToHex, toCelsius, toGrams, toLiters, toMinutes } from "#adapters";
+import { isMass, isVolume, srmToHex, toCelsius, toGrams, toLiters, toMinutes } from "#adapters";
 import type { AjoutDivers, MaterielBeerJson, RecetteBeerJson } from "./beerjson.ts";
 import type { MomentAjout } from "./ajouts.ts";
 import { dureeEbullition, momentAjout } from "./ajouts.ts";
@@ -29,6 +29,18 @@ export const formaterNombre = (valeur: number, decimales: number): string =>
 export const formaterPlato = (p: number): string => `${formaterNombre(p, 1)}\u00a0°P`;
 export const formaterLitres = (l: number): string => `${formaterNombre(l, l >= 100 ? 0 : 1)}\u00a0L`;
 export const formaterMasse = (kg: number): string => (kg >= 1 ? `${formaterNombre(kg, kg >= 100 ? 0 : 2)}\u00a0kg` : `${formaterNombre(kg * 1000, 0)}\u00a0g`);
+/** Un petit volume en millilitres, au dixième sous 10 mL ; en litres à partir d'un litre. */
+export const formaterMillilitres = (ml: number): string => (ml >= 1000 ? formaterLitres(ml / 1000) : ml < 10 && Math.round(ml) !== ml ? `${formaterNombre(ml, 1)}\u00a0mL` : `${formaterNombre(ml, 0)}\u00a0mL`);
+/**
+ * La quantité d'un divers dans l'unité de l'appli, quelle que soit celle du fichier (ticket n° 55). Le schéma admet
+ * aussi un nombre (« each »…), que les types du moteur ignorent.
+ */
+const quantiteDivers = (a: AjoutDivers["amount"]): string => {
+  if (isMass(a)) return formaterGrammes(toGrams(a));
+  if (isVolume(a)) return formaterMillilitres(toLiters(a) * 1000);
+  const n = a as { unit: string; value: number };
+  return `${formaterNombre(n.value, 0)}\u00a0${n.unit === "each" ? "unités" : n.unit}`;
+};
 export const formaterGrammes = (g: number): string => (g >= 1000 ? `${formaterNombre(g / 1000, 1)}\u00a0kg` : g < 10 && Math.round(g) !== g ? `${formaterNombre(g, 1)}\u00a0g` : `${formaterNombre(g, 0)}\u00a0g`);
 
 /** Une couleur de bière dans l'unité réglée : EBC, ou SRM (EBC / 1,97). */
@@ -157,7 +169,7 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
   const divers = (recette.ingredients.miscellaneous_additions ?? []).filter((_, i) => !traitement.has(i)).map((m: AjoutDivers): Ligne => ({
     nom: m.name,
     detail: m.timing ? libelleMoment(momentAjout(recette, m.timing), "divers") : "",
-    valeur: isMass(m.amount) ? formaterGrammes(toGrams(m.amount)) : formaterLitres(toLiters(m.amount)),
+    valeur: quantiteDivers(m.amount),
   }));
   const levures = (recette.ingredients.culture_additions ?? []).map((l): Ligne => ({
     nom: `${l.name}${l.producer ? ` · ${l.producer}` : ""}`,

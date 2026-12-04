@@ -67,6 +67,7 @@ import {
 } from "./recettes/fichiers.ts";
 import { contexteEau, finaliserEau, reglagesParDefaut, type ReglagesEau } from "./recettes/reglages-eau.ts";
 import { creeUneVersion } from "./recettes/nouvelle-version.ts";
+import { diversEnUnitesDeLAppli } from "./recettes/unites.ts";
 import { NouvelleVersion } from "./pages/NouvelleVersion.tsx";
 import type { Badge } from "./recettes/liste.ts";
 import { telecharger } from "./telecharger.ts";
@@ -587,7 +588,8 @@ export function Application() {
     const f = fichierDe(fichier);
     if (!f || !modifiable(f.statut)) return null;
     const g = reglagesDe(fichier, f.recette);
-    return { depart: f.recette, recette: f.recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g };
+    const recette = diversEnUnitesDeLAppli(f.recette);
+    return { depart: recette, recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g };
   };
 
   const modifier = (fichier: string) => {
@@ -595,12 +597,14 @@ export function Application() {
     if (!f) return;
     if (!modifiable(f.statut)) { setQuestion({ fichier, quoi: "figee" }); return; }
     const g = reglagesDe(fichier, f.recette);
-    changerBrouillons((b) => ({ ...b, [fichier]: { depart: f.recette, recette: f.recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g } }));
+    // Un divers en cuillères ou en onces passe en millilitres ou en grammes dès l'ouverture (ticket n° 55).
+    const recette = diversEnUnitesDeLAppli(f.recette);
+    changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g } }));
     aller({ ecran: "editer", fichier, onglet: adresse.ecran === "recette" ? adresse.onglet : "recette" });
   };
   const nouvelle = (depuis: string | null) => {
     const source = depuis ? trouver(depuis) : undefined;
-    const recette = source ? copierRecette(source) : recetteVide();
+    const recette = diversEnUnitesDeLAppli(source ? copierRecette(source) : recetteVide());
     const fichier = nouveauFichier(recette.name, tousLesNoms());
     const g = reglagesParDefaut(recette);
     changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: true, statut: "brouillon", reglages: g, reglagesDepart: g } }));
@@ -612,7 +616,7 @@ export function Application() {
     if (!source) return;
     setQuestion(null);
     const fichier = fichierDeLaVersionSuivante(depuis, tousLesNoms().map((f) => ({ fichier: f })));
-    const recette = copierRecette(source.recette, source.recette.name);
+    const recette = diversEnUnitesDeLAppli(copierRecette(source.recette, source.recette.name));
     const g = reglagesDe(depuis, source.recette);
     changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: true, statut: "test", reglages: g, reglagesDepart: g, origine: depuis } }));
     aller({ ecran: "editer", fichier, onglet: "recette" });
@@ -622,7 +626,7 @@ export function Application() {
   const echelle = (depuis: string, volume: number) => {
     const source = trouver(depuis);
     if (!source) return;
-    const recette = mettreALEchelle(source, volume);
+    const recette = diversEnUnitesDeLAppli(mettreALEchelle(source, volume));
     const fichier = nouveauFichier(recette.name, tousLesNoms());
     const g = reglagesDe(depuis, source);
     changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: true, statut: "brouillon", reglages: g, reglagesDepart: g } }));

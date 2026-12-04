@@ -8,6 +8,7 @@
 // essais (Node). BeerXML est simple : des éléments, du texte, pas d'espaces de noms. Les attributs sont ignorés.
 
 import { isMass, toCelsius, toKilograms, toLiters, toMinutes } from "#adapters";
+import { diversEnUnitesDeLAppli } from "./unites.ts";
 import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, etapesEbullition, momentAjout, timingDe, type MomentAjout } from "./ajouts.ts";
 import { verifierAvantEnregistrement } from "./fichiers.ts";
@@ -233,7 +234,8 @@ export function lireImport(texte: string): Importee[] {
     recettes = o.beerjson?.recipes ?? [];
     if (!recettes.length) throw new Error("Ce fichier BeerJSON ne contient aucune recette.");
   }
-  return recettes.map((recette) => {
+  // Les divers en cuillères, tasses, onces… passent en millilitres et en grammes (ticket n° 55).
+  return recettes.map(diversEnUnitesDeLAppli).map((recette) => {
     const v = verifierAvantEnregistrement(recette);
     return { recette, erreur: v.valide ? null : v.message };
   });
