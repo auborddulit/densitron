@@ -5,9 +5,11 @@ import { test } from "node:test";
 import { alertesDe, REGLES, seuilsDe } from "./alertes.ts";
 import { analyserRecette } from "./analyse.ts";
 import { preparerCarte, preparerFiche } from "./fiche.ts";
-import { exemple as recetteExemple, CONTEXTE_ESSAI, MATERIELS_ESSAI } from "./essais.ts";
+import { exemple as recetteExemple, CONTEXTE_ESSAI, EAU_ESSAI, MATERIELS_ESSAI } from "./essais.ts";
+import { recetteVide } from "./edition.ts";
+import { verifierAvantEnregistrement } from "./fichiers.ts";
 import {
-  changerReglage, changerRegle, contexteDesReglages, fusionnerReglages, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages,
+  changerReglage, changerRegle, contexteDesReglages, fusionnerReglages, lireReglagesDuTexte, PLAGES_RECETTE_NOUVELLE, REGLAGES_PAR_DEFAUT, texteDesReglages, type Reglages,
 } from "./reglages.ts";
 
 test("réglages : un fichier absent, illisible ou bizarre donne les réglages par défaut, sans tomber", () => {
@@ -129,4 +131,67 @@ test("le cahier des charges (section Eau) et CLAUDE.md décrivent le calcium min
   assert.match(eau, /calcium minimum/i);
   assert.match(eau, /50 (à|et) 150/);
   assert.match(lire("CLAUDE.md"), /calcium minimum.*calciumMinimum/is);
+});
+
+// ── Recette nouvelle (ticket n° 57) ──────────────────────────────────────────────────────────────────────────────────
+const EXEMPLES = ["brewdog-punk-ipa-2007", "cascade-pale-ale", "double-ipa-mandarina", "mosaic-smash-neipa", "oatmeal-stout", "west-coast-ipa"];
+const habitudes = (r: Reglages) => ({ volume: r.volumeHabituel, rendement: r.rendementHabituel });
+
+test("recette nouvelle : réglages jamais remplis, elle démarre à 20 L et 72 %", () => {
+  assert.equal(REGLAGES_PAR_DEFAUT.volumeHabituel, 20);
+  assert.equal(REGLAGES_PAR_DEFAUT.rendementHabituel, 72);
+  const r = recetteVide("Nouvelle recette", habitudes(lireReglagesDuTexte(null)));
+  assert.deepEqual(r.batch_size, { unit: "l", value: 20 });
+  assert.deepEqual(r.efficiency.brewhouse, { unit: "%", value: 72 });
+  assert.deepEqual(recetteVide(), r, "sans habitudes données, les mêmes chiffres");
+});
+
+test("recette nouvelle : réglages à 50 L et 78 %, elle démarre à ces chiffres, valide au schéma", () => {
+  const avecVolume = changerReglage(REGLAGES_PAR_DEFAUT, "volumeHabituel", 50);
+  const { reglages, cle } = changerReglage(avecVolume.reglages, "rendementHabituel", 78);
+  assert.deepEqual([avecVolume.cle, cle], ["volumeHabituel", "rendementHabituel"]);
+  const r = recetteVide("Nouvelle recette", habitudes(reglages));
+  assert.deepEqual(r.batch_size, { unit: "l", value: 50 });
+  assert.deepEqual(r.efficiency.brewhouse, { unit: "%", value: 78 });
+  assert.deepEqual(verifierAvantEnregistrement(r), { valide: true });
+});
+
+test("recette nouvelle : un fichier de réglages ancien, sans ces deux clés, se lit sans erreur ; hors bornes, ils y reviennent", () => {
+  const ancien = lireReglagesDuTexte(JSON.stringify({ format: "densitron-reglages", version: 1, couleur: "SRM", calciumMinimum: 100 }));
+  assert.deepEqual([ancien.couleur, ancien.calciumMinimum, ancien.volumeHabituel, ancien.rendementHabituel], ["SRM", 100, 20, 72]);
+  const lire = (volumeHabituel: unknown, rendementHabituel: unknown) => {
+    const r = lireReglagesDuTexte(JSON.stringify({ volumeHabituel, rendementHabituel }));
+    return [r.volumeHabituel, r.rendementHabituel];
+  };
+  assert.deepEqual(lire(50, 78), [50, 78]);
+  assert.deepEqual(lire("50", null), [20, 72]);
+  assert.deepEqual(lire(0, 5), [PLAGES_RECETTE_NOUVELLE.volumeHabituel[0], PLAGES_RECETTE_NOUVELLE.rendementHabituel[0]]);
+  assert.deepEqual(lire(1e9, 150), [PLAGES_RECETTE_NOUVELLE.volumeHabituel[1], PLAGES_RECETTE_NOUVELLE.rendementHabituel[1]]);
+});
+
+test("recette nouvelle : les deux réglages s'écrivent, se relisent et se fusionnent clé par clé", () => {
+  const { reglages } = changerReglage(changerReglage(REGLAGES_PAR_DEFAUT, "volumeHabituel", 50).reglages, "rendementHabituel", 78);
+  assert.match(texteDesReglages(reglages), /"volumeHabituel": 50/);
+  assert.match(texteDesReglages(reglages), /"rendementHabituel": 78/);
+  assert.deepEqual(lireReglagesDuTexte(texteDesReglages(reglages)), reglages);
+  // L'ordinateur change le volume habituel, le téléphone la couleur : chacun garde le sien.
+  const telephone = changerReglage(REGLAGES_PAR_DEFAUT, "couleur", "SRM").reglages;
+  const fusion = fusionnerReglages(telephone, reglages, ["volumeHabituel"]);
+  assert.deepEqual([fusion.couleur, fusion.volumeHabituel, fusion.rendementHabituel], ["SRM", 50, 72]);
+});
+
+test("recette nouvelle : changer ces réglages ne change ni les recettes existantes, ni leurs volumes, densités et amertumes", () => {
+  const { reglages } = changerReglage(changerReglage(REGLAGES_PAR_DEFAUT, "volumeHabituel", 50).reglages, "rendementHabituel", 78);
+  // Aucun calcul ne les lit : le contexte des calculs est le même.
+  assert.deepEqual(contexteDesReglages(reglages, MATERIELS_ESSAI), contexteDesReglages(REGLAGES_PAR_DEFAUT, MATERIELS_ESSAI));
+  for (const nom of EXEMPLES) {
+    const recette = recetteExemple(nom), avant = structuredClone(recette);
+    const calcul = (r: Reglages) => analyserRecette(recette, { ...contexteDesReglages(r, MATERIELS_ESSAI), eauParDefaut: EAU_ESSAI }).calcul;
+    const a = calcul(REGLAGES_PAR_DEFAUT), b = calcul(reglages);
+    assert.deepEqual(b.volumes, a.volumes, `${nom} : volumes`);
+    assert.deepEqual(b.densites, a.densites, `${nom} : densités`);
+    assert.deepEqual(b.amertume, a.amertume, `${nom} : amertume`);
+    assert.deepEqual(recette, avant, `${nom} : la recette elle-même`);
+    assert.deepEqual(recette.batch_size, avant.batch_size);
+  }
 });

@@ -236,3 +236,69 @@ test("eau : quand les produits cochés ne mènent pas au calcium minimum, l'ongl
   rien(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: { epsom: true, sel: true, lactique: true } }));
   rien(preparerFiche(finaliserEau(exemple("oatmeal-stout"), { auto: true, rapport: null }, CONTEXTE_DOUX), { ...CONTEXTE_DOUX, calciumMinimum: 150 }));
 });
+
+// ── Bière finie (ticket n° 57) ──────────────────────────────────────────────────────────────────────────────────────
+const avecPertesAuFermenteur = (pertes: number | null) => ({
+  ...PILOTE,
+  name: "Pilote, pertes au fermenteur",
+  equipment_items: PILOTE.equipment_items.map((e) => (e.form === "Fermenter" ? { ...e, loss: { unit: "l" as const, value: pertes ?? 0 } } : e)),
+});
+const biereFinie = (f: ReturnType<typeof preparerFiche>) => f.fermentation.volumes.find((l) => l.nom === "Bière finie (à conditionner)");
+
+test("bière finie : 1,5 L de pertes au fermenteur, une recette de 20 L, elle affiche 18,5 L", () => {
+  const r = exemple("cascade-pale-ale");
+  assert.equal(r.batch_size.value, 20);
+  const ligne = biereFinie(preparerFiche(r, { ...CONTEXTE_ESSAI, materiels: [avecPertesAuFermenteur(1.5)] }));
+  assert.ok(ligne, "la ligne est à l'onglet Fermentation");
+  assert.equal(ligne.valeur, "18,5 L");
+  assert.match(ligne.detail, /1,5 L de pertes/);
+});
+
+test("bière finie : sans pertes saisies, la ligne affiche le volume en fermenteur", () => {
+  const r = exemple("cascade-pale-ale");
+  assert.equal(biereFinie(preparerFiche(r, { ...CONTEXTE_ESSAI, materiels: [avecPertesAuFermenteur(0)] }))?.valeur, "20,0 L");
+  assert.equal(biereFinie(preparerFiche(r, { eauParDefaut: EAU_ESSAI }))?.valeur, "20,0 L", "sans matériel non plus, aucune perte n'est comptée");
+});
+
+// Relevé sur main avant le ticket n° 57 : le matériel des essais (pertes au fermenteur de 0,5 L), votre eau d'essai.
+const CHIFFRES_AVANT_57: Record<string, { meta: string; tuiles: string[]; volumes: string[] }> = {
+  "brewdog-punk-ipa-2007": {
+    meta: "American IPA (BJCP 21A) · 20,0 L · rendement 82 % · Pilote 25 L",
+    tuiles: ["16,7 °P", "4,4 °P", "6,7 %", "49 IBU", "8 EBC"],
+    volumes: ["Eau d’empâtage : 15,9 L à 71,2 °C", "Absorption du grain : 5,3 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,5 L à 78 °C", "Avant ébullition : 25,1 L · 13,5 °P", "Volume final : 20,0 L · 16,7 °P"],
+  },
+  "cascade-pale-ale": {
+    meta: "American Pale Ale (BJCP 18B) · 20,0 L · rendement 72 % · Pilote 25 L",
+    tuiles: ["13,3 °P", "2,6 °P", "5,7 %", "37 IBU", "15 EBC"],
+    volumes: ["Eau d’empâtage : 14,6 L à 72,3 °C", "Absorption du grain : 4,9 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 16,4 L à 78 °C", "Avant ébullition : 25,1 L · 10,7 °P", "Volume final : 20,0 L · 13,3 °P"],
+  },
+  "double-ipa-mandarina": {
+    meta: "Double IPA (BJCP 22A) · 22,0 L · rendement 75 % · Pilote 25 L",
+    tuiles: ["19,0 °P", "4,4 °P", "8,0 %", "100 IBU", "14 EBC"],
+    volumes: ["Eau d’empâtage : 22,2 L à 73,4 °C", "Absorption du grain : 7,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 13,4 L à 78 °C", "Avant ébullition : 27,2 L · 15,6 °P", "Volume final : 22,0 L · 19,0 °P"],
+  },
+  "mosaic-smash-neipa": {
+    meta: "New England IPA (BJCP 21C) · 21,0 L · rendement 65 % · Pilote 25 L",
+    tuiles: ["13,5 °P", "2,8 °P", "5,7 %", "44 IBU", "11 EBC"],
+    volumes: ["Eau d’empâtage : 16,9 L à 73,4 °C", "Absorption du grain : 5,6 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,8 L à 78 °C", "Avant ébullition : 26,1 L · 10,9 °P", "Volume final : 21,0 L · 13,5 °P"],
+  },
+  "oatmeal-stout": {
+    meta: "Oatmeal Stout (BJCP 16B) · 20,0 L · rendement 70 % · Pilote 25 L",
+    tuiles: ["13,2 °P", "3,4 °P", "5,3 %", "28 IBU", "68 EBC"],
+    volumes: ["Eau d’empâtage : 15,3 L à 73,4 °C", "Absorption du grain : 5,1 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,9 L à 78 °C", "Avant ébullition : 25,1 L · 10,7 °P", "Volume final : 20,0 L · 13,2 °P"],
+  },
+  "west-coast-ipa": {
+    meta: "American IPA (BJCP 21A) · 20,0 L · rendement 72 % · Pilote 25 L",
+    tuiles: ["15,9 °P", "3,2 °P", "6,9 %", "34 IBU", "16 EBC"],
+    volumes: ["Eau d’empâtage : 16,3 L à 68,9 °C", "Absorption du grain : 5,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,2 L à 78 °C", "Avant ébullition : 25,1 L · 12,9 °P", "Volume final : 20,0 L · 15,9 °P"],
+  },
+};
+
+test("bière finie : les volumes, densités et amertumes des recettes existantes ne changent pas", () => {
+  for (const [nom, avant] of Object.entries(CHIFFRES_AVANT_57)) {
+    const f = preparerFiche(exemple(nom), CONTEXTE_ESSAI);
+    assert.equal(f.meta, avant.meta, `${nom} : volume et rendement`);
+    assert.deepEqual(f.tuiles.map((t) => t.valeur), avant.tuiles, `${nom} : densités, alcool, amertume, couleur`);
+    assert.deepEqual(f.empatage.volumes.map((l) => `${l.nom} : ${l.valeur}`), avant.volumes, `${nom} : volumes`);
+  }
+});
