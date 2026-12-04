@@ -109,7 +109,8 @@ export interface FicheAffichee {
   eau: EauAffichee | null;
   /** Ce qui manque quand l'eau ne se calcule pas (texte à afficher), sinon null. */
   sansEau: string | null;
-  fermentation: { levures: Ligne[]; etapes: Ligne[]; carbonatation: string | null };
+  /** `volumes` : la bière finie, volume en fermenteur moins les pertes du fermenteur (ticket n° 57). */
+  fermentation: { levures: Ligne[]; etapes: Ligne[]; volumes: Ligne[]; carbonatation: string | null };
   notes: string;
   calcul: CalculRecette;
 }
@@ -288,6 +289,15 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     valeur: [e.start_temperature ? `${formaterNombre(toCelsius(e.start_temperature), 0)}\u00a0°C` : "", e.step_time ? `${formaterNombre(toMinutes(e.step_time) / 1440, 0)}\u00a0jours` : ""].filter(Boolean).join(" · "),
   }));
 
+  // La bière finie : le volume de la recette moins ce qui reste au fond du fermenteur. Ni le volume de la recette, ni
+  // les densités, ni l'amertume n'en dépendent ; sans matériel, aucune perte n'est comptée.
+  const pertesFermenteur = materiel?.pertesFermenteur ?? 0;
+  const biereFinie: Ligne = {
+    nom: "Bière finie (à conditionner)",
+    detail: pertesFermenteur > 0 ? `${formaterLitres(V)} en fermenteur, moins ${formaterLitres(pertesFermenteur)} de pertes` : "le volume en fermenteur, sans pertes saisies",
+    valeur: formaterLitres(Math.max(0, V - pertesFermenteur)),
+  };
+
   const pl = (() => { const st = styleDe(recette); return st ? plagesDe(st) : null; })();
   const hors = (val: number, plage?: readonly [number, number]) => (plage ? val < plage[0] - 1e-9 || val > plage[1] + 1e-9 : false);
   return {
@@ -312,7 +322,7 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     },
     eau,
     sansEau: MESSAGES_SANS_EAU[analyse.sansEau ?? "aucun"],
-    fermentation: { levures, etapes, carbonatation: recette.carbonation ? `${formaterNombre(recette.carbonation, 1)} vol. de CO₂` : null },
+    fermentation: { levures, etapes, volumes: [biereFinie], carbonatation: recette.carbonation ? `${formaterNombre(recette.carbonation, 1)} vol. de CO₂` : null },
     notes: recette.notes ?? "",
     calcul: x,
   };

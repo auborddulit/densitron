@@ -106,6 +106,9 @@ export function cheminDuMateriel(nom: string, existants: Iterable<string>): stri
   }
 }
 
+/** Ce que l'écran du matériel dit de la cuve d'eau chaude (ticket n° 57). */
+export const NOTE_EAU_CHAUDE = "Pour mémoire : elle part dans le fichier pour le logiciel de brassage, sans effet sur les calculs de Densitron.";
+
 /** Un matériel neuf à remplir : celui du pilote d'exemple, à modifier. */
 export const MATERIEL_NEUF: ParametresMateriel = {
   nom: "Mon matériel", volumeEauChaude: null, pertesEauChaude: 0,

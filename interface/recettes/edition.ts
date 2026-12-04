@@ -361,14 +361,17 @@ export const retirerPalier = (indice: number): Modification => (r) => {
 };
 
 // ── Nouvelle recette ──────────────────────────────────────────────────────────────────────────────────────────────
-/** Une recette vide, valide au schéma : 20 L, 72 %, un palier de saccharification, une étape de fermentation. */
-export function recetteVide(nom = "Nouvelle recette"): RecetteBeerJson {
+/** Le volume (L) et le rendement (%) d'une recette nouvelle : ceux des réglages, 20 L et 72 % sans eux (ticket n° 57). */
+export interface Habitudes { volume: number; rendement: number }
+
+/** Une recette vide, valide au schéma : vos habitudes, un palier de saccharification, une étape de fermentation. */
+export function recetteVide(nom = "Nouvelle recette", habitudes: Habitudes = { volume: 20, rendement: 72 }): RecetteBeerJson {
   return {
     name: nom,
     type: "all grain",
     author: "Densitron",
-    batch_size: { unit: "l", value: 20 },
-    efficiency: { brewhouse: { unit: "%", value: 72 } },
+    batch_size: { unit: "l", value: arrondi(habitudes.volume, 1) },
+    efficiency: { brewhouse: { unit: "%", value: arrondi(habitudes.rendement, 1) } },
     ingredients: { fermentable_additions: [] },
     mash: {
       name: "Empâtage",
