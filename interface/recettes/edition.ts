@@ -7,7 +7,7 @@
 // Les moments d'ajout passent par `ajouts.ts` : après chaque changement de moment, les étapes d'ébullition (montée en
 // température, ébullition, un hopstand par température) se recomposent, et chaque ajout y renvoie de nouveau.
 
-import { isMass, toCelsius, toLiters } from "#adapters";
+import { isMass, isVolume, toCelsius, toLiters } from "#adapters";
 import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, EtapeFermentation, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, etapesEbullition, momentAjout, timingDe, type MomentAjout } from "./ajouts.ts";
 import type { DiversCatalogue, FermentescibleCatalogue, HoublonCatalogue, LevureCatalogue, TypeFermentescible } from "./catalogue.ts";
@@ -185,7 +185,7 @@ export const changerQuantiteDivers = (i: number, valeur: number): Modification =
   const d = x.ingredients.miscellaneous_additions?.[i];
   if (d) {
     const a = d.amount as { unit: string; value: number };
-    d.amount = (isMass(a as never) ? { unit: "g", value: arrondi(valeur, 1) } : "unit" in a && ["ml", "l", "tsp", "tbsp", "floz", "cup", "pt", "qt", "gal", "bbl", "ifloz", "ipt", "iqt", "igal", "ibbl"].includes(a.unit) ? { unit: "ml", value: arrondi(valeur, 1) } : { unit: a.unit, value: arrondi(valeur, 2) }) as AjoutDivers["amount"];
+    d.amount = (isMass(a as never) ? { unit: "g", value: arrondi(valeur, 1) } : isVolume(a as never) ? { unit: "ml", value: arrondi(valeur, 1) } : { unit: a.unit, value: arrondi(valeur, 2) }) as AjoutDivers["amount"];
   }
   return x;
 };
