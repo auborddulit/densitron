@@ -38,3 +38,5 @@ export async function telecharger(
   }
   return moyens.lien(nom, texte, type) ? { texte: `${nom} téléchargé.`, alerte: false } : { texte: "Téléchargement refusé.", alerte: true };
 }
+
+// Essai du ticket n° 59.

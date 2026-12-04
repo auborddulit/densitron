@@ -457,3 +457,5 @@ En attendant les chiffres de Brewtarget, les tests comparent les calculs à ceux
 - [Brewtarget sur GitHub](https://github.com/Brewtarget/brewtarget)
 - [Joliebulle, fiche LinuxLinks](https://www.linuxlinks.com/joliebulle-brewing-assistant-beer-recipe-design-software/)
 - [Tauri 2.0, annonce de la version candidate](https://v2.tauri.app/blog/tauri-2-0-0-release-candidate/)
+
+<!-- essai du ticket n° 59 -->
