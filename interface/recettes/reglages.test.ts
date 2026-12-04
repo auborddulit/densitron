@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { alertesDe, REGLES, seuilsDe } from "./alertes.ts";
 import { analyserRecette } from "./analyse.ts";
@@ -99,4 +100,33 @@ test("réglages : la concentration des acides se règle, reste dans sa plage, et
   // La dose proposée suit le réglage : moins de millilitres d'un acide plus fort.
   const dose = (lactique: number) => analyserRecette(recetteExemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, acides: { lactique, phosphorique: 75 } }).eau!.traitement.acideEmpatage;
   assert.ok(dose(88) < dose(80) && dose(88) > 0, `${dose(80)} mL à 80 %, ${dose(88)} mL à 88 %`);
+});
+
+test("réglages : le calcium minimum manque dans un fichier ancien et se lit 50 ; hors bornes, il y revient ; il se synchronise et arrive aux calculs", () => {
+  assert.equal(REGLAGES_PAR_DEFAUT.calciumMinimum, 50);
+  assert.equal(lireReglagesDuTexte(JSON.stringify({ couleur: "SRM" })).calciumMinimum, 50, "un fichier d'avant ce réglage");
+  assert.deepEqual([20, 400, "100", null, 100].map((x) => lireReglagesDuTexte(JSON.stringify({ calciumMinimum: x })).calciumMinimum), [50, 150, 50, 50, 100]);
+  const { reglages, cle } = changerReglage(REGLAGES_PAR_DEFAUT, "calciumMinimum", 100);
+  assert.equal(cle, "calciumMinimum");
+  assert.match(texteDesReglages(reglages), /"calciumMinimum": 100/);
+  assert.deepEqual(lireReglagesDuTexte(texteDesReglages(reglages)), reglages, "le fichier écrit se relit à l'identique");
+  assert.equal(contexteDesReglages(reglages, MATERIELS_ESSAI).calciumMinimum, 100);
+  assert.equal(contexteDesReglages(REGLAGES_PAR_DEFAUT, MATERIELS_ESSAI).calciumMinimum, 50);
+  // Deux appareils : l'un change le calcium minimum, l'autre la couleur ; chacun garde le sien.
+  const ailleurs = changerReglage(REGLAGES_PAR_DEFAUT, "couleur", "SRM").reglages;
+  const fusion = fusionnerReglages(ailleurs, reglages, ["calciumMinimum"]);
+  assert.deepEqual([fusion.couleur, fusion.calciumMinimum], ["SRM", 100]);
+  // Le calcul suit le réglage : sur une eau douce, plus de sels à 100 qu'à 50.
+  const douce = { nom: "Douce", source: "Eau d’essai, fictive.", ions: { ca: 12, mg: 1, na: 3, so4: 6, cl: 1, hco3: 38 } };
+  const gypse = (r: typeof reglages) => analyserRecette(recetteExemple("cascade-pale-ale"), { ...contexteDesReglages(r, MATERIELS_ESSAI), eauParDefaut: douce }).eau!.traitement.empatage.gypse!;
+  assert.ok(gypse(reglages) > gypse(REGLAGES_PAR_DEFAUT), `${gypse(REGLAGES_PAR_DEFAUT)} g à 50, ${gypse(reglages)} g à 100`);
+});
+
+test("le cahier des charges (section Eau) et CLAUDE.md décrivent le calcium minimum", () => {
+  const lire = (chemin: string) => readFileSync(new URL(`../../${chemin}`, import.meta.url), "utf8");
+  const cahier = lire("docs/cahier-des-charges.md");
+  const eau = cahier.slice(cahier.indexOf("## Fonction 3 : eau de brassage"), cahier.indexOf("## ", cahier.indexOf("## Fonction 3 : eau de brassage") + 5));
+  assert.match(eau, /calcium minimum/i);
+  assert.match(eau, /50 (à|et) 150/);
+  assert.match(lire("CLAUDE.md"), /calcium minimum.*calciumMinimum/is);
 });

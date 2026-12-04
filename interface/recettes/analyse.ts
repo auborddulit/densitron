@@ -28,6 +28,8 @@ export interface Contexte {
   produits?: Produits;
   /** La concentration de vos acides (Réglages › Produits pour l'eau) ; absente : celles par défaut. */
   acides?: Concentrations;
+  /** Le calcium minimum que le calcul des sels atteint, en mg/L (Réglages › Produits pour l'eau) ; absent : 50. */
+  calciumMinimum?: number;
   reglages?: ReglagesCalcul;
   phVise?: number;
   /**
@@ -86,7 +88,7 @@ export function analyserRecette(recette: RecetteBeerJson, contexte: Contexte = {
     // que son nom annonce, et prend celle du bidon quand il n'en dit rien.
     const acides = contexte.acides ?? CONCENTRATIONS_PAR_DEFAUT;
     const traitement = auto || !ecrit
-      ? traitementAutomatique(recette, v.eauEmpatage, v.eauRincage, depart.ions, objectif, contexte.produits ?? PRODUITS_PAR_DEFAUT, phVise, undefined, acides)
+      ? traitementAutomatique(recette, v.eauEmpatage, v.eauRincage, depart.ions, objectif, contexte.produits ?? PRODUITS_PAR_DEFAUT, phVise, undefined, acides, contexte.calciumMinimum)
       : { ...ecrit, concentration: ecrit.concentration ?? concentrationPermise(ecrit.acide, acides[ecrit.acide]) };
     const resultat = calculerEau(recette, v.eauEmpatage, v.eauRincage, depart.ions, traitement, phVise);
     eau = { depart, phVise, auto: auto || !ecrit, rangee, objectif, traitement, resultat };

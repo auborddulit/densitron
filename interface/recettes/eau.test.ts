@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calculerRecette } from "./calculs.ts";
 import {
-  calculerEau, concentrationDuNom, concentrationPermise, forceDeLAcide, ionsApres, nomDeLAcide, objectifEau, PRODUITS_PAR_DEFAUT, proposerSels, rangeeDe, traitementAutomatique, type Ions,
+  CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, calciumMinimumPermis, calculerEau, concentrationDuNom, concentrationPermise, forceDeLAcide, ionsApres, nomDeLAcide, objectifEau, PRODUITS_PAR_DEFAUT, proposerSels, rangeeDe, traitementAutomatique, type Ions,
 } from "./eau.ts";
 import { exemple, PILOTE } from "./essais.ts";
 import { lireMateriel } from "./materiel.ts";
@@ -130,4 +130,71 @@ test("un acide moins concentré demande plus de millilitres, pour le même pH", 
   // Les mêmes millilitres d'un acide plus faible descendent moins le pH.
   const phFaible = calculerEau(r, v.eauEmpatage, v.eauRincage, DURE, { ...t88, concentration: 50 }, 5.4).ph!;
   assert.ok(phFaible > calculerEau(r, v.eauEmpatage, v.eauRincage, DURE, t88, 5.4).ph!);
+});
+
+// ── Le calcium minimum (Réglages › Produits pour l'eau) ───────────────────────────────────────────────────────────
+const sels = (nom: string, depart: Ions, minimum?: number, produits = PRODUITS_PAR_DEFAUT, rapport: number | null = null) => {
+  const { r, x, c } = chiffres(nom);
+  const v = x.volumes!;
+  const o = objectifEau(r, rangeeDe(r, c), rapport);
+  const t = minimum === undefined
+    ? traitementAutomatique(r, v.eauEmpatage, v.eauRincage, depart, o, produits, 5.4)
+    : traitementAutomatique(r, v.eauEmpatage, v.eauRincage, depart, o, produits, 5.4, "lactique", CONCENTRATIONS_PAR_DEFAUT, minimum);
+  return { t, o, empatage: ionsApres(depart, t.empatage, v.eauEmpatage), rincage: ionsApres(depart, t.rincage, v.eauRincage) };
+};
+
+test("calcium minimum à 50 : les sels proposés pour les recettes d'exemple sont ceux d'avant le réglage", () => {
+  // Relevés sur main le 4 décembre 2026, avant le réglage : eau d'essai (dure) puis eau douce.
+  const avant: Record<string, [object, object, object, object]> = {
+    "brewdog-punk-ipa-2007": [{ gypse: 1.8, chlorure: 0.9 }, { gypse: 1.7, chlorure: 0.8 }, { gypse: 2.7, chlorure: 1.6 }, { gypse: 2.6, chlorure: 1.6 }],
+    "cascade-pale-ale": [{ gypse: 1.6, chlorure: 0.8 }, { gypse: 1.8, chlorure: 0.9 }, { gypse: 2.5, chlorure: 1.5 }, { gypse: 2.8, chlorure: 1.7 }],
+    "double-ipa-mandarina": [{ gypse: 2.5, chlorure: 1.2 }, { gypse: 1.5, chlorure: 0.7 }, { gypse: 3.7, chlorure: 2.3 }, { gypse: 2.3, chlorure: 1.4 }],
+    "mosaic-smash-neipa": [{ gypse: 0.3, chlorure: 0.3, epsom: 0.1, sel: 1.9 }, { gypse: 0.2, chlorure: 0.3, epsom: 0.1, sel: 1.8 }, { gypse: 1.3, chlorure: 3.3, sel: 0.1 }, { gypse: 1.2, chlorure: 3.1, sel: 0.1 }],
+    "oatmeal-stout": [{ epsom: 0.5, sel: 0.7 }, { epsom: 0.5, sel: 0.7 }, { gypse: 1.2, chlorure: 1.6 }, { gypse: 1.3, chlorure: 1.6 }],
+  };
+  for (const [nom, [dureE, dureR, douceE, douceR]] of Object.entries(avant)) {
+    for (const minimum of [undefined, 50]) {
+      const dure = sels(nom, DURE, minimum).t, douce = sels(nom, DOUCE, minimum).t;
+      assert.deepEqual([dure.empatage, dure.rincage, douce.empatage, douce.rincage], [dureE, dureR, douceE, douceR], `${nom}, minimum ${minimum ?? "absent"}`);
+    }
+  }
+  assert.deepEqual(CALCIUM_MINIMUM, { defaut: 50, plage: [50, 150] });
+});
+
+test("calcium minimum à 100, sur une eau douce : le calcium proposé atteint 100 mg/L à l'arrondi près, à l'empâtage comme au rinçage, au goût choisi", () => {
+  for (const nom of ["cascade-pale-ale", "oatmeal-stout", "mosaic-smash-neipa"]) {
+    const a50 = sels(nom, DOUCE, 50), a100 = sels(nom, DOUCE, 100);
+    assert.ok(a50.empatage.ca < 95, `${nom} : à 50, le calcium reste sous 100 (${a50.empatage.ca})`);
+    for (const [ou, i] of [["empâtage", a100.empatage], ["rinçage", a100.rincage]] as const) {
+      assert.ok(Math.abs(i.ca - 100) <= 2.5, `${nom}, ${ou} : calcium ${i.ca}`);
+      assert.ok(Math.abs(i.so4 / i.cl / a100.o.rapport - 1) < 0.1, `${nom}, ${ou} : rapport ${i.so4 / i.cl} pour ${a100.o.rapport} voulu`);
+    }
+  }
+  // Le curseur reste le seul maître du goût : à un rapport de 3, le calcium monte et le rapport tient.
+  const amer = sels("cascade-pale-ale", DOUCE, 150, PRODUITS_PAR_DEFAUT, 3).empatage;
+  assert.ok(Math.abs(amer.ca - 150) <= 2.5 && Math.abs(amer.so4 / amer.cl - 3) < 0.3, JSON.stringify(amer));
+});
+
+test("calcium minimum : une eau déjà au-dessus ne reçoit pas de sels en plus à cause de lui", () => {
+  // L'eau dure d'essai a 92 mg/L de calcium, et 130 et plus une fois les sels du goût ajoutés.
+  for (const nom of ["cascade-pale-ale", "double-ipa-mandarina"]) {
+    const a50 = sels(nom, DURE, 50);
+    assert.ok(a50.empatage.ca > 120);
+    assert.deepEqual(sels(nom, DURE, 120).t, a50.t, nom);
+  }
+  // Une eau à 160 mg/L de calcium, au-dessus du plus haut minimum : rien ne change, même à 150.
+  const riche: Ions = { ...DURE, ca: 160 };
+  assert.deepEqual(sels("oatmeal-stout", riche, 150).t, sels("oatmeal-stout", riche, 50).t);
+});
+
+test("calcium minimum : seuls les produits cochés servent ; sans sel de calcium, rien ne s'ajoute pour lui", () => {
+  const sans = { epsom: true, sel: true, lactique: true };
+  assert.deepEqual(sels("cascade-pale-ale", DOUCE, 100, sans).t, sels("cascade-pale-ale", DOUCE, 50, sans).t);
+  const gypseSeul = sels("cascade-pale-ale", DOUCE, 100, { gypse: true, sel: true, lactique: true });
+  assert.deepEqual(Object.keys(gypseSeul.t.empatage).sort(), ["gypse", "sel"]);
+  assert.ok(Math.abs(gypseSeul.empatage.ca - 100) <= 2.5, JSON.stringify(gypseSeul.empatage));
+});
+
+test("calcium minimum : hors de 50 à 150, ou illisible, il revient dans les bornes", () => {
+  assert.deepEqual([20, 50, 87.5, 150, 400, "x", null, NaN].map(calciumMinimumPermis), [50, 50, 87.5, 150, 150, 50, 50, 50]);
 });

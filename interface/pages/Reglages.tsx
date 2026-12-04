@@ -9,7 +9,7 @@ import { ACCENTS, THEMES, type Accent, type Theme } from "../apparence.ts";
 import { ChampNombre, Fenetre } from "../composants.tsx";
 import { PLAGES_REGLAGES } from "../recettes/amertume.ts";
 import { VERSION } from "../a-propos.ts";
-import { ACIDES, IONS, SELS, forceDeLAcide, type Acide, type Ion, type Ions, type Produits } from "../recettes/eau.ts";
+import { ACIDES, CALCIUM_MINIMUM, IONS, SELS, forceDeLAcide, type Acide, type Ion, type Ions, type Produits } from "../recettes/eau.ts";
 import { formaterNombre } from "../recettes/fiche.ts";
 import type { EauDepart } from "../recettes/reference.ts";
 import { LICENCES, type Licence, type Reglages as LesReglages } from "../recettes/reglages.ts";
@@ -174,6 +174,14 @@ export function Reglages(p: Proprietes) {
               </div>
             );
           })}
+          <div className="sel">
+            <span className="grand">
+              <span>Calcium minimum</span>
+              <span className="petit">Le calcul des sels monte le calcium jusque-là, de {CALCIUM_MINIMUM.plage[0]} à {CALCIUM_MINIMUM.plage[1]} mg/L, à l’empâtage comme au rinçage. {CALCIUM_MINIMUM.defaut} est le bas des plages de « Water ». Au-delà, sulfates et chlorures montent avec lui, au goût choisi : l’onglet Eau signale ce qui sort du style.</span>
+            </span>
+            <ChampNombre compact etiquette="Calcium minimum, en milligrammes par litre" valeur={r.calciumMinimum} decimales={0}
+              min={CALCIUM_MINIMUM.plage[0]} max={CALCIUM_MINIMUM.plage[1]} unite="mg/L" surValeur={(x) => surReglage("calciumMinimum", x)} />
+          </div>
         </div>
       </section>
 

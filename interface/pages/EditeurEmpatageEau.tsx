@@ -175,6 +175,7 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
         )}
         <p className={`statut ${f.phJuste ? "bon" : "attente"}`} role="status">pH d’empâtage attendu : <b>{f.ph}</b> {f.phJuste ? "✓ entre 5,2 et 5,6" : "— hors de 5,2 à 5,6"}</p>
       </section>
+      {f.remarques.map((r) => <p key={r} className="statut attente">{r}</p>)}
 
       <ol className="etapes">
         <li>
