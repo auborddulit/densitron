@@ -214,6 +214,11 @@ button.badge { position: relative; min-height: 32px; cursor: pointer; }
 /* ── Fiche : en-tête avec « Modifier » ── */
 .fiche header.entete-fiche { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--dn-space-6); }
 .entete-fiche > div { display: flex; flex-direction: column; gap: var(--dn-space-2); min-width: 0; }
+/* L'état d'envoi au Nextcloud et le chemin du fichier (ticket n° 54) ; un chemin long passe à la ligne sur téléphone. */
+.etat-envoi { margin: 0; }
+.statut.etat-envoi { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--dn-space-3); padding-block: 0; }
+.statut.etat-envoi .lien { color: inherit; text-decoration: underline; }
+.chemin-fichier { margin: 0; overflow-wrap: anywhere; }
 
 /* ── Éditeur ── */
 .editeur, .choix-ingredient { display: flex; flex-direction: column; gap: var(--dn-space-8); }

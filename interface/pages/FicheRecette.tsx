@@ -4,7 +4,8 @@
 // ouvre l'éditeur. L'onglet Recette porte aussi la carte de statut (brouillon, en test, en production, archivée), ses
 // actions et le téléchargement du fichier, puis les points d'attention, calculés avec les réglages comme le compte de
 // la liste, et le renvoi vers Réglages › Alertes. Tout ce qui s'affiche est préparé par `recettes/fiche.ts` et
-// `recettes/fichiers.ts`.
+// `recettes/fichiers.ts`. L'en-tête dit l'état d'envoi au Nextcloud, et le bas le chemin du fichier (ticket n° 54),
+// préparés par `nextcloud/envoi.ts`.
 
 import { useMemo } from "react";
 import { ONGLETS, type Onglet } from "../navigation.ts";
@@ -16,6 +17,7 @@ import { HistoriqueEau } from "./Hubeau.tsx";
 import { RoueEau } from "./RoueEau.tsx";
 import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
 import type { ActionStatut, CarteStatut } from "../recettes/fichiers.ts";
+import type { EtatEnvoi } from "../nextcloud/envoi.ts";
 
 interface Proprietes {
   recette: RecetteBeerJson;
@@ -28,8 +30,12 @@ interface Proprietes {
   surTelecharger: () => void;
   /** Le renvoi « Seuils : Réglages › Alertes », sous les points d'attention. */
   surAlertes: () => void;
+  /** L'état d'envoi au Nextcloud (`etatDEnvoi`) ; null sans Nextcloud branché, où la fiche n'en dit rien. */
+  envoi?: EtatEnvoi | null;
   /** La recette existe en deux versions (conflit) : ouvrir l'écran du choix. */
   surConflit?: (() => void) | undefined;
+  /** Le chemin du fichier, en bas de la fiche (`cheminDuFichier`). */
+  chemin?: string;
   contexte?: Contexte;
   /** Le bouton « ⋯ » et ses fenêtres (ActionsRecette). */
   actions?: React.ReactNode;
@@ -269,7 +275,7 @@ function OngletFermentation({ f, ajout }: { f: FicheAffichee; ajout?: { libelle:
   );
 }
 
-export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifier, statut, surStatut, surTelecharger, surAlertes, surConflit, contexte: contexteRecu = {}, actions, rapport = null }: Proprietes) {
+export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifier, statut, surStatut, surTelecharger, surAlertes, envoi = null, surConflit, chemin, contexte: contexteRecu = {}, actions, rapport = null }: Proprietes) {
   const contexte = useMemo(() => (rapport === null ? contexteRecu : { ...contexteRecu, rapport }), [contexteRecu, rapport]);
   const f = useMemo(() => preparerFiche(recette, contexte), [recette, contexte]);
   const alertes = useMemo(() => pointsDAttention(recette, contexte), [recette, contexte]);
@@ -282,16 +288,17 @@ export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifie
         <div>
           <h1>{f.nom}{statut.version > 1 && <span className="discret"> v{statut.version}</span>}</h1>
           <p className="discret">{f.meta}</p>
+          {envoi && !envoi.lien && <p className="etat-envoi"><span className={`badge ${envoi.niveau}`}>{envoi.texte}</span></p>}
         </div>
         <span className="actions-entete">
           <button type="button" className="bouton compact" onClick={statut.modifier.action === "version" ? () => surStatut("version") : surModifier}>{statut.modifier.libelle}</button>
           {actions}
         </span>
       </header>
-      {surConflit && (
-        <p className="statut mauvais" role="status">
-          Cette recette a changé ailleurs pendant qu’on la modifiait : elle existe en deux versions.{" "}
-          <button type="button" className="bouton compact" onClick={surConflit}>Choisir la version</button>
+      {envoi?.lien && (
+        <p className="statut mauvais etat-envoi" role="status">
+          {envoi.texte}{" "}
+          {surConflit ? <button type="button" className="lien" onClick={surConflit}>{envoi.lien}</button> : envoi.lien}
         </p>
       )}
       <nav className="onglets" aria-label="Rubriques de la recette">
@@ -308,6 +315,7 @@ export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifie
           : { libelle: "+ Ajouter une étape", surAppui: surModifier }} />
       )}
       {onglet === "notes" && (f.notes ? <p className="carte pad notes">{f.notes}</p> : <p className="vide carte">Aucune note.</p>)}
+      {chemin && <p className="petit chemin-fichier">{chemin}</p>}
     </article>
   );
 }
