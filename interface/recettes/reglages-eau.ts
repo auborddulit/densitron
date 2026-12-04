@@ -7,9 +7,10 @@
 // à côté de la recette, sur l'appareil (depot.ts), jamais dans son fichier.
 
 import type { RecetteBeerJson } from "./beerjson.ts";
-import { analyserRecette, type Contexte } from "./analyse.ts";
+import { analyserRecette, PH_VISE, type Contexte } from "./analyse.ts";
 import type { TraitementEau } from "./eau.ts";
-import { ecrireTraitement, lireTraitement, retirerTraitement } from "./traitement.ts";
+import { changerPhVise, ecrireTraitement, lirePhVise, lireTraitement, retirerTraitement } from "./traitement.ts";
+import { ecrireEauDesPaliers } from "./volumes.ts";
 
 export interface ReglagesEau {
   auto: boolean;
@@ -51,6 +52,13 @@ export const modifierTraitement = (changer: (t: TraitementEau) => TraitementEau,
 
 /**
  * À l'enregistrement : le traitement (calculé, ou celui réglé à la main) s'écrit aux volumes définitifs de la recette,
- * pour que le fichier dise exactement ce qu'il faut ajouter.
+ * pour que le fichier dise exactement ce qu'il faut ajouter. Chaque palier par infusion reçoit son eau et sa
+ * température, telles que l'écran les montre, et le pH visé s'écrit toujours, même à 5,4 (ticket n° 47). Sans
+ * matériel, les volumes ne se calculent pas : les paliers ne changent pas.
  */
-export const finaliserEau = (r: RecetteBeerJson, g: ReglagesEau, contexte: Contexte = {}): RecetteBeerJson => ecrireSelon(r, g, contexte);
+export function finaliserEau(r: RecetteBeerJson, g: ReglagesEau, contexte: Contexte = {}): RecetteBeerJson {
+  const traitee = ecrireSelon(r, g, contexte);
+  const v = analyserRecette(traitee, contexteEau(g, contexte)).calcul.volumes;
+  const avecEau = v ? ecrireEauDesPaliers(traitee, v) : traitee;
+  return changerPhVise(contexte.phVise ?? lirePhVise(r) ?? PH_VISE)(avecEau);
+}

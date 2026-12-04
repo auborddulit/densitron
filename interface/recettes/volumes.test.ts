@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exemple, PILOTE } from "./essais.ts";
 import { lireMateriel } from "./materiel.ts";
-import { calculerVolumes, RAPPORT_PAR_DEFAUT } from "./volumes.ts";
+import { calculerVolumes, ecrireEauDesPaliers, RAPPORT_PAR_DEFAUT } from "./volumes.ts";
 import { FERMENTESCIBLES } from "./catalogue.ts";
 import { ajouterFermentescible, recetteVide } from "./edition.ts";
 
@@ -59,4 +59,23 @@ test("l'étape de rinçage (« sparge ») n'est pas un palier : ni pour l'eau d'
   const apres = calculerVolumes(r, lireMateriel(PILOTE));
   assert.equal(apres.temperatureEau, avant.temperatureEau);
   assert.deepEqual(apres.infusions, []);
+});
+
+test("l'eau des paliers par infusion s'écrit dans les paliers ; une température d'infusion déjà écrite reste telle quelle", () => {
+  const r = ajouterFermentescible(FERMENTESCIBLES.find((f) => f.name === "Malt Pale Ale")!, 4)(recetteVide());
+  r.mash!.mash_steps = [
+    { name: "Protéines", type: "infusion", step_temperature: { unit: "C", value: 50 }, step_time: { unit: "min", value: 15 }, water_grain_ratio: { unit: "l/kg", value: 3 } },
+    { name: "Saccharification", type: "infusion", step_temperature: { unit: "C", value: 65 }, step_time: { unit: "min", value: 60 }, infuse_temperature: { unit: "F", value: 194 } },
+    { name: "Mash-out", type: "temperature", step_temperature: { unit: "C", value: 76 }, step_time: { unit: "min", value: 10 } },
+  ];
+  const v = calculerVolumes(r, lireMateriel(PILOTE));
+  const [premier, second, mashOut] = ecrireEauDesPaliers(r, v).mash!.mash_steps;
+  assert.deepEqual(premier!.amount, { unit: "l", value: Math.round(v.eauEmpatage * 10) / 10 });
+  assert.deepEqual(premier!.infuse_temperature, { unit: "C", value: Math.round(v.temperatureEau! * 10) / 10 });
+  assert.deepEqual(second!.infuse_temperature, { unit: "F", value: 194 }, "90 °C, la température qui entre dans le calcul");
+  assert.deepEqual(second!.amount, { unit: "l", value: Math.round(v.infusions[0]!.litres * 10) / 10 });
+  assert.equal(mashOut!.amount, undefined);
+  // relu, le calcul ne bouge pas
+  assert.deepEqual(calculerVolumes(ecrireEauDesPaliers(r, v), lireMateriel(PILOTE)), v);
+  assert.ok(r.mash!.mash_steps[0]!.amount === undefined, "la recette passée n'est pas modifiée");
 });

@@ -106,3 +106,34 @@ export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMa
     depassements,
   };
 }
+
+const auDixieme = (x: number) => Math.round(x * 10) / 10;
+
+/**
+ * Écrit dans chaque palier par infusion l'eau que l'écran lui montre (ticket n° 47), en champs du schéma BeerJSON :
+ * le premier reçoit l'eau d'empâtage (`amount`) et la température de l'eau à verser (`infuse_temperature`) ; les
+ * suivants, l'eau ajoutée pour les monter, à la température lue dans le palier ou à l'eau bouillante. Un palier par
+ * infusion qui ne reçoit pas d'eau perd le volume écrit auparavant. Les autres paliers ne changent pas.
+ */
+export function ecrireEauDesPaliers(recette: RecetteBeerJson, v: Volumes): RecetteBeerJson {
+  const x = structuredClone(recette);
+  paliersDe(x).forEach(({ palier: p, indice }, i) => {
+    if (p.type !== "infusion") return;
+    if (i === 0) {
+      if (v.temperatureEau) {
+        p.amount = { unit: "l", value: auDixieme(v.eauEmpatage) };
+        p.infuse_temperature = { unit: "C", value: auDixieme(v.temperatureEau) };
+      } else {
+        delete p.amount;
+        delete p.infuse_temperature;
+      }
+      return;
+    }
+    const infusion = v.infusions.find((f) => f.indice === indice);
+    if (!infusion) { delete p.amount; return; }
+    p.amount = { unit: "l", value: auDixieme(infusion.litres) };
+    // La température d'un palier suivant entre dans le calcul : celle qui est écrite reste telle quelle.
+    p.infuse_temperature ??= { unit: "C", value: infusion.temperature };
+  });
+  return x;
+}
