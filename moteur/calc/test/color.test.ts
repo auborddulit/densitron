@@ -3,17 +3,17 @@ import { expect } from "../../essais/attendre.ts";
 import { computeColor } from "../src/color.ts";
 
 describe("computeColor — Morey", () => {
-  it("computes a textbook example: 5 kg pale malt @ 4 SRM, 19 L → ~3.6 SRM", () => {
+  it("computes a textbook example: 5 kg pale malt @ 4 SRM, 19 L → ~6.1 SRM", () => {
     const out = computeColor({
       batch_size_l: 19,
       fermentables: [{ name: "Pale", mass_kg: 5, color_srm: 4 }],
     });
-    // 5 kg = 11.023 lb; 19 L = 5.019 gal
-    // MCU = 11.023 × 4 / 5.019 = 8.78
-    // SRM = 1.4922 × 8.78^0.6859 = 1.4922 × 4.466 = 6.66
+    // 5 kg = 11.023 lb; 19 L = 5.019 gal; 4 SRM = (4 + 0.76) / 1.3546 = 3.514 °L
+    // MCU = 11.023 × 3.514 / 5.019 = 7.72
+    // SRM = 1.4922 × 7.72^0.6859 = 1.4922 × 4.062 = 6.06
     expect(out.method).toBe("Morey");
-    expect(out.mcu).toBeCloseTo(8.78, 1);
-    expect(out.srm).toBeCloseTo(6.66, 1);
+    expect(out.mcu).toBeCloseTo(7.72, 1);
+    expect(out.srm).toBeCloseTo(6.06, 1);
     expect(out.ebc).toBeCloseTo(out.srm * 1.97, 4);
   });
 
@@ -60,9 +60,10 @@ describe("computeColor — Morey", () => {
 describe("computeColor — Daniels", () => {
   it("uses the linear fit for amber-to-dark bills", () => {
     // 5 kg pale + 1 kg crystal-60, 19 L:
-    //   (5 kg × 2.2046 × 4) + (1 kg × 2.2046 × 60) = 176.37 °L·lb
-    //   batch_gal = 19 × 0.26417 = 5.019 → MCU ≈ 35.14
-    //   SRM (Daniels) = 0.2 × 35.14 + 8.4 ≈ 15.43
+    //   4 SRM = 3.514 °L, 60 SRM = 44.855 °L
+    //   (5 kg × 2.2046 × 3.514) + (1 kg × 2.2046 × 44.855) = 137.62 °L·lb
+    //   batch_gal = 19 × 0.26417 = 5.019 → MCU ≈ 27.42
+    //   SRM (Daniels) = 0.2 × 27.42 + 8.4 ≈ 13.88
     const out = computeColor({
       method: "Daniels",
       batch_size_l: 19,
@@ -72,8 +73,8 @@ describe("computeColor — Daniels", () => {
       ],
     });
     expect(out.method).toBe("Daniels");
-    expect(out.mcu).toBeCloseTo(35.14, 1);
-    expect(out.srm).toBeCloseTo(15.43, 1);
+    expect(out.mcu).toBeCloseTo(27.42, 1);
+    expect(out.srm).toBeCloseTo(13.88, 1);
   });
 
   it("falls back to Morey under tiny MCU to avoid the 8.4 SRM floor", () => {

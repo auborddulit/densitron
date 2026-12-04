@@ -181,11 +181,13 @@ IBU = \sum 1{,}65 \times 0{,}000125^{(G-1)} \times \frac{1 - e^{-0{,}04\,t}}{4{,
 
 Le houblon de premier moût compte comme une ébullition complète majorée de 10 %, et le houblon à l'empâtage pour 20 % d'une ébullition complète ; à cru ou au conditionnement, aucune amertume. Ces deux parts se règlent (Réglages › Avancé).
 
-Couleur, méthode Morey (°L : la couleur du grain ; le moteur y met sa couleur en SRM, comme Werb, voir « Encore ouverts ») :
+Couleur, méthode Morey (°L : la couleur du grain en degrés Lovibond ; le moteur y convertit celle de chaque malt, notée en SRM, avant le calcul ; un fermentescible sans couleur reste à 0 °L) :
 
 ```math
-MCU = \frac{\sum {}^{\circ}L \cdot m \cdot 8{,}345}{V} \qquad SRM = 1{,}4922 \cdot MCU^{0{,}6859} \qquad EBC = 1{,}97 \cdot SRM
+{}^{\circ}L = \frac{SRM_{malt} + 0{,}76}{1{,}3546} \qquad MCU = \frac{\sum {}^{\circ}L \cdot m \cdot 8{,}345}{V} \qquad SRM = 1{,}4922 \cdot MCU^{0{,}6859} \qquad EBC = 1{,}97 \cdot SRM
 ```
+
+La même conversion vaut pour la méthode de Daniels, qui attend aussi du Lovibond. La formule de Morey reste une estimation, peu fiable pour les bières très foncées.
 
 Ces calculs viennent, testés, de `packages/calc` de Werb, qui propose aussi Rager pour l'IBU et Daniels pour la couleur : les deux se choisissent dans Réglages › Avancé. Le contrôle contre Brewtarget sur une dizaine de recettes de référence, avec un écart toléré de 1 point de densité, 1 IBU et 1 EBC, reste à faire : il attend les chiffres de référence.
 
@@ -399,6 +401,7 @@ Soixante-trois choix sont faits (du 2 au 4 décembre 2026), quatre restent ouver
 | Bornes du relais | La tête d'une requête est bornée, le corps ne se lit qu'après le jeton ; une réponse du Nextcloud ne dépasse pas 16 Mio (4 décembre 2026) |
 | Concentration des acides | Réglable, en % comme sur le bidon ; 80 % (lactique) et 75 % (phosphorique) par défaut, avec la force qui leur correspond : 10,5 et 12,1 mEq/mL, au lieu de 11,8 et 11,4 (4 décembre 2026) |
 | Couleur en Lovibond dans le moteur | Corrigée : la conversion suit 1,3546 × °L − 0,76 et ne descend plus sous 0 ; modification du moteur notée, et proposée à Werb (4 décembre 2026) |
+| Couleur des malts dans Morey et Daniels | Le moteur convertit la couleur de chaque malt en Lovibond avant le calcul, par l'inverse de la conversion ci-dessus : °L = (SRM + 0,76) ÷ 1,3546 ; un sucre sans couleur reste à 0. Werb y met le SRM tel quel, ce qui fonce les bières foncées d'environ un cinquième : l'Oatmeal Stout d'exemple sort à 68 EBC au lieu de 82, dans son style. Les fichiers ne changent pas, la couleur se recalcule à l'affichage. Modification du moteur notée, à proposer à Werb ; à revoir si le logiciel de brassage calcule comme Werb (4 décembre 2026) |
 | Vérifications automatiques | Sur chaque demande de fusion : essais, types, construction, relecture automatique du Rust sans aucun avertissement ; chaque lundi, recherche des failles connues dans les bibliothèques (4 décembre 2026) |
 | Cahier des charges | Ce fichier, dans le dépôt, fait foi ; le document d'origine devient une archive (4 décembre 2026) |
 | Dépôt public | Le code est publié sans attendre la réponse du BJCP : il ne contient de ses lignes directrices que les noms, numéros et chiffres de dix styles, avec son copyright. Le dépôt public repart d'un seul commit ; l'historique d'avant reste dans une archive privée. Une contribution se publie sous la licence du fichier qu'elle touche (4 décembre 2026) |
@@ -409,7 +412,6 @@ Encore ouverts :
 
 - [ ] Import par le logiciel de brassage : vérifier qu'il accepte `version: 2.06`, que le schéma officiel admet, et le hopstand écrit en étape d'ébullition.
 - [ ] pH d'empâtage : contrôler l'estimation contre des mesures faites au brassage, et ajuster le modèle.
-- [ ] Couleur : la formule de Morey attend la couleur des malts en °Lovibond, et le moteur y met leur couleur en SRM, comme Werb. Une bière foncée sort plus foncée (l'Oatmeal Stout d'exemple : 82 EBC, contre 68 avec la conversion). Garder la convention de Werb, ou convertir ; à comparer avec ce que calcule le logiciel de brassage.
 - [ ] Licences, pour distribuer l'appli à d'autres : la permission du BJCP, demandée le 4 décembre 2026 (il veut que l'appli dise que ses lignes directrices sont employées avec sa permission) ; les mentions des quelque 380 bibliothèques Rust de la coquille, à joindre aux paquets. Le code est public, son adresse et le texte des licences AGPL, MIT, GPL v3 et OFL sont dans l'appli (À propos).
 
 ## Jalons

@@ -31,9 +31,11 @@ test("chaque style est rangé comme dans « Water » (Palmer et Kaminski) ; les 
   assert.equal(rangeeDe(r, { di: 10, ibu: 18, srm: 3 }, true).id, "lager-legere-pale");
   assert.equal(rangeeDe(r, { di: 13, ibu: 50, srm: 5 }).id, "ale-moyenne-pale-amere");
   assert.equal(rangeeDe(r, { di: 13, ibu: 20, srm: 5 }).id, "ale-moyenne-pale-douce");
-  // la West Coast IPA elle-même, sans son style : DI au-delà de 65 points et ambrée, donc ale forte et ambrée
-  assert.ok(c.di > 15.9 && c.srm >= 9, JSON.stringify(c));
-  assert.equal(rangeeDe(r, c).id, "ale-forte-ambree");
+  // la West Coast IPA elle-même, sans son style : DI au-delà de 65 points et pâle (8 SRM), donc ale forte et pâle
+  assert.ok(c.di > 15.9 && c.srm > 7.5 && c.srm < 9, JSON.stringify(c));
+  assert.equal(rangeeDe(r, c).id, "ale-forte-pale");
+  // à 9 SRM, la même serait ambrée
+  assert.equal(rangeeDe(r, { ...c, srm: 9 }).id, "ale-forte-ambree");
 });
 
 test("au plus juste : le bas des plages du style, sulfates et chlorures à 50 mg/L au moins, au rapport voulu", () => {

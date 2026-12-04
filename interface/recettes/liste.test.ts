@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exemple } from "./essais.ts";
+import { exemple, stoutTropFonce } from "./essais.ts";
 import { badgesCarte, filtrerParStatut, FILTRES, marqueVersion, signeDuBadge } from "./liste.ts";
 import { recetteVide } from "./edition.ts";
 
@@ -27,7 +27,9 @@ test("« Afficher » garde par défaut les brouillons, essais et production ; le
 test("une carte porte son statut, le plus grave de ses points d'attention et « Hors style »", () => {
   const stout = badgesCarte({ fichier: "oatmeal-stout-91bc-v2.beerjson", statut: "test", recette: exemple("oatmeal-stout") });
   assert.deepEqual(stout[0], { niveau: "attente", texte: "En test" });
-  assert.ok(stout.some((b) => b.texte === "Hors style"), "82 EBC : au-dessus du style");
+  assert.ok(!stout.some((b) => b.texte === "Hors style"), "68 EBC : dans le style");
+  const fonce = badgesCarte({ fichier: "oatmeal-stout-91bc-v3.beerjson", statut: "test", recette: stoutTropFonce() });
+  assert.ok(fonce.some((b) => b.texte === "Hors style"), "82 EBC : au-dessus du style");
   const vide = badgesCarte({ fichier: "x-0001.beerjson", statut: "production", recette: recetteVide() });
   assert.deepEqual(vide[0], { niveau: "bon", texte: "En production" });
   assert.match(vide[1]?.texte ?? "", /^\d+ à corriger$/, "une recette sans grain a des points à corriger");
