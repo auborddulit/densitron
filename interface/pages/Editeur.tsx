@@ -355,7 +355,7 @@ export function Editeur({ recette, titre, onglet, surOnglet, surModifier, reglag
       </div>
       {onglet === "recette" && <OngletRecette recette={recette} ed={ed} surModifier={surModifier} surAjouter={surAjouter} annoncer={annoncer} deplie={deplie} surGeneral={(d) => { setALaMain(d); surGeneral?.(d); }} />}
       {onglet === "empatage" && <OngletEmpatageEdition ed={ed} surModifier={surModifier} />}
-      {onglet === "eau" && <OngletEauEdition ed={ed} reglages={reglages} surModifier={surModifier} surReglages={surReglages} contexte={contexte} hubeau={hubeau} annoncer={annoncer} />}
+      {onglet === "eau" && <OngletEauEdition recette={recette} ed={ed} reglages={reglages} surModifier={surModifier} surReglages={surReglages} contexte={contexte} hubeau={hubeau} annoncer={annoncer} />}
       {onglet === "fermentation" && <OngletFermentation ed={ed} surModifier={surModifier} />}
       {onglet === "notes" && (
         <section className="carte pad">

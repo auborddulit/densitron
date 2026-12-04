@@ -15,7 +15,7 @@ import { pointsDAttention, type Alerte } from "../recettes/alertes.ts";
 import { ListeAlertes } from "../composants.tsx";
 import { HistoriqueEau } from "./Hubeau.tsx";
 import { RoueEau } from "./RoueEau.tsx";
-import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, pourEcrireLaProposition, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
+import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, pourEcrireLaProposition, pourReprendreMonEau, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
 import type { ActionStatut, CarteStatut } from "../recettes/fichiers.ts";
 import type { EtatEnvoi } from "../nextcloud/envoi.ts";
 
@@ -210,8 +210,11 @@ export function Courses({ groupes }: { groupes: { titre: string; lignes: Ligne[]
   );
 }
 
-/** `pourEcrire` : comment écrire la proposition du jour dans la recette (`pourEcrireLaProposition`) ; absent pour une recette archivée. */
-export function OngletEau({ f, gout, pourEcrire }: { f: FicheAffichee; gout?: React.ReactNode; pourEcrire?: string | undefined }) {
+/**
+ * `pourEcrire` : comment écrire la proposition du jour dans la recette (`pourEcrireLaProposition`) ; `pourReprendre` :
+ * comment reprendre votre eau (`pourReprendreMonEau`) ; absents pour une recette archivée.
+ */
+export function OngletEau({ f, gout, pourEcrire, pourReprendre }: { f: FicheAffichee; gout?: React.ReactNode; pourEcrire?: string | undefined; pourReprendre?: string | undefined }) {
   const w = f.eau;
   if (!w) return <p className="vide carte">{f.sansEau ?? MESSAGES_SANS_EAU.grain}</p>;
   return (
@@ -234,6 +237,8 @@ export function OngletEau({ f, gout, pourEcrire }: { f: FicheAffichee; gout?: Re
         </section>
       )}
       {w.remarques.map((r) => <p key={r} className="statut attente">{r}</p>)}
+      {/* La recette garde l'eau de son fichier : la fiche le dit seulement (ticket n° 85). */}
+      {w.autreEau && <p className="statut info">{w.autreEau}{pourReprendre && ` ${pourReprendre}`}</p>}
       <ol className="etapes">
         <li>
           <section className="carte pad">
@@ -332,7 +337,8 @@ export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifie
       {onglet === "recette" && <OngletRecette f={f} statut={<CarteDuStatut c={statut} surStatut={surStatut} surTelecharger={surTelecharger} />} attention={<PointsDAttention alertes={alertes} surAlertes={surAlertes} />} />}
       {onglet === "empatage" && <OngletEmpatage f={f} />}
       {onglet === "eau" && <OngletEau f={f} gout={f.eau ? <GoutVise w={f.eau} pourChanger={statut.statut === "archivee" ? undefined : statut.modifier.libelle} /> : undefined}
-        pourEcrire={statut.statut === "archivee" ? undefined : pourEcrireLaProposition(statut.modifier)} />}
+        pourEcrire={statut.statut === "archivee" ? undefined : pourEcrireLaProposition(statut.modifier)}
+        pourReprendre={statut.statut === "archivee" ? undefined : pourReprendreMonEau(statut.modifier)} />}
       {onglet === "fermentation" && (
         <OngletFermentation f={f} ajout={statut.statut === "archivee" ? undefined : statut.modifier.action === "version"
           ? { libelle: `${statut.modifier.libelle} pour en ajouter une`, surAppui: () => surStatut("version") }

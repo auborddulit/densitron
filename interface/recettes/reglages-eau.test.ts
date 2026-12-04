@@ -100,7 +100,7 @@ test("« Reprendre mon eau » sur une recette réglée à la main donne les sels
   // Le fichier reste du BeerJSON valide.
   for (const r of [modifiee, annulee]) {
     const v = validateBeerJson(fichier(r));
-    assert.ok(v.valid, describeErrors(v.errors));
+    assert.ok(v.valid, v.valid ? "" : describeErrors(fichier(r), v.errors));
   }
 });
 
