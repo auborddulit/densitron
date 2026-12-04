@@ -42,7 +42,7 @@ En dessous de 48 px, toujours utiliser la version petite taille : les petites bu
 | Noir | `#000000` | 0 0 0 | 60 40 40 100 (noir riche) | fonds, texte |
 | Blanc | `#FFFFFF` | 255 255 255 | 0 0 0 0 | fonds, texte inversé |
 
-Le taupe est un gris chaud. Il remplace le bleu Ciel du premier kit (décision du 3 décembre 2026) : dans un onglet ou une icône, il ne se confond pas avec les couleurs vives des outils voisins. Il ne se confond pas non plus avec les couleurs d'état (vert, orange, rouge). La couleur d'accent de l'interface deviendra réglable (étape 7) ; le logo, lui, reste taupe.
+Le taupe est un gris chaud. Il remplace le bleu Ciel du premier kit (décision du 3 décembre 2026) : dans un onglet ou une icône, il ne se confond pas avec les couleurs vives des outils voisins. Il ne se confond pas non plus avec les couleurs d'état (vert, orange, rouge). La couleur d'accent de l'interface se règle (Réglages, six teintes) ; le logo, lui, reste taupe.
 
 Les valeurs CMJN sont des conversions théoriques : les faire valider par l'imprimeur avec une épreuve. Les équivalents Pantone des deux taupes sont à choisir sur nuancier.
 

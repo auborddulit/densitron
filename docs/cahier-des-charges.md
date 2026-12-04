@@ -141,8 +141,8 @@ L'utilisateur consulte, crée et modifie ses recettes, et les chiffres clés se 
 
 | Écran | Contenu |
 | --- | --- |
-| Liste des recettes | Recherche par nom, style et ingrédient ; tri par nom ou par style (le tri par date n'est pas fait) ; filtre par statut ; petite pastille de couleur à côté de la valeur EBC ; badges de statut et d'alertes ; état de synchronisation ; import BeerXML et BeerJSON |
-| Fiche recette (lecture) | DI, DF, ABV, IBU, EBC en tête ; ingrédients par étape ; paliers d'empâtage et volumes d'eau ; nuancier de couleur ; points d'attention ; statut et version ; eau, fermentation, notes |
+| Liste des recettes | Recherche par nom, style et ingrédient ; tri par nom ou par style (le tri « Récentes » du prototype n'est pas fait : ticket n° 53) ; filtre par statut ; petite pastille de couleur à côté de la valeur EBC ; badges de statut et d'alertes ; état de synchronisation ; import BeerXML et BeerJSON |
+| Fiche recette (lecture) | DI, DF, ABV, IBU, EBC en tête ; ingrédients par sorte (fermentescibles, houblons, divers, levure), comme le prototype (4 décembre 2026) ; paliers d'empâtage et volumes d'eau ; nuancier de couleur ; points d'attention ; statut et version ; eau, fermentation, notes |
 | Éditeur | Volume, rendement, style, fermentescibles, houblons (ébullition, hopstand à sa température, à cru), levure, divers, empâtage, eau, fermentation et carbonatation, notes ; ajout d'ingrédient depuis le catalogue. Le matériel ne se choisit pas par recette : il se règle une fois, dans les Réglages |
 | Comparaison au style | La plage BJCP du style sous chaque chiffre (DI, DF, ABV, IBU, EBC), en rouge quand il en sort ; pas de jauge |
 | À propos | Depuis les Réglages : version, licence, ce qui est repris d'autres projets, sources, textes des licences |
@@ -189,7 +189,7 @@ Couleur, méthode Morey (°L : la couleur du grain en degrés Lovibond ; le mote
 
 La même conversion vaut pour la méthode de Daniels, qui attend aussi du Lovibond. La formule de Morey reste une estimation, peu fiable pour les bières très foncées.
 
-Ces calculs viennent, testés, de `packages/calc` de Werb, qui propose aussi Rager pour l'IBU et Daniels pour la couleur : les deux se choisissent dans Réglages › Avancé. Le contrôle contre Brewtarget sur une dizaine de recettes de référence, avec un écart toléré de 1 point de densité, 1 IBU et 1 EBC, reste à faire : il attend les chiffres de référence.
+Ces calculs viennent, testés, de `packages/calc` de Werb, qui propose aussi Rager pour l'IBU et Daniels pour la couleur : les deux se choisissent dans Réglages › Avancé. Le contrôle contre Brewtarget sur une dizaine de recettes de référence, avec un écart toléré de 1 point de densité, 1 IBU et 1 EBC, reste à faire : il attend les chiffres de référence (ticket n° 68).
 
 Hopstand : l'isomérisation ralentit sous 100 °C. Sous cette température, le moteur de Werb ne prend plus Tinseth mais la cinétique de Malowicki : formation et dégradation des acides iso-alpha, chacune à sa vitesse à la température du hopstand. La vitesse de formation suit la loi d'Arrhenius (T en kelvins) ; à 80 °C, elle vaut 0,17 fois celle de l'ébullition.
 
@@ -225,7 +225,7 @@ W_a = \frac{(T_2 - T_1)\,(0{,}41\,G + W_m)}{T_w - T_2}
 Volumes du jour :
 
 - Eau d'empâtage = ratio × masse de grain. L'eau bouillante des infusions suivantes est prise sur le rinçage : le total d'eau ne change pas.
-- Volume avant ébullition = volume final + évaporation × durée + pertes de fin d'ébullition.
+- Volume avant ébullition = (volume final + pertes de fin d'ébullition) ÷ 0,96 + évaporation × durée : le moût chaud perd 4 % de son volume en refroidissant, et la chaudière doit en tenir compte.
 - Eau de rinçage = volume avant ébullition − (eau d'empâtage − absorption du grain − pertes sous faux fond). L'absorption par kg de grain est un réglage de l'équipement.
 - Décoction : le volume de moût épais à prélever n'est pas calculé.
 
@@ -235,7 +235,7 @@ Volumes du jour :
 - Les paliers seulement : la courbe température/temps n'est pas faite (3 décembre 2026).
 - Des alertes : cuve d'empâtage ou chaudière trop pleine, ratio eau/grain hors de la plage réglée, pas d'eau de rinçage, température de saccharification inhabituelle. L'alerte sur une eau d'infusion au-delà de 100 °C n'est pas faite.
 
-La comparaison avec le concepteur d'empâtage de Brewtarget, à 0,5 °C et 0,2 L près, reste à faire : elle attend les chiffres de référence.
+La comparaison avec le concepteur d'empâtage de Brewtarget, à 0,5 °C et 0,2 L près, reste à faire : elle attend les chiffres de référence (ticket n° 68).
 
 ## Fonction 3 : eau de brassage
 
@@ -245,7 +245,7 @@ L'assistant d'eau calcule seul ce qu'il faut ajouter à l'eau pour qu'elle convi
 - Ce que demande le style : les tableaux 18 et 19 de « Water » (Palmer et Kaminski, 2013). Seize rangées croisent la fermentation (lager ou ale), la force (densité initiale en points : légère de 30 à 45, moyenne de 45 à 65, forte au-delà), la couleur (pâle sous 9 SRM, ambrée de 9 à 18, foncée au-delà) et, pour les ales moyennes et pâles, l'amertume. Chacune donne des plages de calcium, d'alcalinité, de sulfates et de chlorures, l'alcalinité résiduelle et s'il faut acidifier. Les styles que le livre nomme sont rangés comme lui ; les autres le sont par la même règle, avec la densité et l'amertume du style et la couleur de la recette. La NEIPA, que le livre ignore, garde le rapport 1:2 de Brewfather. Les auteurs donnent ces plages comme un point de départ à essayer, pas comme une règle. Un curseur, de plus malté à plus amer, change le rapport sulfates / chlorures, et « Revenir à la recommandation » le remet ; il ne se règle que dans l'éditeur, la fiche montre le goût choisi et dit où le changer. Un graphique en étoile montre la plage, votre eau et l'eau traitée ; le tableau marque chaque ion dans la plage, à la limite (à moins de 10 %) ou hors plage, et dit pourquoi quand l'eau de départ ne permet pas mieux. Les bicarbonates ne se visent pas : l'acide les règle pour tenir le pH, qui juge à leur place
 - Sels, séparément pour l'empâtage et pour le rinçage : gypse, chlorure de calcium, sel d'Epsom, sel de table, bicarbonate de soude, craie. Un interrupteur par sel et par acide dit si on l'a : ce réglage est gardé une fois pour toutes, et l'assistant ne propose que les produits cochés. Comme monEauDeBrassage, le calcul vise le bas des plages, avec au moins 50 mg/L de sulfates et de chlorures, le minimum qui se goûte d'après les auteurs : c'est le moins de sels possible. Il respecte la plage de calcium de la rangée et les plafonds du livre : magnésium 30, sodium 100, sulfates 500, chlorures 200 mg/L ; sortir d'une plage lui coûte 25 fois plus que s'écarter de la cible. Une eau déjà trop riche pour le style (du calcium au-delà de 75 pour un stout, par exemple) ne peut pas y entrer sans dilution : l'écran le dit. Le calcul se refait seul dès que la recette, l'eau, le curseur, les produits ou le calcium minimum changent ; une recette en production garde les quantités enregistrées
 - Calcium minimum (Réglages › Produits pour l'eau, 4 décembre 2026) : le calcul des sels monte le calcium jusqu'à ce minimum, 50 mg/L par défaut, réglable entre 50 et 150. À 50, le bas des plages du livre, rien ne change : le calcul tient déjà le calcium dans la plage de la rangée. Au-delà, sulfates et chlorures sont visés plus haut, ensemble, jusqu'à ce que le calcium y soit : aucun sel n'apporte du calcium seul, et le curseur reste le seul maître du goût. Seuls les produits cochés servent, et les plafonds du livre tiennent ; une eau déjà au-dessus du minimum ne reçoit rien de plus. Le même minimum vaut pour toutes les bières, lagers comprises, et pour l'eau de rinçage. Quand il fait sortir le calcium, les sulfates ou les chlorures de la plage du style, l'onglet Eau le dit ; il dit aussi quand les produits cochés n'y mènent pas, et pourquoi : aucun sel de calcium coché, ou plafonds du livre atteints. Les sources (Palmer, Brewfather, Bru'n Water, beoir.org) conseillent de 50 à 100 mg/L et plus selon ce qu'on cherche, sans essais comparés : voir le ticket #18
-- Acide lactique ou phosphorique, à la concentration écrite sur le bidon : elle se règle (80 % et 75 % par défaut), et la force de l'acide en découle (4 décembre 2026). La quantité proposée vise le pH d'empâtage choisi, entre 5,2 et 5,6 ; pour le rinçage, elle neutralise 85 % de l'alcalinité.
+- Acide lactique ou phosphorique, à la concentration écrite sur le bidon : elle se règle (80 % et 75 % par défaut), et la force de l'acide en découle (4 décembre 2026). La quantité proposée vise le pH d'empâtage choisi, entre 4,8 et 6,0 (4 décembre 2026) ; 5,2 à 5,6 reste la plage du point d'attention ; pour le rinçage, elle neutralise 85 % de l'alcalinité.
 - Dans le fichier : l'eau en `water_additions`, les sels et l'acide en `miscellaneous_additions` de type traitement de l'eau, l'acide sous son nom et sa concentration (« Acide lactique 80 % »), le pH visé en `start_ph` du premier palier. Un acide déjà écrit dans une recette garde la concentration que son nom annonce.
 
 pH estimé (modèle simplifié de Troester) : pH à l'eau distillée de chaque malt selon sa catégorie et sa couleur, pondéré par sa masse, déplacé par l'alcalinité résiduelle RA de l'eau (mEq/L), le rapport eau / grain r (L/kg) et l'acide A (mEq), avec un pouvoir tampon de 35 mEq par kg et par unité de pH. À contrôler contre des mesures avant la version 1.
@@ -301,7 +301,7 @@ Chaque recette est vérifiée à chaque modification ; une alerte n'empêche jam
 L'appli est une page web dans une coquille native. Tout le métier vit dans la page ; la coquille lui prête ce qu'une page ne peut pas faire seule : joindre le Nextcloud, garder un mot de passe, enregistrer un fichier sur Android.
 
 - Les écrans affichent, sans calculer : ce qu'ils montrent d'une recette se prépare à part, sans écran ni réseau, et se teste là.
-- Les calculs viennent du moteur de Werb (`calc`, `adapters`, `validate`), déjà testé. Le contrôle contre des recettes de référence sorties de Brewtarget reste à faire.
+- Les calculs viennent du moteur de Werb (`calc`, `adapters`, `validate`), déjà testé. Le contrôle contre des recettes de référence sorties de Brewtarget reste à faire (ticket n° 68).
 - La page ne parle jamais au réseau. Toute requête passe par une passerelle de la coquille, qui ne joint que le Nextcloud configuré (et Hub'eau, pour l'eau de la commune) et ne touche qu'aux fichiers de Densitron.
 - L'appareil garde une copie des recettes, pour travailler hors ligne ; la synchronisation, écrite à neuf autour de l'ETag, la met d'accord avec le Nextcloud.
 - Sur l'ordinateur, l'appli sert aussi la page à un onglet du navigateur, par un relais local.
@@ -340,7 +340,7 @@ La licence MIT n'est plus possible : le catalogue de Brewtarget, sous GPL v3, es
 
 ## Décisions
 
-Soixante-trois choix sont faits (du 2 au 4 décembre 2026), quatre restent ouverts.
+Les choix faits du 2 au 4 décembre 2026 sont dans le tableau ci-dessous ; trois points restent ouverts, listés à sa suite.
 
 | Décision | Choix |
 | --- | --- |
@@ -409,15 +409,15 @@ Soixante-trois choix sont faits (du 2 au 4 décembre 2026), quatre restent ouver
 | Moteur et Werb | Densitron ne reprend plus les versions de Werb : le moteur évolue de son côté, sous licence MIT, avec le nom de Werb dans le code et dans « À propos ». `moteur/LISEZMOI.md` nomme la version de départ (0.6.0) et note chaque modification ; modifier le moteur demande l'accord de l'administrateur, dans le ticket. Proposer une correction à Werb se fait au cas par cas, sans obligation, et aucun ticket n'en dépend (4 décembre 2026) |
 | Cahier des charges | Ce fichier, dans le dépôt, fait foi ; le document d'origine devient une archive (4 décembre 2026) |
 | Dépôt public | Le code est publié sans attendre la réponse du BJCP : il ne contient de ses lignes directrices que les noms, numéros et chiffres de dix styles, avec son copyright. Le dépôt public repart d'un seul commit ; l'historique d'avant reste dans une archive privée. Une contribution se publie sous la licence du fichier qu'elle touche (4 décembre 2026) |
-| À propos | Réglages › À propos : la version, la licence et l'absence de garantie, ce que l'appli reprend (auteur et licence de chacun), les bibliothèques de l'appli, les sources (BJCP, « Water », Hub'eau, formules) et le texte des licences AGPL, MIT, GPL v3 et OFL. Pas de nom de personne ; l'adresse du code, depuis que le dépôt est public ; aucun lien, les adresses s'écrivent en clair (4 décembre 2026) |
+| À propos | Réglages › À propos : la version, la licence et l'absence de garantie, ce que l'appli reprend (auteur et licence de chacun), les bibliothèques de l'appli, les sources (BJCP, « Water », Hub'eau, formules) et le texte des licences AGPL, MIT, GPL v3 et OFL. Densitron y signe « Les contributeurs de Densitron », sans nom de personne ; les auteurs de ce qui est repris et des sources y sont nommés ; l'adresse du code, depuis que le dépôt est public ; aucun lien, les adresses s'écrivent en clair (4 décembre 2026) |
 | Mentions des bibliothèques Rust | Dans l'appli, Réglages › À propos : une ligne repliée, « Bibliothèques de la coquille », nomme toutes les bibliothèques de `src-tauri/Cargo.lock` (plus de cinq cents), regroupées par licence, chacune avec ses auteurs, et le texte de chaque licence une seule fois. La liste se fabrique avec `cargo-about` (version figée, outil de fabrication : il n'entre pas dans l'appli) par `npm run mentions`, se range dans le dépôt, et un essai vérifie qu'elle suit `Cargo.lock` ; la construction sur GitHub ne change pas. Les licences admises, relues comme compatibles avec l'AGPL, sont dans `src-tauri/about.toml` : MIT, Apache-2.0, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0, CDLA-Permissive-2.0 ; une autre arrête la fabrication. MPL-2.0 et Unicode-3.0 sont confirmées : la MPL-2.0 nomme l'AGPL v3 parmi ses licences secondaires, et aucun fichier des cinq bibliothèques ne s'y refuse ; elle demande de dire où trouver le code source, et l'écran dit qu'il est sur crates.io. Les bibliothèques que `Cargo.lock` nomme sans qu'aucune plateforme les compile (43) restent dans la liste : elle suit `Cargo.lock` ligne à ligne, pour tous les systèmes à la fois, et l'écran le dit (4 décembre 2026) |
-| Mis de côté | Le jeton du relais (un seul compte sur l'ordinateur), le plafond du stockage local (50 recettes au plus), le découpage d'`Application.tsx` (changements à venir surtout cosmétiques) : un ticket garde chacun de ces points, dans cet ordre #1, #2 et #3 (4 décembre 2026) |
+| Mis de côté | Le jeton du relais (un seul compte sur l'ordinateur), le plafond du stockage local (vers 400 fichiers de recettes), le découpage d'`Application.tsx` (changements à venir surtout cosmétiques) : un ticket garde chacun de ces points, dans cet ordre #1, #2 et #3 (4 décembre 2026) |
 
 Encore ouverts :
 
-- [ ] Import par le logiciel de brassage : vérifier qu'il accepte `version: 2.06`, que le schéma officiel admet, et le hopstand écrit en étape d'ébullition.
-- [ ] pH d'empâtage : contrôler l'estimation contre des mesures faites au brassage, et ajuster le modèle.
-- [ ] Licences, pour distribuer l'appli à d'autres : la permission du BJCP, demandée le 4 décembre 2026 (il veut que l'appli dise que ses lignes directrices sont employées avec sa permission) ; c'est le seul point qui reste. Les mentions des bibliothèques Rust de la coquille sont dans l'appli (À propos, 4 décembre 2026). Le code est public, son adresse et le texte des licences AGPL, MIT, GPL v3 et OFL sont dans l'appli (À propos).
+- [ ] Import par le logiciel de brassage : vérifier qu'il accepte `version: 2.06`, que le schéma officiel admet, et le hopstand écrit en étape d'ébullition (ticket n° 24).
+- [ ] pH d'empâtage : contrôler l'estimation contre des mesures faites au brassage, et ajuster le modèle (ticket n° 24).
+- [ ] Licences, pour distribuer l'appli à d'autres : la permission du BJCP, demandée le 4 décembre 2026 (il veut que l'appli dise que ses lignes directrices sont employées avec sa permission ; ticket n° 22) ; c'est le seul point qui reste. Le reste est fait : le code est public, son adresse et le texte des licences AGPL, MIT, GPL v3 et OFL sont dans l'appli (À propos), avec les mentions des bibliothèques Rust de la coquille (ticket n° 20).
 
 ## Jalons
 
@@ -431,9 +431,9 @@ Le développement avance en sept étapes, une demande de fusion chacune, relue e
 | 4. Empâtage et eau dans l'éditeur | Paliers, eau d'empâtage et de rinçage, sels et acide écrits dans la recette | Fait |
 | 5. Fichiers BeerJSON, statuts et versions | Un fichier par recette, validé au schéma ; brouillons, essais, production figée, archives | Fait |
 | 6. Nextcloud | Synchro WebDAV avec ETag, conflits, hors connexion ; Login Flow v2, coffre du système | Fait |
-| 7. Réglages et le reste | Réglages, matériel, catalogue complet, import et export, Hub’eau, partage, accent | Fait, en cours d'essai |
-| Ensuite : Densitron dans le navigateur | L’appli de bureau sert l’onglet sur 127.0.0.1:47180, à côté des autres outils, même connexion | Fait, en cours d'essai |
-| Depuis : retours de test et relecture d'ensemble | Corrections des 3 et 4 décembre 2026 : écrans, eau, synchronisation, sécurité de la passerelle et du relais, acides, documentation | Fait, en cours d'essai |
+| 7. Réglages et le reste | Réglages, matériel, catalogue complet, import et export, Hub’eau, partage, accent | Fait, en cours d'essai (ticket n° 24) |
+| Ensuite : Densitron dans le navigateur | L’appli de bureau sert l’onglet sur 127.0.0.1:47180, à côté des autres outils, même connexion | Fait, en cours d'essai (ticket n° 24) |
+| Depuis : retours de test et relecture d'ensemble | Corrections des 3 et 4 décembre 2026 : écrans, eau, synchronisation, sécurité de la passerelle et du relais, acides, documentation | Fait, en cours d'essai (ticket n° 24) |
 
 *Plan de construction : sept étapes, une demande de fusion chacune, puis Densitron dans le navigateur.*
 
