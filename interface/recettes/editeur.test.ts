@@ -343,3 +343,17 @@ test("l'éditeur dit quand il a recalculé les sels pour l'eau du jour, avec ceu
   const neuve = exemple("cascade-pale-ale");
   assert.equal(preparerEditeur(neuve, contexteEau(auto, a100), neuve).eau!.recalcul, null);
 });
+
+// ── Une recette calculée pour une autre eau que la vôtre (ticket n° 85) ──────────────────────────────────────────────
+test("l'éditeur dit quand la recette est calculée pour une autre eau que la vôtre, et seulement alors", () => {
+  const nouvelle = { ...CONTEXTE_ESSAI, eauParDefaut: { nom: "Robinet · Mont-Fictif (00000)", source: "Eau d’essai, fictive.", ions: { ca: 40, mg: 5, na: 9, so4: 20, cl: 15, hco3: 110 } } };
+  for (const g of [{ auto: true, rapport: null }, { auto: false, rapport: null }]) {
+    const enregistree = finaliserEau(exemple("cascade-pale-ale"), { auto: true, rapport: null }, CONTEXTE_ESSAI);
+    const ed = preparerEditeur(enregistree, contexteEau(g, nouvelle), enregistree);
+    assert.match(ed.fiche.eau!.autreEau ?? "", /^Cette recette est calculée pour « Robinet · Val-Claire \(00000\) »/);
+    // La recette garde son eau tant qu'on ne la reprend pas.
+    assert.equal(ed.eau!.depart.nom, "Robinet · Val-Claire (00000)");
+    assert.equal(preparerEditeur(enregistree, contexteEau(g, CONTEXTE_ESSAI), enregistree).fiche.eau!.autreEau, null);
+    assert.equal(preparerEditeur(enregistree, contexteEau(g, { ...CONTEXTE_ESSAI, eauParDefaut: null }), enregistree).fiche.eau!.autreEau, null);
+  }
+});

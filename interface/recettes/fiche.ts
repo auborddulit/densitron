@@ -12,7 +12,7 @@ import { analyserRecette, type Analyse, type Contexte } from "./analyse.ts";
 import { calculerRecette, REGLAGES_CALCUL, type CalculRecette } from "./calculs.ts";
 import { lireFermentescibles } from "./densites.ts";
 import { ACIDES, CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, LIMITES, PRODUITS_PAR_DEFAUT, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel, type TraitementEau } from "./eau.ts";
-import type { PrelevementEau } from "./reference.ts";
+import type { EauDepart, PrelevementEau } from "./reference.ts";
 import { roueDeLEau, type Roue } from "./roue.ts";
 import type { Tri } from "./liste.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -150,6 +150,12 @@ export interface EauAffichee {
    */
   proposition: { texte: string; appuyee: boolean; aAjouter: Courses[]; ph: string } | null;
   /**
+   * L'eau écrite dans le fichier n'est pas votre eau des Réglages (ions différents à l'arrondi affiché, quel que soit
+   * le nom) : la phrase qui le dit, en la nommant (ticket n° 85). Null quand c'est votre eau, sans votre eau dans les
+   * Réglages, ou sans eau écrite dans la recette. La recette garde son eau : seul « Reprendre mon eau » la change.
+   */
+  autreEau: string | null;
+  /**
    * Ce qu'aucun sel ne corrige : un ion déjà trop haut dans votre eau (seule une dilution le ferait baisser) ; et ce
    * que le calcium minimum des réglages fait sortir de la plage du style, ou que les produits cochés n'atteignent pas.
    */
@@ -213,6 +219,30 @@ export function pourEcrireLaProposition(modifier: { libelle: string; action: "mo
   return modifier.action === "version"
     ? `La recette est en production, figée : le recalcul passe par une nouvelle version (${modifier.libelle} › Eau).`
     : "Pour l’écrire dans la recette : Modifier, puis Enregistrer. Réglée à la main : Modifier › Eau › « Revenir au calcul automatique ».";
+}
+
+/**
+ * Comment reprendre votre eau, d'après le bouton de la fiche (`modifier` de la carte du statut) : une recette en
+ * production est figée, le changement passe par une nouvelle version (ticket n° 85).
+ */
+export function pourReprendreMonEau(modifier: { libelle: string; action: "modifier" | "version" }): string {
+  return modifier.action === "version"
+    ? `La recette est en production, figée : reprendre votre eau passe par une nouvelle version (${modifier.libelle} › Eau › « Reprendre mon eau »).`
+    : "Pour la reprendre : Modifier › Eau › « Reprendre mon eau ».";
+}
+
+/**
+ * La phrase d'une recette calculée pour une autre eau que la vôtre (ticket n° 85) : l'eau vient du fichier (ni imposée
+ * par le contexte, ni prise à vos réglages faute d'eau écrite) et ses ions diffèrent de votre eau, à l'arrondi de la
+ * fiche (mg/L entiers). Le nom ne compte pas : une eau reprise de Hub'eau garde celui de sa commune.
+ */
+function phraseAutreEau(recette: RecetteBeerJson, contexte: Contexte, depart: EauDepart): string | null {
+  const votre = contexte.eauParDefaut;
+  if (!votre || contexte.eau || !recette.ingredients.water_additions?.length) return null;
+  if (IONS.every(([k]) => formaterNombre(votre.ions[k], 0) === formaterNombre(depart.ions[k], 0))) return null;
+  return depart.nom === votre.nom
+    ? `Cette recette est calculée pour « ${depart.nom} », l’analyse écrite dans son fichier, qui n’est plus celle de votre eau des Réglages.`
+    : `Cette recette est calculée pour « ${depart.nom} », l’eau écrite dans son fichier, et non pour votre eau des Réglages (« ${votre.nom} »).`;
 }
 
 /** `analyse` : celle que l'appelant a déjà faite (l'éditeur la partage avec les points d'attention). */
@@ -346,6 +376,7 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
       roue: roueDeLEau(depart.ions, w.empatageTraitee, o.plages, phJuste ? ["hco3"] : []),
       rapport: { vise: o.rapport, recommande: o.recommande, suitLeStyle: o.suitLeStyle, position: positionDuRapport(o.rapport), libelle: libelleRapport(o.rapport) },
       proposition: null,
+      autreEau: phraseAutreEau(recette, contexte, depart),
       // Un sel ne fait que monter un ion : déjà trop haut dans votre eau, seule une dilution le ferait baisser.
       remarques: [
         ...IONS.filter(([k]) => k !== "hco3" && depart.ions[k] > o.plages[k][1] + 0.5).map(([k, nom]) =>
