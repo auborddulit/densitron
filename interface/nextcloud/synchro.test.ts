@@ -247,6 +247,63 @@ test("garder la copie, la réponse à la suppression se perd : la recette en con
   assert.equal(m.etat.conflits.length, 1);
 });
 
+test("la réponse à la suppression se perd, puis « Garder celle du Nextcloud » sans synchroniser : la recette reste sur l'appareil et retourne sur le Nextcloud", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.reponsePerdueA = nc.journal.length + 1;
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.equal(m.etat.suivis[STOUT_V2]?.aEnvoyer, true, "l'issue de la suppression est inconnue : la recette est à envoyer");
+  await resoudreConflit(nc, m, O, copie, "nextcloud");
+  assert.equal(m.etat.conflits.length, 0);
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.retirees, 0);
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur", "la recette est toujours sur l'appareil");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur", "et elle est retournée sur le Nextcloud");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"], [CHEMIN_COPIE, "Version du téléphone"]]);
+});
+
+test("la suppression n'est jamais partie (réseau coupé avant) : la recette, marquée à envoyer, n'est ni perdue ni écrasée, et le choix se refait", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.horsLigne = true;
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.deepEqual(nc.corbeille, []);
+  assert.equal(m.etat.suivis[STOUT_V2]?.aEnvoyer, true);
+  nc.horsLigne = false;
+  await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur");
+  assert.equal(m.etat.conflits.length, 1);
+  await resoudreConflit(nc, m, O, copie, "copie");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version du téléphone");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]]);
+});
+
+test("garder la copie, la recette n'est plus à sa place sur le Nextcloud (déplacée ou conflit réglé par un autre appareil) : rien ne bouge, l'appli demande de synchroniser", async () => {
+  // Un autre appareil a changé son statut : elle est dans un autre dossier.
+  const a = await enConflit();
+  a.nc.deplacerAilleurs(CHEMIN_STOUT, `${R}/archives/${STOUT_V2}`);
+  const avant = a.m.etat;
+  await assert.rejects(resoudreConflit(a.nc, a.m, O, a.copie, "copie"), /synchronisez/);
+  assert.ok(!a.nc.journal.some((l) => l.startsWith("MOVE")), "la copie ne prend pas la place d'une recette partie ailleurs");
+  assert.deepEqual(a.nc.corbeille, []);
+  assert.equal(nomSurLeServeur(a.nc, CHEMIN_COPIE), "Version du téléphone");
+  assert.equal(nomSurLeServeur(a.nc, `${R}/archives/${STOUT_V2}`), "Version de l’ordinateur");
+  assert.equal(a.m.etat, avant, "rien n'a changé sur l'appareil");
+
+  // Un autre appareil règle le même conflit : il a supprimé la version du Nextcloud, et n'a pas encore déplacé la copie.
+  const b = await enConflit();
+  b.nc.supprimerAilleurs(CHEMIN_STOUT);
+  const avantB = b.m.etat;
+  await assert.rejects(resoudreConflit(b.nc, b.m, O, b.copie, "copie"), /synchronisez/);
+  assert.ok(!b.nc.journal.some((l) => l.startsWith("MOVE")));
+  assert.equal(b.m.etat, avantB);
+  // Puis il la déplace : le fichier a un autre ETag, rien n'est supprimé.
+  b.nc.deplacerAilleurs(CHEMIN_COPIE, CHEMIN_STOUT);
+  await assert.rejects(resoudreConflit(b.nc, b.m, O, b.copie, "copie"), /synchronisez/);
+  assert.deepEqual(b.nc.corbeille, []);
+  assert.equal(nomSurLeServeur(b.nc, CHEMIN_STOUT), "Version du téléphone");
+  const r = await synchroniser(b.nc, b.m, O);
+  assert.deepEqual([r.retirees, b.m.etat.conflits.length, b.m.etat.fichiers[0]?.recette.name], [0, 0, "Version du téléphone"], "la synchronisation prend ce que l'autre appareil a choisi");
+});
+
 test("garder la copie, la recette a encore changé sur le Nextcloud : rien n'est supprimé, et l'appli demande de synchroniser", async () => {
   const { nc, m, copie } = await enConflit();
   nc.ecrireAilleurs(CHEMIN_STOUT, texteDuFichier(changerNom("Encore changée")(exemple("oatmeal-stout"))));

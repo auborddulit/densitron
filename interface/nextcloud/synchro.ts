@@ -566,7 +566,7 @@ const ENCORE_CHANGEE = "La recette a encore changé sur le Nextcloud : synchroni
  * deux, en deux recettes (la copie devient une recette à part entière, nommée d'après son appareil). Demande le réseau.
  *
  * Garder la copie (ticket n° 48) : la version du Nextcloud part d'abord dans la corbeille (DELETE avec If-Match : si
- * elle a changé, ou sans ETag connu, rien n'est supprimé), puis la copie prend sa place par déplacement (MOVE avec
+ * elle a changé, si elle n'est plus à sa place, ou sans ETag connu, rien ne bouge), puis la copie prend sa place par déplacement (MOVE avec
  * Overwrite: F), sans rien écraser. Si tout s'arrête entre les deux, la copie est toujours là et la recette de
  * l'appareil, la version du Nextcloud, est « à envoyer » : la synchronisation suivante la remet à côté de la copie, et
  * le conflit attend de nouveau.
@@ -586,13 +586,24 @@ export async function resoudreConflit(t: Transport, m: Magasin, o: OptionsSynchr
     const statut = s.distant.statut;
     const labas = nomLabas(s, c.fichier);
     const place = chemin(o, statut, labas);
-    // 1. La version du Nextcloud part dans la corbeille, si elle n'a pas changé. Déjà partie (un choix arrêté au
-    //    milieu, puis refait) : il ne reste que le déplacement.
-    const d = await t.requete({ methode: "DELETE", chemin: place, enTetes: [["If-Match", `"${s.distant.etag}"`]] });
-    if (d.statut === 412) throw new ErreurNextcloud("serveur", ENCORE_CHANGEE);
+    /** La version du Nextcloud n'est plus là-bas, ou peut ne plus y être : si tout s'arrête ici, la synchronisation la renverra. */
+    const aRenvoyer = () => m.modifier((x) => (x.suivis[c.fichier] ? avecSuivi(x, c.fichier, { ...x.suivis[c.fichier]!, aEnvoyer: true }) : x));
+    // 1. La version du Nextcloud part dans la corbeille, si elle n'a pas changé.
+    let d: ReponseDav;
+    try {
+      d = await t.requete({ methode: "DELETE", chemin: place, enTetes: [["If-Match", `"${s.distant.etag}"`]] });
+    } catch (panne) {
+      // Une panne de réseau ne dit pas si la suppression s'est faite : la recette est à envoyer, quel que soit le choix
+      // fait ensuite.
+      if (panne instanceof ErreurNextcloud && panne.code === "reseau") aRenvoyer();
+      throw panne;
+    }
+    // Absente : c'est « déjà partie » seulement si c'est nous qui l'avons supprimée (un choix arrêté au milieu, puis
+    // refait : la recette est alors « à envoyer »), et il ne reste que le déplacement. Sinon un autre appareil l'a
+    // déplacée ou règle le même conflit : rien ne bouge, comme quand elle a changé.
+    if (d.statut === 412 || (d.statut === 404 && !s.aEnvoyer)) throw new ErreurNextcloud("serveur", ENCORE_CHANGEE);
     if (d.statut !== 404) controler(d, [200, 204], "de mettre la version écartée à la corbeille");
-    // Elle n'est plus là-bas : si tout s'arrête ici, la synchronisation la renverra.
-    m.modifier((x) => (x.suivis[c.fichier] ? avecSuivi(x, c.fichier, { ...x.suivis[c.fichier]!, aEnvoyer: true }) : x));
+    aRenvoyer();
     // 2. La copie prend sa place, sans rien écraser.
     const r = await t.requete({ methode: "MOVE", chemin: chemin(o, c.statut, copie), destination: place, enTetes: [["Overwrite", "F"], ...(c.etag ? [["If-Match", `"${c.etag}"`] as [string, string]] : [])] });
     // La copie a changé ou a été réglée ailleurs, ou un fichier a repris la place : rien n'est écrasé.
