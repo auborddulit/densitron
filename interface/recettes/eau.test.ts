@@ -231,3 +231,21 @@ test("calcium minimum : seuls les produits cochés servent ; sans sel de calcium
 test("calcium minimum : hors de 50 à 150, ou illisible, il revient dans les bornes", () => {
   assert.deepEqual([20, 50, 87.5, 150, 400, "x", null, NaN].map(calciumMinimumPermis), [50, 50, 87.5, 150, 150, 50, 50, 50]);
 });
+
+test("un style que le livre range dans deux rangées le dit : la couleur de la recette départage (ticket n° 52)", () => {
+  const { r } = chiffres("oatmeal-stout");
+  // L'American Stout (20B) est rangé en ale moyenne foncée et en ale forte foncée ; la Saison (25B), en pâle et en ambrée.
+  const stout = { ...r, style: { ...r.style!, category_number: 20, style_letter: "B" } };
+  const s = rangeeDe(stout, { di: 15, ibu: 40, srm: 35 });
+  assert.deepEqual([s.selon, s.deuxRangees], ["livre", true]);
+  const saison = { ...r, style: { ...r.style!, category_number: 25, style_letter: "B" } };
+  assert.equal(rangeeDe(saison, { di: 15, ibu: 30, srm: 4 }).id, "ale-moyenne-pale-amere");
+  assert.equal(rangeeDe(saison, { di: 15, ibu: 30, srm: 12 }).id, "ale-moyenne-ambree");
+  assert.equal(rangeeDe(saison, { di: 15, ibu: 30, srm: 4 }).deuxRangees, true);
+  // Une seule rangée (l'Oatmeal Stout, 16B), un style que le livre ne nomme pas, une recette sans style : non.
+  assert.equal(rangeeDe(r, { di: 15, ibu: 30, srm: 35 }).deuxRangees, false);
+  const neipa = chiffres("mosaic-smash-neipa");
+  assert.deepEqual([rangeeDe(neipa.r, neipa.c).selon, rangeeDe(neipa.r, neipa.c).deuxRangees], ["style", false]);
+  const { style: _, ...sansStyle } = r;
+  assert.equal(rangeeDe(sansStyle, { di: 15, ibu: 30, srm: 35 }).deuxRangees, false);
+});

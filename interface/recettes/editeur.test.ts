@@ -6,7 +6,8 @@ import { DIVERS, FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
 import { ajouterDivers, ajouterFermentescible, ajouterHoublon, changerGenreFermentescible, changerMomentDivers, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteDivers, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
 import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
-import { contexteEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
+import { contexteEau, finaliserEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
+import { preparerFiche } from "./fiche.ts";
 import { lireTraitement } from "./traitement.ts";
 
 test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", () => {
@@ -289,4 +290,31 @@ test("la ligne ouverte d'un fermentescible montre son genre, et les genres qu'on
   assert.deepEqual(sucre.choix, ["ebullition", "fermentation", "conditionnement"]);
   assert.deepEqual(sucre.moment, { etape: "ebullition", minutesAvantFin: 15 });
   assert.match(sucre.texte, / · Ébullition, 15 min$/);
+});
+
+// ── Les sels recalculés à l'ouverture (ticket n° 52) ──────────────────────────────────────────────────────────────
+test("l'éditeur dit quand il a recalculé les sels pour l'eau du jour, avec ceux d'avant, jusqu'à l'enregistrement", () => {
+  const douce = { ...CONTEXTE_ESSAI, eauParDefaut: { nom: "Douce", source: "Eau d’essai, fictive.", ions: { ca: 12, mg: 1, na: 3, so4: 6, cl: 1, hco3: 38 } } };
+  const auto = { auto: true, rapport: null };
+  const enregistree = finaliserEau(exemple("cascade-pale-ale"), auto, douce);
+  const a100 = { ...douce, calciumMinimum: 100 };
+  // Les réglages n'ont pas changé : rien à dire.
+  assert.equal(preparerEditeur(enregistree, contexteEau(auto, douce), enregistree).eau!.recalcul, null);
+  // Le calcium minimum a monté : la phrase, et les sels d'avant (ceux du fichier).
+  const ed = preparerEditeur(enregistree, contexteEau(auto, a100), enregistree);
+  const r = ed.eau!.recalcul!;
+  assert.ok(r, "la phrase s'affiche");
+  assert.match(r.texte, /^Sels recalculés pour votre eau d’aujourd’hui/);
+  assert.deepEqual(r.avant, preparerFiche(enregistree, douce).eau!.aAjouter);
+  assert.notDeepEqual(r.avant, ed.fiche.eau!.aAjouter, "à côté des sels recalculés");
+  // Elle reste tant que la recette n'est pas enregistrée, même après un autre changement.
+  assert.ok(preparerEditeur(changerNom("Autre nom")(enregistree), contexteEau(auto, a100), enregistree).eau!.recalcul);
+  // Enregistrer écrit les nouveaux sels : la fiche ne signale plus rien, l'éditeur non plus.
+  const apres = finaliserEau(enregistree, auto, a100);
+  assert.equal(preparerFiche(apres, a100).eau!.proposition, null);
+  assert.equal(preparerEditeur(apres, contexteEau(auto, a100), apres).eau!.recalcul, null);
+  // Réglée à la main, rien n'est recalculé ; une recette sans sels écrits non plus.
+  assert.equal(preparerEditeur(enregistree, contexteEau({ auto: false, rapport: null }, a100), enregistree).eau!.recalcul, null);
+  const neuve = exemple("cascade-pale-ale");
+  assert.equal(preparerEditeur(neuve, contexteEau(auto, a100), neuve).eau!.recalcul, null);
 });
