@@ -674,3 +674,295 @@ test("sans ETag, le même changement fait ici et ailleurs ne s'envoie pas, et ne
   assert.equal(m.etat.conflits.length, 0);
   assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)));
 });
+
+// ── Ticket n° 50 : ni suppression ni déplacement sans vérifier la version ─────────────────────────────────────────
+// Dans ces essais, le faux Nextcloud refuse tout DELETE et tout MOVE sans If-Match (`exigeIfMatch`).
+
+const STOUT_DE_L_ORDINATEUR = () => texteDuFichier(changerNom("Stout de l’ordinateur")(exemple("oatmeal-stout")));
+/** L'appareil oublie l'ETag d'une recette qu'il sait sur le Nextcloud. */
+const oublierLEtag = (m: Magasin, nom: string) => m.modifier((e) => ({ ...e, suivis: { ...e.suivis, [nom]: { ...e.suivis[nom]!, distant: { ...e.suivis[nom]!.distant!, etag: null } } } }));
+/** Un téléphone et un Nextcloud d'accord sur la stout et l'IPA ; le téléphone ne connaît plus l'ETag de la stout. */
+async function sansEtagConnu() {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(nc, m, O);
+  oublierLEtag(m, STOUT_V2);
+  nc.exigeIfMatch = true;
+  nc.journal = [];
+  return { nc, m };
+}
+const methodes = (nc: FauxNextcloud, chemin: string) => nc.journal.filter((l) => l.includes(chemin)).map((l) => l.split(" ")[0]);
+
+test("la suppression en attente garde le texte de la recette, jusqu'à ce qu'elle soit partie", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => supprimerDansLEtat(e, STOUT_V2));
+  assert.deepEqual(m.etat.supprimes, [{ nom: STOUT_V2, statut: "test", etag: null, texte: texteDuFichier(exemple("oatmeal-stout")) }]);
+  await synchroniser(nc, m, O);
+  assert.deepEqual(m.etat.supprimes, [], "partie : plus rien n'est gardé");
+});
+
+test("suppression d'une recette sans ETag connu, inchangée sur le Nextcloud : elle est lue, comparée, puis part avec If-Match", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => supprimerDansLEtat(e, STOUT_V2));
+  const t = espion(nc);
+  const r = await synchroniser(t, m, O);
+  assert.equal(r.supprimees, 1);
+  assert.deepEqual(nc.corbeille, [CHEMIN_STOUT]);
+  assert.deepEqual(methodes(nc, CHEMIN_STOUT), ["GET", "DELETE"], "un GET seul pour comparer, puis la suppression");
+  const etagLu = "e1";
+  assert.equal(enTeteDe(t.requetes.find((x) => x.methode === "DELETE"), "if-match"), `"${etagLu}"`, "l'ETag de la version lue");
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.deepEqual(m.etat.fichiers.map((f) => f.fichier), [ipa().fichier], "elle ne revient pas");
+});
+
+test("suppression d'une recette sans ETag connu, modifiée ailleurs entre-temps : rien n'est supprimé, la version du Nextcloud revient sur l'appareil", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => supprimerDansLEtat(e, STOUT_V2));
+  nc.ecrireAilleurs(CHEMIN_STOUT, STOUT_DE_L_ORDINATEUR());
+  const r = await synchroniser(nc, m, O);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")), "aucune suppression ne part");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Stout de l’ordinateur");
+  assert.equal(m.etat.fichiers.find((f) => f.fichier === STOUT_V2)?.recette.name, "Stout de l’ordinateur", "elle revient");
+  assert.equal(m.etat.suivis[STOUT_V2]?.distant?.etag, nc.fichiers.get(CHEMIN_STOUT)!.etag, "avec son ETag");
+  assert.deepEqual([m.etat.conflits.length, r.conflits], [0, 0], "sans écran « Deux versions »");
+  assert.ok(![...nc.fichiers.keys()].some((k) => k.includes("(conflit")), "ni copie à côté");
+  assert.deepEqual(m.etat.supprimes, []);
+});
+
+test("modifiée ailleurs entre la lecture et la suppression : If-Match la refuse, elle revient", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => supprimerDansLEtat(e, STOUT_V2));
+  const t = espion(nc, (r) => { if (r.methode === "GET" && r.chemin === CHEMIN_STOUT) nc.ecrireAilleurs(CHEMIN_STOUT, STOUT_DE_L_ORDINATEUR()); });
+  await synchroniser(t, m, O);
+  assert.deepEqual(nc.corbeille, []);
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.equal(m.etat.fichiers.find((f) => f.fichier === STOUT_V2)?.recette.name, "Stout de l’ordinateur");
+});
+
+test("une suppression en attente d'avant ce changement, sans ETag ni texte gardé : rien à comparer, rien n'est supprimé, la recette revient", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => ({ ...supprimerDansLEtat(e, STOUT_V2), supprimes: [{ nom: STOUT_V2, statut: "test", etag: null }] }));
+  await synchroniser(nc, m, O);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")));
+  assert.ok(m.etat.fichiers.some((f) => f.fichier === STOUT_V2), "elle revient");
+});
+
+test("suppression, et le Nextcloud ne donne aucun ETag : rien ne part, la suppression attend, et la synchronisation suivante réessaie", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => supprimerDansLEtat(e, STOUT_V2));
+  nc.etagsTus = "partout";
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.supprimees, 0);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")), "rien ne part");
+  assert.equal(m.etat.supprimes?.length, 1, "la suppression attend");
+  assert.deepEqual(m.etat.fichiers.map((f) => f.fichier), [ipa().fichier], "inchangée là-bas, la recette ne revient pas");
+  nc.etagsTus = null;
+  await synchroniser(nc, m, O);
+  assert.deepEqual(nc.corbeille, [CHEMIN_STOUT]);
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.deepEqual(m.etat.supprimes, []);
+});
+
+test("déplacement de statut sans ETag connu, inchangée sur le Nextcloud : il part, avec If-Match", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+  await synchroniser(nc, m, O);
+  assert.ok(nc.fichiers.has(`${R}/brouillons/${STOUT_V2}`));
+  assert.ok(!nc.fichiers.has(CHEMIN_STOUT));
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.equal(m.etat.suivis[STOUT_V2]?.distant?.statut, "brouillon");
+});
+
+test("renommage sans ETag connu, inchangée sur le Nextcloud : il part, avec If-Match", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => renommerDansLEtat(e, new Map([[STOUT_V2, "stout-du-dimanche-v2.beerjson"]])));
+  await synchroniser(nc, m, O);
+  assert.ok(nc.fichiers.has(`${R}/essais/stout-du-dimanche-v2.beerjson`));
+  assert.ok(!nc.fichiers.has(CHEMIN_STOUT));
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("déplacement sans ETag connu, modifiée ici et ailleurs : rien n'est déplacé, un conflit s'ouvre", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+  modifierIci(m, STOUT_V2, "Stout du téléphone");
+  nc.ecrireAilleurs(CHEMIN_STOUT, STOUT_DE_L_ORDINATEUR());
+  const r = await synchroniser(nc, m, O);
+  assert.ok(!nc.journal.some((l) => l.startsWith("MOVE")), "rien n'est déplacé");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Stout de l’ordinateur");
+  assert.equal(r.conflits, 1);
+  assert.deepEqual(m.etat.conflits.map((x) => x.recette.name), ["Stout du téléphone"]);
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("déplacement sans ETag connu, seulement déplacée ici et changée ailleurs : elle prend le contenu du Nextcloud, puis se déplace avec If-Match", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+  nc.ecrireAilleurs(CHEMIN_STOUT, STOUT_DE_L_ORDINATEUR());
+  const r = await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, `${R}/brouillons/${STOUT_V2}`), "Stout de l’ordinateur");
+  assert.equal(m.etat.fichiers.find((f) => f.fichier === STOUT_V2)?.recette.name, "Stout de l’ordinateur");
+  assert.deepEqual([r.conflits, m.etat.conflits.length], [0, 0]);
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("déplacement, la liste du Nextcloud ne donne pas d'ETag : le fichier est lu et comparé, puis déplacé avec l'ETag de la version lue", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+  nc.etagsTus = "liste";
+  const t = espion(nc);
+  await synchroniser(t, m, O);
+  assert.deepEqual(methodes(nc, CHEMIN_STOUT).slice(0, 2), ["GET", "MOVE"]);
+  assert.equal(enTeteDe(t.requetes.find((x) => x.methode === "MOVE"), "if-match"), '"e1"');
+  assert.ok(nc.fichiers.has(`${R}/brouillons/${STOUT_V2}`));
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("déplacement, la liste sans ETag, changée ailleurs : seulement déplacée ici, elle prend le contenu puis se déplace ; modifiée ici aussi, conflit et rien ne bouge", async () => {
+  {
+    const { nc, m } = await sansEtagConnu();
+    m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+    nc.ecrireAilleurs(CHEMIN_STOUT, STOUT_DE_L_ORDINATEUR());
+    nc.etagsTus = "liste";
+    await synchroniser(nc, m, O);
+    assert.equal(nomSurLeServeur(nc, `${R}/brouillons/${STOUT_V2}`), "Stout de l’ordinateur");
+    assert.equal(m.etat.fichiers.find((f) => f.fichier === STOUT_V2)?.recette.name, "Stout de l’ordinateur");
+    assert.equal(m.etat.conflits.length, 0);
+    assert.deepEqual(nc.sansIfMatch, []);
+  }
+  {
+    const { nc, m } = await sansEtagConnu();
+    m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+    modifierIci(m, STOUT_V2, "Stout du téléphone");
+    nc.ecrireAilleurs(CHEMIN_STOUT, STOUT_DE_L_ORDINATEUR());
+    nc.etagsTus = "liste";
+    await synchroniser(nc, m, O);
+    assert.ok(!nc.journal.some((l) => l.startsWith("MOVE")));
+    assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Stout de l’ordinateur");
+    assert.deepEqual(m.etat.conflits.map((x) => x.recette.name), ["Stout du téléphone"]);
+  }
+});
+
+test("déplacement, et le Nextcloud ne donne aucun ETag : rien ne part, le déplacement attend", async () => {
+  const { nc, m } = await sansEtagConnu();
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, STOUT_V2, "brouillon").tous }));
+  nc.etagsTus = "partout";
+  await synchroniser(nc, m, O);
+  assert.ok(!nc.journal.some((l) => l.startsWith("MOVE")), "rien ne part");
+  assert.ok(nc.fichiers.has(CHEMIN_STOUT));
+  assert.ok(attendEnvoi(m.etat, m.etat.fichiers.find((f) => f.fichier === STOUT_V2)!), "le déplacement attend");
+  nc.etagsTus = null;
+  await synchroniser(nc, m, O);
+  assert.ok(nc.fichiers.has(`${R}/brouillons/${STOUT_V2}`), "la synchronisation suivante le fait");
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+/** Un conflit dont l'appareil ne connaît pas l'ETag de la copie ; le faux Nextcloud exige If-Match. */
+async function copieSansEtag() {
+  const x = await enConflit();
+  x.m.modifier((e) => ({ ...e, conflits: e.conflits.map((c) => ({ ...c, etag: null })) }));
+  x.nc.exigeIfMatch = true;
+  x.nc.journal = [];
+  return x;
+}
+const COPIE_CHANGEE = () => texteDuFichier(changerNom("Copie changée ailleurs")(exemple("oatmeal-stout")));
+const demandeDeSynchroniser = (e: unknown) => e instanceof ErreurNextcloud && /synchronisez/.test(e.message);
+
+test("garder celle du Nextcloud, copie sans ETag connu et inchangée : elle est lue, comparée, puis part à la corbeille avec If-Match", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  await resoudreConflit(nc, m, O, copie, "nextcloud");
+  assert.deepEqual(nc.corbeille, [CHEMIN_COPIE]);
+  assert.deepEqual(methodes(nc, CHEMIN_COPIE), ["GET", "DELETE"]);
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.equal(m.etat.conflits.length, 0);
+});
+
+test("garder celle du Nextcloud, la copie n'est plus celle que l'écran a montrée : rien n'est supprimé, l'appli demande de synchroniser, et le choix se refait ensuite", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  nc.ecrireAilleurs(CHEMIN_COPIE, COPIE_CHANGEE());
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "nextcloud"), demandeDeSynchroniser);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")));
+  assert.equal(m.etat.conflits.length, 1, "le conflit attend toujours");
+  // La synchronisation relit la copie : l'écran montre la version qui s'y trouve, et le choix se refait.
+  await synchroniser(nc, m, O);
+  assert.deepEqual(m.etat.conflits.map((c) => [c.recette.name, c.etag]), [["Copie changée ailleurs", nc.fichiers.get(CHEMIN_COPIE)!.etag]]);
+  await resoudreConflit(nc, m, O, copie, "nextcloud");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_COPIE, "Copie changée ailleurs"]]);
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("garder la copie, copie sans ETag connu et inchangée : le déplacement part avec If-Match", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  await resoudreConflit(nc, m, O, copie, "copie");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]]);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version du téléphone");
+  assert.ok(!nc.fichiers.has(CHEMIN_COPIE));
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.equal(m.etat.suivis[STOUT_V2]?.distant?.etag, nc.fichiers.get(CHEMIN_STOUT)!.etag);
+  assert.equal(m.etat.conflits.length, 0);
+});
+
+test("garder la copie, la copie n'est plus celle que l'écran a montrée : ni la version du Nextcloud ni la copie ne bougent", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  nc.ecrireAilleurs(CHEMIN_COPIE, COPIE_CHANGEE());
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), demandeDeSynchroniser);
+  assert.deepEqual(nc.corbeille, [], "la version du Nextcloud n'est pas supprimée");
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE") || l.startsWith("MOVE")));
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur");
+  assert.equal(m.etat.conflits.length, 1);
+});
+
+test("garder les deux, la copie n'est plus celle que l'écran a montrée : aucune seconde recette n'est créée, rien n'est supprimé", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  nc.ecrireAilleurs(CHEMIN_COPIE, COPIE_CHANGEE());
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "les-deux"), demandeDeSynchroniser);
+  assert.ok(!nc.journal.some((l) => l.startsWith("PUT") || l.startsWith("DELETE")));
+  assert.equal(m.etat.fichiers.length, 1);
+});
+
+test("garder les deux, copie sans ETag connu et inchangée : la seconde recette est créée, la copie part avec If-Match", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  await resoudreConflit(nc, m, O, copie, "les-deux");
+  assert.deepEqual(nc.corbeille, [CHEMIN_COPIE]);
+  assert.equal(m.etat.fichiers.length, 2);
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("régler un conflit, et le Nextcloud ne donne aucun ETag pour la copie : rien ne part", async () => {
+  const { nc, m, copie } = await copieSansEtag();
+  nc.etagsTus = "partout";
+  for (const choix of ["nextcloud", "copie", "les-deux"] as const) await assert.rejects(resoudreConflit(nc, m, O, copie, choix), demandeDeSynchroniser);
+  assert.ok(!nc.journal.some((l) => /^(DELETE|MOVE|PUT)/.test(l)));
+  assert.equal(m.etat.conflits.length, 1);
+});
+
+test("une copie changée ailleurs, ETag connu : la suppression est refusée (If-Match), l'appli demande de synchroniser", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.exigeIfMatch = true;
+  nc.ecrireAilleurs(CHEMIN_COPIE, COPIE_CHANGEE());
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "nextcloud"), demandeDeSynchroniser);
+  assert.deepEqual(nc.corbeille, []);
+});
+
+test("avec If-Match exigé, les suppressions, les déplacements et les trois choix d'un conflit de tous les jours passent", async () => {
+  const nc = new FauxNextcloud();
+  nc.exigeIfMatch = true;
+  const m = magasin([stout(), ipa(), pale()]);
+  await synchroniser(nc, m, O);
+  m.modifier((e) => supprimerDansLEtat(e, pale().fichier));
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, ipa().fichier, "archivee").tous }));
+  m.modifier((e) => renommerDansLEtat(e, new Map([[STOUT_V2, "stout-du-dimanche-v2.beerjson"]])));
+  await synchroniser(nc, m, O);
+  assert.deepEqual([...nc.fichiers.keys()].sort(), [`${R}/archives/${ipa().fichier}`, `${R}/essais/stout-du-dimanche-v2.beerjson`]);
+  for (const choix of ["nextcloud", "copie", "les-deux"] as const) {
+    const x = await enConflit();
+    x.nc.exigeIfMatch = true;
+    await resoudreConflit(x.nc, x.m, O, x.copie, choix);
+    assert.deepEqual(x.nc.sansIfMatch, [], choix);
+  }
+  assert.deepEqual(nc.sansIfMatch, []);
+});

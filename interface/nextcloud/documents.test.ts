@@ -247,3 +247,88 @@ test("rejoindre un autre dossier : l'appareil quitte les matériels et les régl
   assert.deepEqual(Object.keys(tel.e.textes), ["materiel/garage.beerjson"], "ni les matériels ni les réglages de l'ancien dossier ne restent");
   assert.deepEqual([...nc.fichiers.keys()].filter((c) => c.startsWith("Ailleurs/")), ["Ailleurs/materiel/garage.beerjson"], "et rien n'y est envoyé");
 });
+
+// ── Ticket n° 50 : pas de suppression sans vérifier la version ────────────────────────────────────────────────────
+// Dans ces essais, le faux Nextcloud refuse tout DELETE et tout MOVE sans If-Match (`exigeIfMatch`).
+
+const SALLE = "materiel/salle.beerjson";
+/**
+ * Un matériel sur le Nextcloud, supprimé sur l'appareil, dont l'appareil ne connaît pas l'ETag. Un tel suivi ne naît
+ * pas de `supprimerDocument` (sans ETag, il croit le matériel jamais envoyé) : il vient d'un suivi écrit autrement.
+ */
+const supprimeSansEtag = (texte: string | null = salle) => {
+  const nc = serveur();
+  nc.ecrireAilleurs(`Brassage/${SALLE}`, salle);
+  nc.exigeIfMatch = true;
+  const tel = magasin({ textes: {}, suivis: { [SALLE]: { etag: null, aEnvoyer: false, supprime: true, ...(texte !== null ? { texte } : {}) } } });
+  return { nc, tel };
+};
+
+test("documents : un matériel supprimé garde son texte dans le suivi, jusqu'à ce que la suppression soit partie", async () => {
+  const nc = serveur();
+  nc.exigeIfMatch = true;
+  const tel = magasin(ecrireDocument(ETAT_DOCUMENTS_VIDE, SALLE, salle));
+  await synchroniserDocuments(nc, tel, O);
+  tel.e = supprimerDocument(tel.e, SALLE);
+  assert.equal(tel.e.suivis[SALLE]?.texte, salle);
+  assert.deepEqual(tel.e.textes, {}, "il n'est plus parmi les matériels de l'appareil");
+  await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, [`Brassage/${SALLE}`]);
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.deepEqual(tel.e.suivis, {}, "partie : plus rien n'est gardé");
+});
+
+test("documents : suppression d'un matériel sans ETag connu, inchangé sur le Nextcloud : il est lu, comparé, puis part avec If-Match", async () => {
+  const { nc, tel } = supprimeSansEtag();
+  await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, [`Brassage/${SALLE}`]);
+  assert.deepEqual(nc.journal.filter((l) => l.endsWith(SALLE)).map((l) => l.split(" ")[0]), ["GET", "DELETE"]);
+  assert.deepEqual(nc.sansIfMatch, []);
+  assert.deepEqual(tel.e, ETAT_DOCUMENTS_VIDE);
+});
+
+test("documents : suppression d'un matériel sans ETag connu, modifié ailleurs entre-temps : rien n'est supprimé, la version du Nextcloud revient, sans second matériel", async () => {
+  const { nc, tel } = supprimeSansEtag();
+  const etag = nc.ecrireAilleurs(`Brassage/${SALLE}`, salle.replace("Salle", "Salle bis"));
+  const r = await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")), "aucune suppression ne part");
+  assert.deepEqual(Object.keys(tel.e.textes), [SALLE], "un seul matériel");
+  assert.match(tel.e.textes[SALLE]!, /Salle bis/);
+  assert.deepEqual(tel.e.suivis[SALLE], { etag, aEnvoyer: false });
+  assert.deepEqual([r.recus, r.conflits], [1, 0]);
+  assert.equal(nc.fichiers.size, 1, "rien n'est écrit à côté");
+});
+
+test("documents : une suppression d'avant ce changement, sans ETag ni texte gardé : rien à comparer, le matériel revient", async () => {
+  const { nc, tel } = supprimeSansEtag(null);
+  await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")));
+  assert.equal(tel.e.textes[SALLE], salle);
+});
+
+test("documents : suppression, et le Nextcloud ne donne aucun ETag : rien ne part, la suppression attend, la synchronisation suivante réessaie", async () => {
+  const { nc, tel } = supprimeSansEtag();
+  nc.etagsTus = "partout";
+  await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, []);
+  assert.ok(!nc.journal.some((l) => l.startsWith("DELETE")), "rien ne part");
+  assert.equal(tel.e.suivis[SALLE]?.supprime, true, "la suppression attend");
+  assert.deepEqual(tel.e.textes, {}, "inchangé là-bas, le matériel ne revient pas");
+  nc.etagsTus = null;
+  await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, [`Brassage/${SALLE}`]);
+  assert.deepEqual(nc.sansIfMatch, []);
+});
+
+test("documents : les réglages supprimés sans ETag connu suivent la même règle", async () => {
+  const nc = serveur();
+  const texte = texteDesReglages(REGLAGES_PAR_DEFAUT);
+  nc.ecrireAilleurs(`Brassage/${CHEMIN_REGLAGES}`, texte);
+  nc.exigeIfMatch = true;
+  const tel = magasin({ textes: {}, suivis: { [CHEMIN_REGLAGES]: { etag: null, aEnvoyer: false, supprime: true, texte } } });
+  await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(nc.corbeille, [`Brassage/${CHEMIN_REGLAGES}`]);
+  assert.deepEqual(nc.sansIfMatch, []);
+});

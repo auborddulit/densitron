@@ -13,7 +13,9 @@
 // - mot de passe refusé (401), réseau coupé (erreur « reseau ») ;
 // - un ETag neuf à chaque écriture ; DELETE garde le fichier dans une corbeille, comme Nextcloud, avec son contenu
 //   (`jetes`), pour qu'un essai vérifie quelle version s'y trouve ; écraser ou déplacer un fichier n'y met rien ;
-// - une réponse perdue (`reponsePerdueA`) : la requête est faite là-bas, mais l'appareil ne reçoit qu'une panne.
+// - une réponse perdue (`reponsePerdueA`) : la requête est faite là-bas, mais l'appareil ne reçoit qu'une panne ;
+// - à la demande d'un essai (`exigeIfMatch`, ticket n° 50), le refus de tout DELETE et de tout MOVE sans If-Match (428),
+//   noté dans `sansIfMatch` ; et un serveur qui tait ses ETags (`etagsTus`), dans la liste ou partout.
 //
 // Il tient aussi la règle de la passerelle (src-tauri/src/nextcloud.rs, `verifier_chemin`) : hors des fichiers de
 // Densitron, rien ne se lit, ne s'écrit, ne se jette ni ne se déplace. Une requête que la passerelle refuserait
@@ -82,6 +84,12 @@ export class FauxNextcloud implements Transport {
   coupureA: number | null = null;
   /** La réponse à la n-ième requête se perd : le Nextcloud a fait ce qu'on lui demandait, l'appareil reçoit une panne. */
   reponsePerdueA: number | null = null;
+  /** Refuse tout DELETE et tout MOVE qui arrive sans If-Match (428), et le note dans `sansIfMatch`. */
+  exigeIfMatch = false;
+  /** Les DELETE et les MOVE arrivés sans If-Match, qu'ils aient été refusés ou non. */
+  sansIfMatch: string[] = [];
+  /** Un serveur qui ne donne pas ses ETags : dans la liste (PROPFIND) seulement, ou partout (GET et PUT aussi). */
+  etagsTus: "liste" | "partout" | null = null;
   private compteur = 0;
 
   private nouvelEtag() {
@@ -128,7 +136,12 @@ export class FauxNextcloud implements Transport {
     const parent = chemin.includes("/") ? chemin.slice(0, chemin.lastIndexOf("/")) : "";
     const f = this.fichiers.get(chemin);
     const ifMatch = etagNet(h("if-match"));
-    const rep = (statut: number, enTetes: [string, string][] = [], corps = ""): ReponseDav => ({ statut, enTetes, corps });
+    const tu = this.etagsTus === "partout";
+    const rep = (statut: number, enTetes: [string, string][] = [], corps = ""): ReponseDav => ({ statut, enTetes: tu ? enTetes.filter(([n]) => !/etag/.test(n)) : enTetes, corps });
+    if ((r.methode === "DELETE" || r.methode === "MOVE") && ifMatch === null) {
+      this.sansIfMatch.push(this.journal[this.journal.length - 1]!);
+      if (this.exigeIfMatch) return rep(428);
+    }
 
     switch (r.methode) {
       case "PROPFIND": {
@@ -197,7 +210,7 @@ export class FauxNextcloud implements Transport {
   private multistatus(entrees: [string, string, boolean, number | null][]) {
     const href = (c: string, dossier: boolean) => `/remote.php/dav/files/alix/${c.split("/").map(encodeURIComponent).join("/")}${dossier ? "/" : ""}`;
     return `<?xml version="1.0"?>\n<d:multistatus xmlns:d="DAV:">${entrees.map(([c, etag, dossier, date]) =>
-      `<d:response><d:href>${href(c, dossier)}</d:href><d:propstat><d:prop><d:getetag>&quot;${etag}&quot;</d:getetag>${date === null ? "" : `<d:getlastmodified>${new Date(date).toUTCString()}</d:getlastmodified>`}<d:resourcetype>${dossier ? "<d:collection/>" : ""}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join("")}</d:multistatus>`;
+      `<d:response><d:href>${href(c, dossier)}</d:href><d:propstat><d:prop>${this.etagsTus ? "" : `<d:getetag>&quot;${etag}&quot;</d:getetag>`}${date === null ? "" : `<d:getlastmodified>${new Date(date).toUTCString()}</d:getlastmodified>`}<d:resourcetype>${dossier ? "<d:collection/>" : ""}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join("")}</d:multistatus>`;
   }
 }
 

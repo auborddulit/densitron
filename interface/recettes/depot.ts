@@ -238,6 +238,13 @@ function sansDateIllisible(c: Conflit): Conflit {
   return reste;
 }
 
+/** Le texte gardé avec une suppression en attente (ticket n° 50), s'il ne se lit pas, est laissé de côté. */
+function sansTexteIllisible<T extends { texte?: string }>(x: T): T {
+  if (!("texte" in x) || typeof x.texte === "string") return x;
+  const { texte: _illisible, ...reste } = x;
+  return reste as T;
+}
+
 /**
  * Ce que l'appareil sait du Nextcloud ; null s'il n'a jamais rien noté. Le suivi porte aussi les dates des recettes
  * (ticket n° 72) : celle de chaque enregistrement sur l'appareil, même sans Nextcloud, et celle du Nextcloud.
@@ -248,7 +255,7 @@ export function lireSynchro(stockage: Stockage | null): { suivis: Record<string,
   const suivis = brut.suivis && typeof brut.suivis === "object" ? Object.fromEntries(Object.entries(brut.suivis).filter((e): e is [string, Suivi] => estSuivi(e[1])).map(([f, x]) => [f, sansDatesIllisibles(x)])) : {};
   const conflits = Array.isArray(brut.conflits) ? brut.conflits.filter(estConflit).map(sansDateIllisible) : [];
   const supprimes = Array.isArray(brut.supprimes)
-    ? brut.supprimes.filter((x): x is Suppression => !!x && typeof x.nom === "string" && estStatut(x.statut) && (x.etag === null || typeof x.etag === "string"))
+    ? brut.supprimes.filter((x): x is Suppression => !!x && typeof x.nom === "string" && estStatut(x.statut) && (x.etag === null || typeof x.etag === "string")).map(sansTexteIllisible)
     : [];
   return { suivis, conflits, supprimes };
 }
@@ -286,7 +293,7 @@ export function lireDocuments(stockage: Stockage | null): EtatDocuments {
   const brut = lireJson(stockage, CLE_DOCUMENTS) as { textes?: unknown; suivis?: unknown } | null;
   if (!brut || typeof brut !== "object" || !brut.textes || typeof brut.textes !== "object" || !brut.suivis || typeof brut.suivis !== "object") return ETAT_DOCUMENTS_VIDE;
   const textes = Object.fromEntries(Object.entries(brut.textes).filter((e): e is [string, string] => typeof e[1] === "string"));
-  const suivis = Object.fromEntries(Object.entries(brut.suivis).filter((e): e is [string, SuiviDocument] => estSuiviDocument(e[1])));
+  const suivis = Object.fromEntries(Object.entries(brut.suivis).filter((e): e is [string, SuiviDocument] => estSuiviDocument(e[1])).map(([c, x]) => [c, sansTexteIllisible(x)]));
   return { textes, suivis };
 }
 
