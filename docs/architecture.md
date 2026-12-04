@@ -40,7 +40,7 @@ Trois règles tiennent ce découpage :
 
 - **Les écrans ne calculent pas.** Ce qu'un écran affiche d'une recette se prépare dans `interface/recettes/`, sans React ni réseau, et se teste là.
 - **La page ne parle jamais au réseau.** Toute requête passe par `transport.ts`, puis par une passerelle Rust qui ne joint que ce qui est prévu.
-- **Le moteur reste celui de Werb.** Densitron l'appelle ; il ne le modifie qu'au minimum, et le note dans `moteur/LISEZMOI.md`.
+- **Le moteur vient de Werb, et évolue de son côté.** Densitron l'appelle et ne reprend plus les versions de Werb ; le modifier demande l'accord de l'administrateur, dans le ticket, et chaque modification se note dans `moteur/LISEZMOI.md`.
 
 ## Les dossiers
 
@@ -147,13 +147,13 @@ La passerelle ne laisse passer que les fichiers qu'elle connaît. Un genre nouve
 
 ### Un calcul
 
-Un calcul propre à Densitron s'écrit dans `interface/recettes/` et appelle le moteur. Une correction du moteur lui-même reste minimale, se note dans `moteur/LISEZMOI.md`, et se propose à Werb.
+Un calcul propre à Densitron s'écrit dans `interface/recettes/` et appelle le moteur. Une correction du moteur lui-même demande l'accord de l'administrateur, dans le ticket, et se note d'une ligne dans `moteur/LISEZMOI.md` ; la proposer à Werb se décide au cas par cas, sans obligation.
 
 ## Les essais
 
 | Quoi | Où | Comment |
 | --- | --- | --- |
-| Le moteur | `moteur/*/test/` | Les essais de Werb, avec `moteur/essais/attendre.ts` à la place de Vitest |
+| Le moteur | `moteur/*/test/` | Les essais repris de Werb, et les essais neufs en français, avec `moteur/essais/attendre.ts` à la place de Vitest |
 | La logique de la page | `*.test.ts` à côté du code | `node --test`, sans bibliothèque ; Node exécute le TypeScript directement |
 | La synchronisation | `interface/nextcloud/*.test.ts` | Contre le faux Nextcloud, qui tient les règles d'ETag de WebDAV et celles de la passerelle |
 | La coquille | `src-tauri/src/*.rs` | `cargo test --lib` ; chaque passerelle essaie ce qu'elle refuse |
