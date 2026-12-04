@@ -2,23 +2,23 @@
 //
 // L'éditeur d'une recette : la barre (Annuler, Enregistrer, chiffres recalculés à chaque modification, badges des
 // points d'attention), puis les cinq onglets, tous modifiables (Empâtage et Eau : EditeurEmpatageEau.tsx). Modèle :
-// le prototype.
+// le prototype ; « Général » replié et les lignes de malts et de houblons suivent la maquette du 4 décembre 2026
+// (ticket n° 31).
 // Tout ce qui s'affiche vient de `recettes/editeur.ts` ; chaque saisie appelle une modification d'`edition.ts`.
 
 import { useEffect, useMemo, useState } from "react";
-import { ChampNombre, ListeAlertes } from "../composants.tsx";
+import { ChampNombre, ListeAlertes, type Annoncer } from "../composants.tsx";
 import { ONGLETS, type Onglet, type QuoiAjouter } from "../navigation.ts";
 import type { Declencheur, MomentAjout } from "../recettes/ajouts.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import * as e from "../recettes/edition.ts";
 import {
-  LIBELLES_DECLENCHEUR, choixMoments, declencheurChoisi, libelleChoix, momentChoisi, preparerEditeur,
+  LIBELLES_DECLENCHEUR, choixMoments, declencheurChoisi, fleche, generalDeplieALOuverture, libelleChoix, momentChoisi, preparerEditeur, retrait,
   type ChoixDeclencheur, type ChoixMoment, type Quoi,
 } from "../recettes/editeur.ts";
 import type { Contexte } from "../recettes/analyse.ts";
 import { contexteEau, type ReglagesEau } from "../recettes/reglages-eau.ts";
 import { STYLES } from "../recettes/styles.ts";
-import { libelleMoment } from "../recettes/fiche.ts";
 import { OngletEauEdition, OngletEmpatageEdition } from "./EditeurEmpatageEau.tsx";
 
 interface Proprietes {
@@ -36,7 +36,12 @@ interface Proprietes {
   /** Les réglages et le matériel. */
   contexte?: Contexte;
   hubeau?: boolean;
-  annoncer?: (texte: string, alerte?: boolean) => void;
+  annoncer?: Annoncer;
+  /** Une recette nouvelle (« Nouvelle recette ») : « Général » s'ouvre déplié, pour la nommer. */
+  nouvelle?: boolean;
+  /** « Général » déplié ou replié à la main pendant cette édition ; sans lui, replié sauf recette nouvelle ou sans nom. */
+  generalDeplie?: boolean | undefined;
+  surGeneral?: (deplie: boolean) => void;
 }
 
 // ── Le moment d'un ajout ──────────────────────────────────────────────────────────────────────────────────────────
@@ -89,11 +94,40 @@ function ChampsMoment({ moment, quoi, nom, choix, surMoment }: { moment: MomentA
 }
 
 // ── L'onglet Recette ──────────────────────────────────────────────────────────────────────────────────────────────
-function OngletRecette({ recette, ed, surModifier, surAjouter }: { recette: RecetteBeerJson; ed: ReturnType<typeof preparerEditeur>; surModifier: Proprietes["surModifier"]; surAjouter: Proprietes["surAjouter"] }) {
+/** Le nom et le petit texte d'une ligne ; la flèche termine le petit texte d'une ligne qui s'ouvre. */
+function TexteDeLigne({ nom, texte, ouvert }: { nom: string; texte: string; ouvert?: boolean }) {
+  return (
+    <span className="grand">
+      <span>{nom}</span>
+      <span className="petit">{texte}{ouvert !== undefined && <span aria-hidden="true">{"\u00a0"}{fleche(ouvert)}</span>}</span>
+    </span>
+  );
+}
+
+interface ProprietesRecette {
+  recette: RecetteBeerJson;
+  ed: ReturnType<typeof preparerEditeur>;
+  surModifier: Proprietes["surModifier"];
+  surAjouter: Proprietes["surAjouter"];
+  annoncer: Annoncer;
+  deplie: boolean;
+  surGeneral: (deplie: boolean) => void;
+}
+
+function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie, surGeneral }: ProprietesRecette) {
   const g = ed.general;
-  /** Les houblons dont les champs sont ouverts. */
-  const [ouverts, setOuverts] = useState<Set<number>>(() => new Set());
-  const basculer = (i: number) => setOuverts((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  /** Les lignes ouvertes : « f2 » pour le troisième fermentescible, « h0 » pour le premier houblon. */
+  const [ouverts, setOuverts] = useState<Set<string>>(() => new Set());
+  const basculer = (cle: string) => setOuverts((o) => { const n = new Set(o); if (n.has(cle)) n.delete(cle); else n.add(cle); return n; });
+  /** Retirer sans confirmation : l'annonce porte « Annuler », qui remet l'ingrédient à sa place. */
+  const retirer = (quoi: "fermentescible" | "houblon", i: number) => {
+    const r = retrait(recette, quoi, i);
+    if (!r) return;
+    // Les lignes suivantes changent de rang : aucune ne reste ouverte à la place d'une autre.
+    setOuverts(new Set());
+    surModifier(r.retirer);
+    annoncer(r.annonce, false, { libelle: "Annuler", faire: () => { surModifier(r.annuler); annoncer(r.remis); } });
+  };
   return (
     <>
       {/* « Rien à signaler » se lit déjà dans la barre : la section ne s'affiche que s'il y a quelque chose. */}
@@ -104,46 +138,63 @@ function OngletRecette({ recette, ed, surModifier, surAjouter }: { recette: Rece
         </section>
       )}
 
-      <section className="carte pad">
-        <h2 className="souligne">Général</h2>
-        <label className="champ">Nom
-          <input value={g.nom} aria-invalid={!g.nom.trim() || undefined} onChange={(ev) => surModifier(e.changerNom(ev.target.value))} />
-        </label>
-        <label className="champ">Style
-          <select value={g.style ?? ""} onChange={(ev) => surModifier(e.changerStyle(ev.target.value || null))}>
-            <option value="">Sans style</option>
-            {g.style && !STYLES.some((s) => s.code === g.style) && <option value={g.style}>{recette.style?.name} ({g.style})</option>}
-            {STYLES.map((s) => <option key={s.code} value={s.code}>{s.code} · {s.nom} (BJCP 2021)</option>)}
-          </select>
-        </label>
-        <div className="grille2">
-          <ChampNombre etiquette="Volume final (L)" valeur={g.volume} decimales={1} min={0.5} max={100000} surValeur={(v) => surModifier(e.changerVolume(v))} />
-          <ChampNombre etiquette="Rendement (%)" valeur={g.rendement} decimales={1} min={20} max={100} surValeur={(v) => surModifier(e.changerRendement(v))} />
-          <ChampNombre etiquette="Ébullition (min)" valeur={g.ebullition} decimales={0} min={0} max={300} surValeur={(v) => surModifier(e.changerEbullition(v))} />
-        </div>
-        <p className="petit">Matériel : {g.materiel}.</p>
+      {/* Replié, « Général » tient en une ligne qui résume la recette ; un appui l'ouvre (4 décembre 2026). */}
+      <section className={`carte pad general${deplie ? "" : " replie"}`}>
+        <h2 className={deplie ? "souligne" : undefined}>
+          <button type="button" className="repli" aria-expanded={deplie} aria-controls="general-champs" onClick={() => surGeneral(!deplie)}>
+            {deplie ? <span>Général</span> : <><span className="masque">Général : </span><span className="resume">{g.resume}</span></>}
+            <span className="chevron" aria-hidden="true">{fleche(deplie)}</span>
+          </button>
+        </h2>
+        {deplie && (
+          <div id="general-champs" className="champs-general">
+            <label className="champ">Nom
+              <input value={g.nom} aria-invalid={!g.nom.trim() || undefined} onChange={(ev) => surModifier(e.changerNom(ev.target.value))} />
+            </label>
+            <label className="champ">Style
+              <select value={g.style ?? ""} onChange={(ev) => surModifier(e.changerStyle(ev.target.value || null))}>
+                <option value="">Sans style</option>
+                {g.style && !STYLES.some((s) => s.code === g.style) && <option value={g.style}>{recette.style?.name} ({g.style})</option>}
+                {STYLES.map((s) => <option key={s.code} value={s.code}>{s.code} · {s.nom} (BJCP 2021)</option>)}
+              </select>
+            </label>
+            <div className="grille2">
+              <ChampNombre etiquette="Volume final (L)" valeur={g.volume} decimales={1} min={0.5} max={100000} surValeur={(v) => surModifier(e.changerVolume(v))} />
+              <ChampNombre etiquette="Rendement (%)" valeur={g.rendement} decimales={1} min={20} max={100} surValeur={(v) => surModifier(e.changerRendement(v))} />
+              <ChampNombre etiquette="Ébullition (min)" valeur={g.ebullition} decimales={0} min={0} max={300} surValeur={(v) => surModifier(e.changerEbullition(v))} />
+            </div>
+            <p className="petit">Matériel : {g.materiel}.</p>
+          </div>
+        )}
       </section>
 
       <section className="carte pad">
         <div className="entete-section"><h2 className="souligne">Fermentescibles</h2><span className="discret">{ed.totalGrain}</span></div>
         {ed.fermentescibles.length === 0 ? <p className="vide">Aucun fermentescible.</p> : (
-          <ul className="carte lignes-edition">
-            {ed.fermentescibles.map((f, i) => (
-              <li key={i} className="ligne-edit">
-                <div className="tete">
-                  <span className="grand"><span>{f.nom}</span><span className="petit">{f.detail}</span></span>
-                  <ChampNombre compact etiquette={`Quantité de ${f.nom}, en ${f.unite === "kg" ? "kilogrammes" : "litres"}`} valeur={f.quantite} decimales={3} min={0.001} unite={f.unite} surValeur={(v) => surModifier(e.changerQuantiteFermentescible(i, v))} />
-                  <button type="button" className="retirer" aria-label={`Retirer ${f.nom}`} onClick={() => surModifier(e.retirerFermentescible(i))}>Retirer</button>
-                </div>
-                {(f.choix.length > 1 || f.moment.etape !== "empatage") && (
-                  // Le moment vaut pour ce fermentescible seulement : rattaché à sa ligne (liste de relecture, 3 décembre 2026).
-                  <fieldset className="sous-ligne">
-                    <legend className="petit">Moment de {f.nom}</legend>
-                    <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))} />
-                  </fieldset>
-                )}
-              </li>
-            ))}
+          // Sans cadre intérieur : les lignes vont d'un bord à l'autre de la partie (4 décembre 2026).
+          <ul className="lignes-ing">
+            {ed.fermentescibles.map((f, i) => {
+              const cle = `f${i}`;
+              const ouvert = f.ouvrable && ouverts.has(cle);
+              return (
+                <li key={i} className={`ligne-ing${ouvert ? " ouvert" : ""}`}>
+                  <div className="tete">
+                    {f.ouvrable ? (
+                      <button type="button" className="ouvrir-ligne" aria-expanded={ouvert} aria-controls={`fermentescible-${i}`} onClick={() => basculer(cle)}>
+                        <TexteDeLigne nom={f.nom} texte={f.texte} ouvert={ouvert} />
+                      </button>
+                    ) : <TexteDeLigne nom={f.nom} texte={f.texte} />}
+                    <ChampNombre compact etiquette={`Quantité de ${f.nom}, en ${f.unite === "kg" ? "kilogrammes" : "litres"}`} valeur={f.quantite} decimales={3} min={0.001} unite={f.unite} surValeur={(v) => surModifier(e.changerQuantiteFermentescible(i, v))} />
+                    <button type="button" className="croix" aria-label={`Retirer ${f.nom}`} onClick={() => retirer("fermentescible", i)}><span aria-hidden="true">×</span></button>
+                  </div>
+                  {ouvert && (
+                    <div id={`fermentescible-${i}`} className="sous-ligne">
+                      <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         <button type="button" className="lien" onClick={() => surAjouter("fermentescible")}>+ Ajouter un fermentescible</button>
@@ -152,24 +203,25 @@ function OngletRecette({ recette, ed, surModifier, surAjouter }: { recette: Rece
       <section className="carte pad">
         <div className="entete-section"><h2 className="souligne">Houblons</h2><span className="discret">{ed.amertume}</span></div>
         {ed.houblons.length === 0 ? <p className="vide">Aucun houblon.</p> : (
-          <ul className="carte lignes-edition">
+          <ul className="lignes-ing">
             {ed.houblons.map((h, i) => {
-              // Une ligne compacte (nom, moment, grammes) ; un appui ouvre les autres champs (décidé le 3 décembre 2026).
-              const ouvert = ouverts.has(i);
+              // Un appui sur le nom ouvre les acides alpha et le moment ; la croix retire (dessin du 4 décembre 2026,
+              // qui remplace celui du 3, où « Retirer » était dans la ligne ouverte).
+              const cle = `h${i}`;
+              const ouvert = ouverts.has(cle);
               return (
-                <li key={i} className={`houblon-ligne${ouvert ? " ouvert" : ""}`}>
+                <li key={i} className={`ligne-ing${ouvert ? " ouvert" : ""}`}>
                   <div className="tete">
-                    <button type="button" className="ouvrir-ligne" aria-expanded={ouvert} aria-controls={`houblon-${i}`} onClick={() => basculer(i)}>
-                      <span className="grand"><span>{h.nom}</span><span className="petit">{libelleMoment(h.moment)} · {h.ibu}</span></span>
-                      <span className="chevron" aria-hidden="true">{ouvert ? "▴" : "▾"}</span>
+                    <button type="button" className="ouvrir-ligne" aria-expanded={ouvert} aria-controls={`houblon-${i}`} onClick={() => basculer(cle)}>
+                      <TexteDeLigne nom={h.nom} texte={h.texte} ouvert={ouvert} />
                     </button>
                     <ChampNombre compact etiquette={`Quantité de ${h.nom}, en grammes`} valeur={h.grammes} decimales={1} min={0.1} unite="g" surValeur={(v) => surModifier(e.changerQuantiteHoublon(i, v))} />
+                    <button type="button" className="croix" aria-label={`Retirer ${h.nom}`} onClick={() => retirer("houblon", i)}><span aria-hidden="true">×</span></button>
                   </div>
                   {ouvert && (
                     <div id={`houblon-${i}`} className="sous-ligne">
                       <ChampNombre etiquette="Acides alpha (%)" valeur={h.alpha} decimales={2} min={0} max={30} surValeur={(v) => surModifier(e.changerAlphaHoublon(i, v))} />
                       <ChampsMoment moment={h.moment} quoi="houblon" nom={h.nom} choix={choixMoments("houblon")} surMoment={(m) => surModifier(e.changerMomentHoublon(i, m))} />
-                      <div className="pied"><button type="button" className="retirer" aria-label={`Retirer ${h.nom}`} onClick={() => { setOuverts(new Set()); surModifier(e.retirerHoublon(i)); }}>Retirer</button></div>
                     </div>
                   )}
                 </li>
@@ -236,7 +288,12 @@ function OngletFermentation({ ed, surModifier }: { ed: ReturnType<typeof prepare
 }
 
 // ── L'éditeur ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export function Editeur({ recette, titre, onglet, surOnglet, surModifier, reglages, surReglages, surAjouter, surAnnuler, surEnregistrer, contexte = {}, hubeau = false, annoncer = () => {} }: Proprietes) {
+export function Editeur({ recette, titre, onglet, surOnglet, surModifier, reglages, surReglages, surAjouter, surAnnuler, surEnregistrer, contexte = {}, hubeau = false, annoncer = () => {}, nouvelle = false, generalDeplie, surGeneral }: Proprietes) {
+  // « Général » : replié à l'ouverture, sauf recette nouvelle ou sans nom ; la règle se lit une fois, pour qu'un nom
+  // qu'on tape ne le replie pas sous les doigts. Sans gardien au-dessus (surGeneral), l'éditeur le garde lui-même.
+  const [aLOuverture] = useState(() => generalDeplieALOuverture(recette.name, nouvelle));
+  const [aLaMain, setALaMain] = useState<boolean | undefined>(undefined);
+  const deplie = generalDeplie ?? aLaMain ?? aLOuverture;
   const ed = useMemo(() => preparerEditeur(recette, contexteEau(reglages, contexte)), [recette, reglages, contexte]);
   const [versAlertes, setVersAlertes] = useState(false);
   useEffect(() => {
@@ -272,7 +329,7 @@ export function Editeur({ recette, titre, onglet, surOnglet, surModifier, reglag
           ))}
         </nav>
       </div>
-      {onglet === "recette" && <OngletRecette recette={recette} ed={ed} surModifier={surModifier} surAjouter={surAjouter} />}
+      {onglet === "recette" && <OngletRecette recette={recette} ed={ed} surModifier={surModifier} surAjouter={surAjouter} annoncer={annoncer} deplie={deplie} surGeneral={(d) => { setALaMain(d); surGeneral?.(d); }} />}
       {onglet === "empatage" && <OngletEmpatageEdition ed={ed} surModifier={surModifier} />}
       {onglet === "eau" && <OngletEauEdition ed={ed} reglages={reglages} surModifier={surModifier} surReglages={surReglages} contexte={contexte} hubeau={hubeau} annoncer={annoncer} />}
       {onglet === "fermentation" && <OngletFermentation ed={ed} surModifier={surModifier} />}

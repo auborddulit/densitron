@@ -33,7 +33,7 @@ import { ingredientsUtilises } from "./recettes/choix.ts";
 import {
   changerReglage, changerRegle, contexteDesReglages, lireReglagesDuTexte, texteDesReglages, type CleReglage, type ReglageRegle, type Reglages as LesReglages,
 } from "./recettes/reglages.ts";
-import { Annonce, Fenetre, ListeAlertes } from "./composants.tsx";
+import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
 import { hoteDe, questionDisparues, resumeSynchro } from "./nextcloud/affichage.ts";
 import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossierNet, nomDeLAppareil, verifierCompte } from "./nextcloud/connexion.ts";
@@ -140,7 +140,9 @@ export function Application() {
   const [brouillons, setBrouillons] = useState<Record<string, Brouillon>>({});
   /** La question « Abandonner les modifications ? » : la recette en cours, et l'écran où aller ensuite, s'il y en a un. */
   const [abandon, setAbandon] = useState<{ fichier: string; puis?: Adresse } | null>(null);
-  const [annonce, setAnnonce] = useState<{ texte: string; alerte: boolean } | null>(null);
+  const [annonce, setAnnonce] = useState<{ texte: string; alerte: boolean; action?: ActionAnnonce | undefined } | null>(null);
+  /** « Général » de l'éditeur, déplié ou replié à la main : gardé le temps d'une édition, oublié en la quittant. */
+  const [general, setGeneral] = useState<{ fichier: string; deplie: boolean } | null>(null);
   /** Les questions sur le statut : recette figée (« créer la version suivante ? »), passage en production, archivage. */
   const [question, setQuestion] = useState<{ fichier: string; quoi: "figee" | "production" | "archivee" } | null>(null);
   /** La fenêtre « Enregistrer la version 4 ? » : le fichier de la nouvelle version qui attend d'être confirmée. */
@@ -507,12 +509,16 @@ export function Application() {
     return !!b && (b.nouvelle || !memeRecette(b.depart, b.recette) || JSON.stringify(b.reglages) !== JSON.stringify(b.reglagesDepart));
   };
 
-  const annoncer = useCallback((texte: string, alerte = false) => setAnnonce({ texte, alerte }), []);
+  const annoncer = useCallback((texte: string, alerte = false, action?: ActionAnnonce) => setAnnonce({ texte, alerte, action }), []);
   useEffect(() => {
     if (!annonce) return;
     const t = setTimeout(() => setAnnonce(null), 4000);
     return () => clearTimeout(t);
   }, [annonce]);
+
+  // « Général » se replie à chaque ouverture de l'éditeur (ticket n° 31) : ce qu'on a déplié s'oublie en quittant l'édition.
+  const enEdition = adresse.ecran === "editer" || adresse.ecran === "ajouter";
+  useEffect(() => { if (!enEdition) setGeneral(null); }, [enEdition]);
 
   useEffect(() => {
     const surRetour = (ev: PopStateEvent) => {
@@ -876,6 +882,9 @@ export function Application() {
         contexte={contexte}
         hubeau={dansLAppli()}
         annoncer={annoncer}
+        nouvelle={edite.nouvelle && !edite.origine}
+        generalDeplie={general?.fichier === adresse.fichier ? general.deplie : undefined}
+        surGeneral={(deplie) => setGeneral({ fichier: adresse.fichier, deplie })}
       />
     );
   } else if (edite && adresse.ecran === "ajouter") {
@@ -956,7 +965,7 @@ export function Application() {
         <ListeRecettes recettes={recettes} active={active} surOuvrir={ouvrir} surNouvelle={nouvelle} synchro={synchro} marques={marques} compacte contexte={contexte} surImporter={importer} surReglages={() => aller({ ecran: "reglages" })} />
       </aside>
       <main className="ecran">{ecran}</main>
-      <Annonce texte={annonce?.texte ?? null} alerte={annonce?.alerte ?? false} />
+      <Annonce texte={annonce?.texte ?? null} alerte={annonce?.alerte ?? false} action={annonce?.action} surFermer={() => setAnnonce(null)} />
       <QuestionStatut question={question} fichiers={fichiers} contexte={contexte} surFermer={() => setQuestion(null)} surPasser={passer} surNouvelleVersion={nouvelleVersion} />
       {(() => {
         // La version figée, telle qu'elle est gardée, face à ce qui serait écrit : l'eau aux volumes définitifs.
