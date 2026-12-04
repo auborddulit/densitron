@@ -6,6 +6,7 @@ import { describeErrors, validateBeerJson } from "#validate";
 import type { RecetteBeerJson } from "./beerjson.ts";
 import { momentAjout } from "./ajouts.ts";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES } from "./catalogue.ts";
+import { analyserRecette } from "./analyse.ts";
 import { calculerRecette } from "./calculs.ts";
 import * as e from "./edition.ts";
 import { exemple, fichier, CONTEXTE_ESSAI } from "./essais.ts";
@@ -226,4 +227,30 @@ test("chaque levure du catalogue, une fois choisie, donne un fichier qui passe l
     const v = verifierAvantEnregistrement(e.choisirLevure(l)(r));
     assert.ok(v.valide, `${l.name} : ${v.valide ? "" : v.message}`);
   }
+});
+
+test("le style choisi s'écrit avec ses plages du BJCP, et le fichier reste valide au schéma (ticket n° 51)", () => {
+  const r = e.changerStyle("21C")(e.recetteVide());
+  assert.deepEqual(r.style, {
+    name: "Hazy IPA", category: "IPA", category_number: 21, style_letter: "C", style_guide: "BJCP 2021", type: "beer",
+    original_gravity: { minimum: { unit: "sg", value: 1.06 }, maximum: { unit: "sg", value: 1.085 } },
+    final_gravity: { minimum: { unit: "sg", value: 1.01 }, maximum: { unit: "sg", value: 1.015 } },
+    international_bitterness_units: { minimum: { unit: "IBUs", value: 25 }, maximum: { unit: "IBUs", value: 60 } },
+    color: { minimum: { unit: "SRM", value: 3 }, maximum: { unit: "SRM", value: 7 } },
+    alcohol_by_volume: { minimum: { unit: "%", value: 6 }, maximum: { unit: "%", value: 9 } },
+  });
+  valide(r, "style avec ses plages");
+  const v = verifierAvantEnregistrement(r);
+  assert.ok(v.valide, v.valide ? "" : v.message);
+});
+
+test("changer un malt ne change plus le profil d'eau d'un style que le livre ne nomme pas (ticket n° 51)", () => {
+  // la NEIPA d'exemple, son style réécrit par l'éditeur ; 600 g de Carafa la font passer de pâle à foncée
+  const r = e.changerStyle("21C")(exemple("mosaic-smash-neipa"));
+  const avant = analyserRecette(r, CONTEXTE_ESSAI);
+  const foncee = e.ajouterFermentescible(cat(FERMENTESCIBLES, "Carafa Special II (sans peau)"), 0.6)(r);
+  const apres = analyserRecette(foncee, CONTEXTE_ESSAI);
+  assert.ok(avant.calcul.couleur.srm < 9 && apres.calcul.couleur.srm > 18, `${avant.calcul.couleur.srm} puis ${apres.calcul.couleur.srm} SRM`);
+  assert.equal(apres.eau!.rangee.id, avant.eau!.rangee.id);
+  assert.equal(avant.eau!.rangee.id, "ale-forte-pale");
 });
