@@ -5,7 +5,7 @@
 
 import { depuis } from "./connexion.ts";
 import { aEnvoyerDocuments, type EtatDocuments } from "./documents.ts";
-import { attendEnvoi, type EtatSynchro } from "./synchro.ts";
+import { attendEnvoi, type Conflit, type EtatSynchro } from "./synchro.ts";
 import type { CodeErreur } from "./transport.ts";
 
 export interface EtatConnexion {
@@ -133,4 +133,36 @@ export function messageDuCoffre(garde: boolean | null, raison: string | null): s
   if (garde !== false) return "";
   if (!raison) return "Pas de coffre sur cet appareil : la connexion sera à refaire au prochain lancement.";
   return `Le coffre de cet appareil n’a pas gardé le mot de passe : la connexion sera à refaire au prochain lancement. Sa réponse : « ${raison} »`;
+}
+
+/** Les dates des deux versions d'un conflit, telles que l'écran « Deux versions » les montre. */
+export interface DatesDuConflit { nextcloud: string; appareil: string }
+
+/**
+ * L'écran « Deux versions » montre la date de chaque version, pour aider à choisir (prototype : « aujourd’hui,
+ * 21:52 » ; ticket n° 48). Celle du Nextcloud est celle que le suivi garde pour le fichier (`distant.modifie`) ; celle
+ * de l'autre version est gardée dans le conflit (`modifie`), ou, faute de mieux, le jour écrit dans le nom de la copie.
+ * `fuseau` : celui de l'appareil par défaut ; les essais en nomment un.
+ */
+export function datesDuConflit(e: Pick<EtatSynchro, "suivis">, c: Pick<Conflit, "fichier" | "date" | "modifie">, maintenant: number, fuseau?: string): DatesDuConflit {
+  const zone = fuseau ? { timeZone: fuseau } : {};
+  const jour = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", ...zone });
+  const jourEtAnnee = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", ...zone });
+  const annee = new Intl.DateTimeFormat("fr-FR", { year: "numeric", ...zone });
+  const heure = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", ...zone });
+  const dire = (quand: number): string => {
+    const quel = jourEtAnnee.format(quand) === jourEtAnnee.format(maintenant) ? "aujourd’hui"
+      : annee.format(quand) === annee.format(maintenant) ? jour.format(quand) : jourEtAnnee.format(quand);
+    return `${quel}, ${heure.format(quand)}`;
+  };
+  // Le jour du nom de la copie (AAAA-MM-JJ) n'a pas d'heure : il se dit tel quel, sans fuseau.
+  const jourDeLaCopie = (): string => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.date);
+    if (!m) return "date inconnue";
+    const midi = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+    const utc = { day: "numeric", month: "long", timeZone: "UTC" } as const;
+    return new Intl.DateTimeFormat("fr-FR", m[1] === annee.format(maintenant) ? utc : { ...utc, year: "numeric" }).format(midi);
+  };
+  const labas = e.suivis[c.fichier]?.distant?.modifie;
+  return { nextcloud: labas !== undefined ? dire(labas) : "date inconnue", appareil: c.modifie !== undefined ? dire(c.modifie) : jourDeLaCopie() };
 }

@@ -10,7 +10,7 @@ import { exemple } from "../recettes/essais.ts";
 import { changerStatut, texteDuFichier, type FichierRecette } from "../recettes/fichiers.ts";
 import { FauxNextcloud } from "./essais-nextcloud.ts";
 import { attendEnvoi, renommerDansLEtat, resoudreConflit, retraitEnMasse, supprimerDansLEtat, synchroniser, type EtatSynchro, type Magasin, type OptionsSynchro } from "./synchro.ts";
-import { ErreurNextcloud, type Transport } from "./transport.ts";
+import { ErreurNextcloud, type RequeteDav, type Transport } from "./transport.ts";
 
 const O: OptionsSynchro = { dossier: "Brassage", appareil: "téléphone", aujourdhui: "2026-12-03" };
 const R = "Brassage/recettes";
@@ -149,15 +149,217 @@ test("régler un conflit : garder celle du Nextcloud met la copie à la corbeill
   assert.equal(m.etat.conflits.length, 0);
 });
 
-test("régler un conflit : garder la copie la met à la place du fichier, puis la copie part à la corbeille", async () => {
+const CHEMIN_STOUT = `${R}/essais/oatmeal-stout-91bc-v2.beerjson`;
+const STOUT_V2 = "oatmeal-stout-91bc-v2.beerjson";
+/** Un transport qui note chaque requête entière, en-têtes compris, et peut agir « ailleurs » juste après l'une d'elles. */
+function espion(nc: FauxNextcloud, apres?: (r: RequeteDav) => void): Transport & { requetes: RequeteDav[] } {
+  const t = {
+    requetes: [] as RequeteDav[],
+    requete: async (r: RequeteDav) => { t.requetes.push(r); const rep = await nc.requete(r); apres?.(r); return rep; },
+  };
+  return t;
+}
+const enTeteDe = (r: RequeteDav | undefined, nom: string) => r?.enTetes?.find(([n]) => n.toLowerCase() === nom)?.[1];
+const dansLaCorbeille = (nc: FauxNextcloud) => nc.jetes.map((x) => [x.chemin, (JSON.parse(x.contenu) as { beerjson: { recipes: { name: string }[] } }).beerjson.recipes[0]!.name]);
+
+test("régler un conflit : garder la copie met d'abord la version du Nextcloud à la corbeille, puis la copie prend sa place par déplacement (ticket n° 48)", async () => {
   const { nc, m, copie } = await enConflit();
-  await resoudreConflit(nc, m, O, copie, "copie");
-  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Version du téléphone");
+  const etagLabas = nc.fichiers.get(CHEMIN_STOUT)!.etag, etagCopie = nc.fichiers.get(CHEMIN_COPIE)!.etag;
+  const t = espion(nc);
+  await resoudreConflit(t, m, O, copie, "copie");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]], "la version écartée est dans la corbeille, pas celle qu'on garde");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version du téléphone");
+  assert.ok(!nc.fichiers.has(CHEMIN_COPIE), "la copie a pris la place du fichier");
   assert.equal(m.etat.fichiers[0]?.recette.name, "Version du téléphone");
-  assert.deepEqual(nc.corbeille, [CHEMIN_COPIE]);
+  assert.equal(m.etat.conflits.length, 0);
+  // Rien n'est supprimé ni écrasé sans vérification : la suppression avec If-Match, le déplacement avec Overwrite: F.
+  assert.deepEqual(t.requetes.map((r) => r.methode).slice(0, 2), ["DELETE", "MOVE"]);
+  assert.ok(!t.requetes.some((r) => r.methode === "PUT"), "aucun envoi par-dessus");
+  const [suppression, deplacement] = t.requetes;
+  assert.equal(suppression?.chemin, CHEMIN_STOUT);
+  assert.equal(enTeteDe(suppression, "if-match"), `"${etagLabas}"`);
+  assert.deepEqual([deplacement?.chemin, deplacement?.destination], [CHEMIN_COPIE, CHEMIN_STOUT]);
+  assert.equal(enTeteDe(deplacement, "overwrite"), "F");
+  assert.equal(enTeteDe(deplacement, "if-match"), `"${etagCopie}"`);
+  assert.deepEqual(m.etat.suivis[STOUT_V2], { distant: { statut: "test", etag: nc.fichiers.get(CHEMIN_STOUT)!.etag, modifie: nc.fichiers.get(CHEMIN_STOUT)!.modifie }, aEnvoyer: false });
+  const r = await synchroniser(nc, m, O);
+  assert.deepEqual([r.envoyees, r.recues, r.conflits, r.retirees], [0, 0, 0, 0], "tout est d'accord ensuite");
+});
+
+test("garder la copie, panne entre la suppression et le déplacement : aucune des deux versions n'est perdue, et le conflit se représente", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.coupureA = nc.journal.length + 2; // la suppression passe, le déplacement non
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]]);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_COPIE), "Version du téléphone", "la copie est toujours là");
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur", "l'appareil garde la version du Nextcloud");
+  assert.equal(m.etat.conflits.length, 1, "le conflit attend toujours");
+  nc.coupureA = null;
+  nc.horsLigne = false;
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.retirees, 0, "la recette ne quitte pas l'appareil");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur", "la version du Nextcloud y est revenue");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_COPIE), "Version du téléphone");
+  assert.deepEqual(m.etat.conflits.map((c) => [c.fichier, c.copie]), [[STOUT_V2, copie]], "le conflit se représente, tel qu'avant");
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur");
+  // Et le choix se refait.
+  await resoudreConflit(nc, m, O, copie, "copie");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version du téléphone");
+  assert.equal(m.etat.conflits.length, 0);
+  const r2 = await synchroniser(nc, m, O);
+  assert.deepEqual([r2.envoyees, r2.recues, r2.conflits, r2.retirees], [0, 0, 0, 0]);
+});
+
+test("après la panne, refaire le choix sans synchroniser : le déplacement se termine ; ou garder celle du Nextcloud : elle y retourne", async () => {
+  const a = await enConflit();
+  a.nc.coupureA = a.nc.journal.length + 2;
+  await assert.rejects(resoudreConflit(a.nc, a.m, O, a.copie, "copie"));
+  a.nc.coupureA = null;
+  a.nc.horsLigne = false;
+  await resoudreConflit(a.nc, a.m, O, a.copie, "copie");
+  assert.equal(nomSurLeServeur(a.nc, CHEMIN_STOUT), "Version du téléphone");
+  assert.deepEqual(dansLaCorbeille(a.nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]], "une seule suppression");
+  assert.equal(a.m.etat.conflits.length, 0);
+
+  const b = await enConflit();
+  b.nc.coupureA = b.nc.journal.length + 2;
+  await assert.rejects(resoudreConflit(b.nc, b.m, O, b.copie, "copie"));
+  b.nc.coupureA = null;
+  b.nc.horsLigne = false;
+  await resoudreConflit(b.nc, b.m, O, b.copie, "nextcloud");
+  const r = await synchroniser(b.nc, b.m, O);
+  assert.equal(r.retirees, 0);
+  assert.equal(b.m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur", "la version choisie reste sur l'appareil");
+  assert.equal(nomSurLeServeur(b.nc, CHEMIN_STOUT), "Version de l’ordinateur", "et retourne sur le Nextcloud");
+});
+
+test("garder la copie, la réponse à la suppression se perd : la recette en conflit n'est pas retirée de l'appareil, elle est renvoyée", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.reponsePerdueA = nc.journal.length + 1; // la suppression se fait là-bas, mais l'appareil ne l'apprend pas
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]]);
+  assert.ok(!nc.fichiers.has(CHEMIN_STOUT));
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.retirees, 0, "disparue du Nextcloud, mais un conflit attend : elle reste");
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_COPIE), "Version du téléphone");
+  assert.equal(m.etat.conflits.length, 1);
+});
+
+test("la réponse à la suppression se perd, puis « Garder celle du Nextcloud » sans synchroniser : la recette reste sur l'appareil et retourne sur le Nextcloud", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.reponsePerdueA = nc.journal.length + 1;
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.equal(m.etat.suivis[STOUT_V2]?.aEnvoyer, true, "l'issue de la suppression est inconnue : la recette est à envoyer");
+  await resoudreConflit(nc, m, O, copie, "nextcloud");
   assert.equal(m.etat.conflits.length, 0);
   const r = await synchroniser(nc, m, O);
-  assert.deepEqual([r.envoyees, r.recues, r.conflits], [0, 0, 0], "tout est d'accord ensuite");
+  assert.equal(r.retirees, 0);
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur", "la recette est toujours sur l'appareil");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur", "et elle est retournée sur le Nextcloud");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"], [CHEMIN_COPIE, "Version du téléphone"]]);
+});
+
+test("la suppression n'est jamais partie (réseau coupé avant) : la recette, marquée à envoyer, n'est ni perdue ni écrasée, et le choix se refait", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.horsLigne = true;
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.deepEqual(nc.corbeille, []);
+  assert.equal(m.etat.suivis[STOUT_V2]?.aEnvoyer, true);
+  nc.horsLigne = false;
+  await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur");
+  assert.equal(m.etat.conflits.length, 1);
+  await resoudreConflit(nc, m, O, copie, "copie");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version du téléphone");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]]);
+});
+
+test("garder la copie, la recette n'est plus à sa place sur le Nextcloud (déplacée ou conflit réglé par un autre appareil) : rien ne bouge, l'appli demande de synchroniser", async () => {
+  // Un autre appareil a changé son statut : elle est dans un autre dossier.
+  const a = await enConflit();
+  a.nc.deplacerAilleurs(CHEMIN_STOUT, `${R}/archives/${STOUT_V2}`);
+  const avant = a.m.etat;
+  await assert.rejects(resoudreConflit(a.nc, a.m, O, a.copie, "copie"), /synchronisez/);
+  assert.ok(!a.nc.journal.some((l) => l.startsWith("MOVE")), "la copie ne prend pas la place d'une recette partie ailleurs");
+  assert.deepEqual(a.nc.corbeille, []);
+  assert.equal(nomSurLeServeur(a.nc, CHEMIN_COPIE), "Version du téléphone");
+  assert.equal(nomSurLeServeur(a.nc, `${R}/archives/${STOUT_V2}`), "Version de l’ordinateur");
+  assert.equal(a.m.etat, avant, "rien n'a changé sur l'appareil");
+
+  // Un autre appareil règle le même conflit : il a supprimé la version du Nextcloud, et n'a pas encore déplacé la copie.
+  const b = await enConflit();
+  b.nc.supprimerAilleurs(CHEMIN_STOUT);
+  const avantB = b.m.etat;
+  await assert.rejects(resoudreConflit(b.nc, b.m, O, b.copie, "copie"), /synchronisez/);
+  assert.ok(!b.nc.journal.some((l) => l.startsWith("MOVE")));
+  assert.equal(b.m.etat, avantB);
+  // Puis il la déplace : le fichier a un autre ETag, rien n'est supprimé.
+  b.nc.deplacerAilleurs(CHEMIN_COPIE, CHEMIN_STOUT);
+  await assert.rejects(resoudreConflit(b.nc, b.m, O, b.copie, "copie"), /synchronisez/);
+  assert.deepEqual(b.nc.corbeille, []);
+  assert.equal(nomSurLeServeur(b.nc, CHEMIN_STOUT), "Version du téléphone");
+  const r = await synchroniser(b.nc, b.m, O);
+  assert.deepEqual([r.retirees, b.m.etat.conflits.length, b.m.etat.fichiers[0]?.recette.name], [0, 0, "Version du téléphone"], "la synchronisation prend ce que l'autre appareil a choisi");
+});
+
+test("garder la copie, la recette a encore changé sur le Nextcloud : rien n'est supprimé, et l'appli demande de synchroniser", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.ecrireAilleurs(CHEMIN_STOUT, texteDuFichier(changerNom("Encore changée")(exemple("oatmeal-stout"))));
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), /synchronisez/);
+  assert.deepEqual(nc.corbeille, []);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Encore changée");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_COPIE), "Version du téléphone");
+  assert.ok(!nc.journal.some((l) => l.startsWith("MOVE")), "rien n'est déplacé non plus");
+  assert.equal(m.etat.conflits.length, 1);
+  assert.equal(m.etat.suivis[STOUT_V2]?.aEnvoyer, false, "rien n'a changé sur l'appareil");
+  // Après la synchronisation, l'appareil a la nouvelle version, et le choix se refait.
+  await synchroniser(nc, m, O);
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Encore changée");
+  await resoudreConflit(nc, m, O, copie, "copie");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Encore changée"]]);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version du téléphone");
+});
+
+test("garder la copie sans ETag connu pour la version du Nextcloud : la suppression ne peut pas se vérifier, rien n'est supprimé", async () => {
+  const { nc, m, copie } = await enConflit();
+  m.modifier((e) => ({ ...e, suivis: { ...e.suivis, [STOUT_V2]: { distant: { statut: "test", etag: null }, aEnvoyer: false } } }));
+  const avant = nc.journal.length;
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), /synchronisez/);
+  assert.equal(nc.journal.length, avant, "aucune requête n'est partie");
+  assert.deepEqual(nc.corbeille, []);
+  assert.equal(m.etat.conflits.length, 1);
+});
+
+test("garder la copie, un fichier a repris le nom entre la suppression et le déplacement : il n'est pas écrasé (Overwrite: F), et rien n'est perdu", async () => {
+  const { nc, m, copie } = await enConflit();
+  const t = espion(nc, (r) => { if (r.methode === "DELETE") nc.ecrireAilleurs(CHEMIN_STOUT, texteDuFichier(changerNom("Revenue d’ailleurs")(exemple("oatmeal-stout")))); });
+  await assert.rejects(resoudreConflit(t, m, O, copie, "copie"), /synchronisez/);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Revenue d’ailleurs", "le fichier apparu n'est pas écrasé");
+  assert.equal(nomSurLeServeur(nc, CHEMIN_COPIE), "Version du téléphone");
+  assert.deepEqual(dansLaCorbeille(nc), [[CHEMIN_STOUT, "Version de l’ordinateur"]]);
+  assert.equal(m.etat.conflits.length, 1);
+});
+
+test("garder la copie, la copie a été réglée ailleurs entre-temps : la version du Nextcloud y retourne à la synchronisation", async () => {
+  const { nc, m, copie } = await enConflit();
+  nc.supprimerAilleurs(CHEMIN_COPIE);
+  await assert.rejects(resoudreConflit(nc, m, O, copie, "copie"), /synchronisez/);
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.retirees, 0);
+  assert.equal(nomSurLeServeur(nc, CHEMIN_STOUT), "Version de l’ordinateur");
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur");
+  assert.equal(m.etat.conflits.length, 0);
+});
+
+test("une recette supprimée ailleurs, sans conflit en attente, quitte toujours l'appareil", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.supprimerAilleurs(CHEMIN_STOUT);
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.retirees, 1);
 });
 
 test("régler un conflit : garder les deux fait de la copie une recette à part, nommée d'après son appareil", async () => {

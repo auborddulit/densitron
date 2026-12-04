@@ -156,3 +156,10 @@ test("les dates d'une recette se gardent à côté d'elle, dans le suivi, et jam
   garderArborescence(s, fichiers);
   assert.ok(!/enregistree|modifie/.test(s.getItem(CLE_FICHIERS)!), "rien dans les fichiers");
 });
+
+test("un conflit gardé porte la date de sa version ; une date illisible tombe, le conflit reste (ticket n° 48)", () => {
+  const s = new Memoire();
+  const conflit = { fichier: "a.beerjson", copie: "a (conflit téléphone 2026-12-04).beerjson", statut: "test" as const, recette: exemples[0]!.recette, etag: "e2", appareil: "téléphone", date: "2026-12-04" };
+  assert.ok(garderSynchro(s, { suivis: {}, conflits: [{ ...conflit, modifie: 1_796_385_600_000 }, { ...conflit, copie: "a (conflit téléphone 2026-12-04 2).beerjson", modifie: "hier" as never }] }));
+  assert.deepEqual(lireSynchro(s)?.conflits, [{ ...conflit, modifie: 1_796_385_600_000 }, { ...conflit, copie: "a (conflit téléphone 2026-12-04 2).beerjson" }]);
+});

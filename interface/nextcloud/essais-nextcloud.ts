@@ -11,7 +11,9 @@
 // - DELETE et MOVE avec If-Match ; MOVE avec Overwrite: F refuse d'écraser ; MOVE d'un dossier entier ;
 // - MKCOL ; un fichier ne se crée pas dans un dossier absent (409) ;
 // - mot de passe refusé (401), réseau coupé (erreur « reseau ») ;
-// - un ETag neuf à chaque écriture ; DELETE garde le fichier dans une corbeille, comme Nextcloud.
+// - un ETag neuf à chaque écriture ; DELETE garde le fichier dans une corbeille, comme Nextcloud, avec son contenu
+//   (`jetes`), pour qu'un essai vérifie quelle version s'y trouve ; écraser ou déplacer un fichier n'y met rien ;
+// - une réponse perdue (`reponsePerdueA`) : la requête est faite là-bas, mais l'appareil ne reçoit qu'une panne.
 //
 // Il tient aussi la règle de la passerelle (src-tauri/src/nextcloud.rs, `verifier_chemin`) : hors des fichiers de
 // Densitron, rien ne se lit, ne s'écrit, ne se jette ni ne se déplace. Une requête que la passerelle refuserait
@@ -69,12 +71,17 @@ export class FauxNextcloud implements Transport {
   /** Un serveur qui met la date d'un fichier déplacé à l'heure du déplacement (Nextcloud la garde). */
   dateChangeAuDeplacement = false;
   dossiers = new Set<string>([""]);
-  corbeille: string[] = [];
+  /** La corbeille : chaque fichier supprimé (DELETE), dans l'ordre, avec le contenu qu'il avait. */
+  jetes: { chemin: string; contenu: string }[] = [];
+  /** Les chemins des fichiers de la corbeille. */
+  get corbeille(): string[] { return this.jetes.map((x) => x.chemin); }
   journal: string[] = [];
   horsLigne = false;
   motDePasseRefuse = false;
   /** Une panne à la n-ième requête (pour couper le réseau au milieu d'une synchronisation). */
   coupureA: number | null = null;
+  /** La réponse à la n-ième requête se perd : le Nextcloud a fait ce qu'on lui demandait, l'appareil reçoit une panne. */
+  reponsePerdueA: number | null = null;
   private compteur = 0;
 
   private nouvelEtag() {
@@ -109,6 +116,12 @@ export class FauxNextcloud implements Transport {
     this.journal.push(`${r.methode} ${r.chemin}${r.destination ? ` → ${r.destination}` : ""}`);
     if (this.coupureA !== null && this.journal.length >= this.coupureA) this.horsLigne = true;
     if (this.horsLigne) throw new ErreurNextcloud("reseau", "Le Nextcloud ne répond pas.");
+    const reponse = this.repondre(r);
+    if (this.reponsePerdueA !== null && this.journal.length === this.reponsePerdueA) throw new ErreurNextcloud("reseau", "Le Nextcloud ne répond pas.");
+    return reponse;
+  }
+
+  private repondre(r: RequeteDav): ReponseDav {
     if (this.motDePasseRefuse) return { statut: 401, enTetes: [], corps: "" };
     const h = (nom: string) => r.enTetes?.find(([n]) => n.toLowerCase() === nom)?.[1] ?? null;
     const chemin = r.chemin.replace(/\/$/, "");
@@ -143,7 +156,7 @@ export class FauxNextcloud implements Transport {
         if (!f) return rep(404);
         if (ifMatch !== null && f.etag !== ifMatch) return rep(412);
         this.fichiers.delete(chemin);
-        this.corbeille.push(chemin);
+        this.jetes.push({ chemin, contenu: f.contenu });
         return rep(204);
       }
       case "MOVE": {

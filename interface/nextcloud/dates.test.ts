@@ -256,10 +256,51 @@ test("un conflit : l'appareil prend la version et la date du Nextcloud ; garder 
   await synchroniser(nc, m, O);
   assert.equal(m.etat.conflits.length, 1);
   assert.equal(dateDeLaRecette(m.etat, STOUT), ailleurs, "la version du Nextcloud, avec sa date");
+  // La copie prend la place du fichier par déplacement (ticket n° 48) : sa date sur le Nextcloud est celle où elle y a
+  // été écrite, plus récente que la version écartée.
+  const copie = nc.fichiers.get(`${R}/essais/${m.etat.conflits[0]!.copie}`)!.modifie;
+  assert.ok(copie > ailleurs);
   nc.maintenant += 10 * MINUTE;
   await resoudreConflit(nc, m, O, m.etat.conflits[0]!.copie, "copie");
-  assert.equal(dateDeLaRecette(m.etat, STOUT), nc.maintenant);
+  assert.equal(dateDeLaRecette(m.etat, STOUT), copie);
   assert.equal(recentes(m)[0], STOUT);
+  // Un autre appareil lui donne la même date.
+  const ordi = magasin([]);
+  await synchroniser(nc, ordi, ORDI);
+  assert.equal(dateDeLaRecette(ordi.etat, STOUT), copie);
+});
+
+test("un conflit garde la date de chaque version : celle du Nextcloud dans le suivi, celle de l'appareil dans le conflit (ticket n° 48)", async () => {
+  const nc = nextcloud();
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.maintenant += 10 * MINUTE;
+  nc.ecrireAilleurs(`${R}/essais/${STOUT}`, texteDuFichier(changerNom("Stout d'ailleurs")(exemple("oatmeal-stout"))));
+  const ailleurs = nc.maintenant;
+  enregistrer(m, STOUT, "Stout d'ici", MIDI + 15 * MINUTE);
+  nc.maintenant += 30 * MINUTE;
+  await synchroniser(nc, m, O);
+  const [c] = m.etat.conflits;
+  assert.equal(c?.modifie, MIDI + 15 * MINUTE, "la date du dernier enregistrement sur l'appareil, pas celle de la synchronisation");
+  assert.equal(m.etat.suivis[STOUT]?.distant?.modifie, ailleurs);
+  // Aucune date n'entre dans la copie : elle reste le texte de la recette.
+  assert.equal(nc.fichiers.get(`${R}/essais/${c!.copie}`)!.contenu, texteDuFichier(c!.recette));
+  // Un autre appareil relève la copie : il ne connaît que la date où elle a été écrite sur le Nextcloud.
+  const ordi = magasin([]);
+  await synchroniser(nc, ordi, ORDI);
+  assert.equal(ordi.etat.conflits[0]?.modifie, nc.fichiers.get(`${R}/essais/${c!.copie}`)!.modifie);
+  assert.equal(ordi.etat.suivis[STOUT]?.distant?.modifie, ailleurs);
+});
+
+test("un conflit sur une recette sans date d'enregistrement (d'avant le ticket n° 72) ne porte pas de date inventée", async () => {
+  const nc = nextcloud();
+  const m = magasin([stout()]);
+  await synchroniser(nc, m, O);
+  nc.ecrireAilleurs(`${R}/essais/${STOUT}`, texteDuFichier(changerNom("Stout d'ailleurs")(exemple("oatmeal-stout"))));
+  m.modifier((e) => ({ ...e, fichiers: e.fichiers.map((f) => ({ ...f, recette: changerNom("Stout d'ici")(f.recette) })), suivis: { ...e.suivis, [STOUT]: { ...e.suivis[STOUT]!, aEnvoyer: true } } }));
+  await synchroniser(nc, m, O);
+  assert.equal(m.etat.conflits.length, 1);
+  assert.ok(!("modifie" in m.etat.conflits[0]!));
 });
 
 test("à la première connexion, le suivi repart de zéro mais les dates de l'appareil restent", () => {

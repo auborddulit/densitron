@@ -231,6 +231,13 @@ const estConflit = (x: unknown): x is Conflit => {
   return !!c && typeof c.fichier === "string" && typeof c.copie === "string" && estStatut(c.statut) && ressembleAUneRecette(c.recette) && typeof c.appareil === "string" && typeof c.date === "string";
 };
 
+/** Le conflit, sans la date de sa version si elle ne se lit pas : l'écran dit alors le jour de la copie. */
+function sansDateIllisible(c: Conflit): Conflit {
+  if (!("modifie" in c) || estDate(c.modifie)) return c;
+  const { modifie: _illisible, ...reste } = c;
+  return reste;
+}
+
 /**
  * Ce que l'appareil sait du Nextcloud ; null s'il n'a jamais rien noté. Le suivi porte aussi les dates des recettes
  * (ticket n° 72) : celle de chaque enregistrement sur l'appareil, même sans Nextcloud, et celle du Nextcloud.
@@ -239,7 +246,7 @@ export function lireSynchro(stockage: Stockage | null): { suivis: Record<string,
   const brut = lireJson(stockage, CLE_SYNCHRO) as { suivis?: unknown; conflits?: unknown; supprimes?: unknown } | null;
   if (!brut || typeof brut !== "object") return null;
   const suivis = brut.suivis && typeof brut.suivis === "object" ? Object.fromEntries(Object.entries(brut.suivis).filter((e): e is [string, Suivi] => estSuivi(e[1])).map(([f, x]) => [f, sansDatesIllisibles(x)])) : {};
-  const conflits = Array.isArray(brut.conflits) ? brut.conflits.filter(estConflit) : [];
+  const conflits = Array.isArray(brut.conflits) ? brut.conflits.filter(estConflit).map(sansDateIllisible) : [];
   const supprimes = Array.isArray(brut.supprimes)
     ? brut.supprimes.filter((x): x is Suppression => !!x && typeof x.nom === "string" && estStatut(x.statut) && (x.etag === null || typeof x.etag === "string"))
     : [];
