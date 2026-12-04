@@ -118,7 +118,7 @@ export function Reglages(p: Proprietes) {
           <h2 className="souligne">Sur l’ordinateur</h2>
           {p.bureau && (
             <ul className="lignes carte">
-              <li className="reglage">
+              <li className="reglage texte-large">
                 <span className="grand"><span>Densitron s’ouvre</span><span className="petit">Au prochain lancement. Dans le navigateur, l’appli reste en arrière-plan, avec son icône dans la barre du système.</span></span>
                 <span className="segment" role="group" aria-label="Densitron s’ouvre">
                   <button type="button" aria-pressed={p.bureau.mode === "onglet"} onClick={() => p.bureau?.surMode("onglet")}>Navigateur</button>

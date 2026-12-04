@@ -59,3 +59,22 @@ test("style : le trait d'un titre souligné n'est écrit que par h2.souligne (un
   const regles = [...sansCommentaires.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selecteur]) => selecteur!.trim());
   assert.deepEqual(regles.filter((r) => /h2[^,{]*::after/.test(r)), ["h2.souligne::after"]);
 });
+
+test("style : dans Réglages, « Densitron s’ouvre » passe son choix sous le texte quand la place manque", () => {
+  // Ticket n° 17 : dans un onglet étroit, le texte était comprimé en colonne à côté du choix « Navigateur / Fenêtre ».
+  // Une base de largeur nulle (flex: 1) ne laisse jamais la ligne se replier : le texte demande ici plus de la moitié
+  // de la ligne, et le choix passe dessous quand il ne tient plus dans le reste. La mesure à l'écran (390 et 1280 px)
+  // se fait dans le navigateur ; cet essai garde la règle.
+  const sansCommentaires = style.replace(/\/\*[\s\S]*?\*\//g, "");
+  const regles = new Map([...sansCommentaires.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, s, corps]) => [s!.trim(), corps!.trim()] as const));
+  assert.match(regles.get(".lignes li.reglage") ?? "", /flex-wrap:\s*wrap/, "la ligne peut se replier");
+  const base = /flex:\s*1\s+1\s+(\d+)%/.exec(regles.get(".lignes li.reglage.texte-large .grand") ?? "");
+  assert.ok(base, "le texte grandit (toute la largeur une fois seul) à partir d'une part de la ligne");
+  assert.ok(Number(base[1]) > 50 && Number(base[1]) < 100, `la base du texte (${base[1]} %) laisse une place au choix sur un écran large`);
+  // Les deux boutons du choix gardent leur zone tactile de 44 px sur un écran étroit.
+  const etroit = /@media \(max-width: 700px\) \{\s*\.segment button::before[^{]*\{([^}]*)\}/.exec(sansCommentaires);
+  assert.match(etroit?.[1] ?? "", /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
+  // La ligne de l'écran porte bien cette règle.
+  const ligne = /<li className="([^"]*)">\s*<span className="grand"><span>Densitron s’ouvre<\/span>/.exec(lire("./pages/Reglages.tsx"));
+  assert.equal(ligne?.[1], "reglage texte-large");
+});
