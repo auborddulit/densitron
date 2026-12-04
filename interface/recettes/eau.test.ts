@@ -38,6 +38,39 @@ test("chaque style est rangé comme dans « Water » (Palmer et Kaminski) ; les 
   assert.equal(rangeeDe(r, { ...c, srm: 9 }).id, "ale-forte-ambree");
 });
 
+test("un style que le livre ne nomme pas se range au milieu de ses plages, quelle que soit la recette (ticket n° 51)", () => {
+  // La NEIPA (21C) : plages du BJCP, 1,060 à 1,085 (72,5 points au milieu), 3 à 7 SRM (5) : ale forte et pâle.
+  const { r, c } = chiffres("mosaic-smash-neipa");
+  const juste = rangeeDe(r, c);
+  assert.deepEqual([juste.id, juste.selon], ["ale-forte-pale", "style"]);
+  // la même, claire et légère, puis poussée hors du style : même rangée
+  assert.equal(rangeeDe(r, { di: 9, ibu: 10, srm: 2 }).id, juste.id);
+  assert.equal(rangeeDe(r, { di: 22, ibu: 110, srm: 35 }).id, juste.id);
+  // enregistrée sans ses plages (éditeur d'avant le ticket n° 51) : l'appli les retrouve par le style, sans le fichier
+  const sans = { ...r, style: { name: "Hazy IPA", category: "IPA", category_number: 21, style_letter: "C", style_guide: "BJCP 2021", type: "beer" as const } };
+  assert.deepEqual([rangeeDe(sans, { di: 22, ibu: 110, srm: 35 }).id, rangeeDe(sans, c).selon], [juste.id, "style"]);
+  // par le seul nom du style, quand le fichier ne donne pas son code
+  const parNom = { ...r, style: { name: "hazy ipa", category: "IPA", style_guide: "BJCP 2021", type: "beer" as const } };
+  assert.deepEqual([rangeeDe(parNom, { di: 9, ibu: 10, srm: 35 }).id, rangeeDe(parNom, c).selon], [juste.id, "style"]);
+  // un style nommé par le livre reste rangé comme lui
+  const wc = chiffres("west-coast-ipa");
+  assert.equal(rangeeDe(wc.r, wc.c).selon, "livre");
+});
+
+test("une recette dont le style n'a pas de plages se range d'après ses propres chiffres, et le dit", () => {
+  const { r } = chiffres("west-coast-ipa");
+  const maison = { ...r, style: { name: "Bière de la maison", category: "Maison", style_guide: "", type: "beer" as const } };
+  const pale = rangeeDe(maison, { di: 13, ibu: 50, srm: 5 });
+  assert.deepEqual([pale.id, pale.selon], ["ale-moyenne-pale-amere", "recette"]);
+  assert.equal(rangeeDe(maison, { di: 13, ibu: 50, srm: 30 }).id, "ale-moyenne-foncee");
+  // des plages lues dans le fichier, en EBC : 10 à 20 EBC, soit 7,6 SRM au milieu, pâle
+  const ebc = { ...maison, style: { ...maison.style, original_gravity: { minimum: { unit: "plato" as const, value: 12 }, maximum: { unit: "plato" as const, value: 14 } },
+    international_bitterness_units: { minimum: { unit: "IBUs" as const, value: 20 }, maximum: { unit: "IBUs" as const, value: 30 } },
+    color: { minimum: { unit: "EBC" as const, value: 10 }, maximum: { unit: "EBC" as const, value: 20 } } } };
+  const lue = rangeeDe(ebc, { di: 20, ibu: 90, srm: 30 });
+  assert.deepEqual([lue.id, lue.selon], ["ale-moyenne-pale-douce", "style"]);
+});
+
 test("au plus juste : le bas des plages du style, sulfates et chlorures à 50 mg/L au moins, au rapport voulu", () => {
   const { r, c } = chiffres("west-coast-ipa");
   const o = objectifEau(r, rangeeDe(r, c));

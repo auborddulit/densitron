@@ -51,5 +51,12 @@ test("les styles BJCP 2021 : plages en °P et EBC, et le style d'une recette d'e
   assert.ok(Math.abs(pl.di[0] - 11.2) < 0.1 && Math.abs(pl.di[1] - 15.9) < 0.1, `${pl.di}`);
   assert.deepEqual(pl.ebc.map(Math.round), [43, 79]);
   assert.equal(styleDe(exemple("oatmeal-stout"))?.nom, "Oatmeal Stout");
-  assert.deepEqual(styleBeerJson(stout), { name: "Oatmeal Stout", category: "Dark British Beer", category_number: 16, style_letter: "B", style_guide: "BJCP 2021", type: "beer" });
+  assert.deepEqual(styleBeerJson(stout), {
+    name: "Oatmeal Stout", category: "Dark British Beer", category_number: 16, style_letter: "B", style_guide: "BJCP 2021", type: "beer",
+    original_gravity: { minimum: { unit: "sg", value: 1.045 }, maximum: { unit: "sg", value: 1.065 } },
+    final_gravity: { minimum: { unit: "sg", value: 1.01 }, maximum: { unit: "sg", value: 1.018 } },
+    international_bitterness_units: { minimum: { unit: "IBUs", value: 25 }, maximum: { unit: "IBUs", value: 40 } },
+    color: { minimum: { unit: "SRM", value: 22 }, maximum: { unit: "SRM", value: 40 } },
+    alcohol_by_volume: { minimum: { unit: "%", value: 4.2 }, maximum: { unit: "%", value: 5.9 } },
+  });
 });

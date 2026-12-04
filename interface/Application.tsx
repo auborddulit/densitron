@@ -35,10 +35,13 @@ import {
 } from "./recettes/reglages.ts";
 import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
-import { ceQuiAttend, hoteDe, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
+import { ceQuiAttend, hoteDe, indicateurDeSynchro, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
+import { PremiereLecture, texteDeLecture } from "./chargement.ts";
+import { Chargement, Logo } from "./Tourbillon.tsx";
 import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossierNet, nomDeLAppareil, verifierCompte } from "./nextcloud/connexion.ts";
 import { creerDossier, deplacerDensitron, listerDossier } from "./nextcloud/dossiers.ts";
 import { accorder } from "./nextcloud/connexion-commune.ts";
+import { annoncesDEnregistrement, cheminDuFichier, etatDEnvoi, suiteDeLEnvoi } from "./nextcloud/envoi.ts";
 import { attendEnvoi, renommerDansLEtat, resoudreConflit, supprimerDansLEtat, synchroniser, type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro } from "./nextcloud/synchro.ts";
 import {
   annulerConnexion, attendreConnexion, configurerPasserelle, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
@@ -119,6 +122,12 @@ export function Application() {
   /** Le compte est vérifié, le dossier reste à choisir (première connexion de cet appareil). */
   const [choixAFaire, setChoixAFaire] = useState<{ nette: Connexion; garde: boolean } | null>(null);
   const tentatives = useRef(new Tentatives()).current;
+  /**
+   * La grande animation (ticket n° 56) : seulement pendant la première lecture des recettes après la connexion, et
+   * seulement si elle dure plus d'une demi-seconde (chargement.ts).
+   */
+  const [chargement, setChargement] = useState(false);
+  const [premiereLecture] = useState(() => new PremiereLecture(setChargement));
   const [sync, setSync] = useState<{ enCours: boolean; erreur: { code: CodeErreur; message: string } | null; derniere: number | null }>({ enCours: false, erreur: null, derniere: null });
   const [maintenant, setMaintenant] = useState(() => Date.now());
   const connexionRef = useRef(connexion);
@@ -127,6 +136,8 @@ export function Application() {
   pretRef.current = pret;
   const enCoursRef = useRef(false);
   const encoreRef = useRef(false);
+  /** La recette qui vient d'être enregistrée, et l'annonce à faire quand elle sera arrivée sur le Nextcloud (ticket n° 54). */
+  const envoiAttendu = useRef<{ fichier: string; annonce: string } | null>(null);
   /** Le stockage de l'appareil a refusé une écriture pendant la synchronisation en cours (plein, interdit). */
   const stockageRefuse = useRef(false);
   const magasin: Magasin = { lire: () => etatRef.current, modifier: (f) => { if (!ecrireEtat(f(etatRef.current), true)) stockageRefuse.current = true; } };
@@ -297,6 +308,7 @@ export function Application() {
       if (erreur.code === "refuse") setPret(false);
     } finally {
       enCoursRef.current = false;
+      suivreLEnvoi(encoreRef.current);
       if (encoreRef.current) {
         encoreRef.current = false;
         const enAttente = disparuesEnAttente.current;
@@ -304,6 +316,18 @@ export function Application() {
         void synchroniserMaintenant(enAttente);
       }
     }
+  };
+  /**
+   * Après chaque synchronisation : la recette qui vient d'être enregistrée est-elle arrivée sur le Nextcloud ? Alors
+   * l'annonce devient « Enregistrée et envoyée. » ; hors connexion ou en conflit, la première phrase reste.
+   */
+  const suivreLEnvoi = (relancee: boolean) => {
+    const a = envoiAttendu.current;
+    if (!a) return;
+    const suite = suiteDeLEnvoi(etatRef.current, a.fichier, relancee);
+    if (suite === "attendre") return;
+    envoiAttendu.current = null;
+    if (suite === "annoncer") annoncer(a.annonce);
   };
   /** La réponse à la question des recettes disparues : les retirer d'ici, les renvoyer là-bas, ou plus tard. */
   const repondreDisparues = (choix: "retirer" | "renvoyer" | "plus-tard") => {
@@ -368,7 +392,8 @@ export function Application() {
     setGarde(gardeDansLeCoffre);
     setSync({ enCours: false, erreur: null, derniere: null });
     annoncer(`Connecté à ${nette.adresse.replace(/^https?:\/\//, "")}, dossier ${nette.dossier || "racine"}.`);
-    void synchroniserMaintenant();
+    premiereLecture.commencer();
+    void synchroniserMaintenant().finally(() => premiereLecture.finir());
     return true;
   };
   const annulerChoixDossier = async () => {
@@ -752,14 +777,15 @@ export function Application() {
       return false;
     }
     if (noms) renommerReglages(stockageLocal(), noms);
+    const autres = noms ? noms.size - 1 : 0;
+    const renomme = noms ? ` Fichier renommé : ${nomFinal}${autres === 1 ? ", avec son autre version" : autres > 1 ? `, avec ses ${autres} autres versions` : ""}.` : "";
+    // En deux temps (ticket n° 54) : sur l'appareil tout de suite, puis « envoyée » quand la synchronisation l'a envoyée.
+    const annonces = annoncesDEnregistrement(b.origine ? { nouvelle: versionDe(fichier), ancienne: versionDe(b.origine) } : null, b.nouvelle && !b.origine ? "" : renomme);
+    envoiAttendu.current = connexionRef.current && pretRef.current ? { fichier: nomFinal, annonce: annonces.envoyee } : null;
     void synchroniserMaintenant();
     setReglagesGardes(lireReglages(stockageLocal()));
     oublier(fichier);
-    const autres = noms ? noms.size - 1 : 0;
-    const renomme = noms ? ` Fichier renommé : ${nomFinal}${autres === 1 ? ", avec son autre version" : autres > 1 ? `, avec ses ${autres} autres versions` : ""}.` : "";
-    annoncer((b.origine
-      ? `Version ${versionDe(fichier)} enregistrée, en test. La version ${versionDe(b.origine)} reste telle quelle.`
-      : "Enregistrée sur cet appareil.") + (b.nouvelle && !b.origine ? "" : renomme));
+    annoncer(annonces.aussitot);
     // Une recette neuve, ouverte depuis la liste, prend la place de l'éditeur ; une nouvelle version prend celle de
     // l'éditeur et de la fiche de la version d'avant, pour que le retour ramène à la liste ; sinon on revient à la fiche.
     const fiche: Adresse = { ecran: "recette", fichier: nomFinal, onglet: "recette" };
@@ -787,13 +813,15 @@ export function Application() {
   // Tout ce qui attend le Nextcloud : recettes, matériels, réglages, suppressions (ticket n° 49).
   const enAttente = connexion ? ceQuiAttend(etat, docs) : { recettes: 0, autres: 0, total: 0 };
   const aEnvoyer = enAttente.total;
-  const ligne = resumeSynchro({
+  const etatConnexion = {
     adresse: connexion?.adresse ?? null, dansLAppli: dansLAppli(), pret, enCours: sync.enCours, erreur: sync.erreur,
     derniere: sync.derniere, aEnvoyer, autresAEnvoyer: enAttente.autres, conflits: etat.conflits.length, maintenant,
-  });
+  };
+  const ligne = resumeSynchro(etatConnexion);
   const synchro = {
     texte: ligne.texte,
     niveau: ligne.niveau,
+    enCours: indicateurDeSynchro(etatConnexion),
     surAppui: () => (ligne.vers === "conflit" && etat.conflits[0] ? aller({ ecran: "conflit", fichier: etat.conflits[0].fichier }) : aller({ ecran: "nextcloud" })),
   };
   const marques: Record<string, Badge[]> = {};
@@ -963,7 +991,9 @@ export function Application() {
         surStatut={(a) => surStatut(ouverte.fichier, a)}
         surTelecharger={() => { void telecharger(ouverte.fichier, texteDuFichier(ouverte.recette)).then((r) => annoncer(r.texte, r.alerte)); }}
         surAlertes={() => aller({ ecran: "alertes" })}
+        envoi={etatDEnvoi(etat, ouverte.fichier, connexion !== null)}
         surConflit={conflitDe(ouverte.fichier) ? () => aller({ ecran: "conflit", fichier: ouverte.fichier }) : undefined}
+        chemin={cheminDuFichier(ouverte.fichier, ouverte.statut, connexion ? connexion.dossier : null)}
         contexte={contexte}
         rapport={reglagesDe(ouverte.fichier, ouverte.recette).rapport}
         actions={
@@ -1006,9 +1036,20 @@ export function Application() {
               <button type="button" className="bouton compact secondaire" onClick={() => aller({ ecran: "nextcloud" })}>{connexion ? "Nextcloud" : "Se connecter au Nextcloud"}</button>
             </div>
           </section>
+          {/* Le symbole fixe : ici, rien n'attend, donc rien ne tourne (ticket n° 56). */}
+          <Logo endroit="invitation" />
           <p className="discret">Choisissez une recette dans la liste, ou créez-en une.</p>
         </div>
       </>
+    );
+  }
+  // La première lecture des recettes : la grande animation, seule à l'écran, comme dans le prototype.
+  if (chargement && connexion) {
+    return (
+      <div className="appli seule">
+        <main className="ecran"><Chargement ligne={texteDeLecture(connexion.adresse)} /></main>
+        <Annonce texte={annonce?.texte ?? null} alerte={annonce?.alerte ?? false} action={annonce?.action} surFermer={() => setAnnonce(null)} />
+      </div>
     );
   }
   const active = ouverte?.fichier ?? (edite && "fichier" in adresse ? adresse.fichier : adresse.ecran === "comparer" ? adresse.fichier : undefined);

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { exemple } from "../recettes/essais.ts";
 import { changerReglage, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages } from "../recettes/reglages.ts";
-import { ceQuiAttend, NEXTCLOUD_HORS_APPLI, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
+import { ceQuiAttend, indicateurDeSynchro, NEXTCLOUD_HORS_APPLI, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
 import { CHEMIN_REGLAGES, ecrireDocument, ETAT_DOCUMENTS_VIDE, supprimerDocument, synchroniserDocuments, type EtatDocuments } from "./documents.ts";
 import { FauxNextcloud } from "./essais-nextcloud.ts";
 import { supprimerDansLEtat, synchroniser, type EtatSynchro } from "./synchro.ts";
@@ -58,6 +58,16 @@ test("coffre : gardé, l'écran ne dit rien ; sans coffre, il le dit ; un coffre
     messageDuCoffre(false, "No command ecrire found for plugin x.AffichagePlugin"),
     "Le coffre de cet appareil n’a pas gardé le mot de passe : la connexion sera à refaire au prochain lancement. Sa réponse : « No command ecrire found for plugin x.AffichagePlugin »",
   );
+});
+
+test("l'indicateur compact paraît pendant une synchronisation, et disparaît à la fin, réussie ou non (ticket n° 56)", () => {
+  const indicateur = (x: Partial<EtatConnexion>) => indicateurDeSynchro({ ...base, ...x });
+  assert.equal(indicateur({ enCours: true, derniere: null }), true);
+  // Pendant la synchronisation, même avec un conflit en cours de choix : l'attente se voit.
+  assert.equal(indicateur({ enCours: true, conflits: 1 }), true);
+  assert.equal(indicateur({ enCours: false, derniere: t }), false, "réussie");
+  assert.equal(indicateur({ enCours: false, erreur: { code: "reseau", message: "Le Nextcloud ne répond pas." } }), false, "échouée");
+  assert.equal(indicateur({ enCours: true, adresse: null }), false, "sans Nextcloud, rien ne se synchronise");
 });
 
 test("dans un navigateur sans l'appli de bureau, l'écran dit que le Nextcloud n'est pas joignable, et où il l'est (ticket n° 53)", () => {

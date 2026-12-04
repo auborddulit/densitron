@@ -6,7 +6,9 @@
 // l'analyse se saisit à la main. L'historique s'affiche aussi dans Réglages › Votre eau et dans l'onglet Eau.
 
 import { useState } from "react";
+import { pendant } from "../chargement.ts";
 import { Fenetre } from "../composants.tsx";
+import { Attente } from "../Tourbillon.tsx";
 import { chercherReseaux, courbeDe, dateCourte, dateEnFrancais, eauDuHistorique, historiqueDuReseau, nomsDesIons, suiviDe, type Reseau } from "../hubeau/hubeau.ts";
 import { demanderHubeau } from "../nextcloud/transport.ts";
 import { IONS, type Ions } from "../recettes/eau.ts";
@@ -36,21 +38,21 @@ export function FenetreHubeau({ ouverte, disponible, surFermer, surChoisir }: Pr
 
   const chercher = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    setEnCours(true); setErreur(null); setReseaux(null);
+    setErreur(null); setReseaux(null);
     try {
-      const r = await chercherReseaux(demanderHubeau, commune);
+      const r = await pendant(chercherReseaux(demanderHubeau, commune), setEnCours);
       setReseaux(r);
       setChoisi(r[0] ? `${r[0].codeCommune}|${r[0].codeReseau}` : "");
-    } catch (e) { dire(e); } finally { setEnCours(false); }
+    } catch (e) { dire(e); }
   };
   const voirLesAnalyses = async () => {
     if (!reseau) return;
-    setEnCours(true); setErreur(null);
+    setErreur(null);
     try {
-      const h = await historiqueDuReseau(demanderHubeau, reseau);
+      const h = await pendant(historiqueDuReseau(demanderHubeau, reseau), setEnCours);
       eauDuHistorique(h, reseau, "dernier"); // sans calcium ni analyse, l'erreur se dit tout de suite
       setHistorique(h);
-    } catch (e) { dire(e); } finally { setEnCours(false); }
+    } catch (e) { dire(e); }
   };
   const utiliser = () => {
     if (!reseau || !historique) return;
@@ -87,9 +89,11 @@ export function FenetreHubeau({ ouverte, disponible, surFermer, surChoisir }: Pr
               <input value={commune} onChange={(e) => setCommune(e.target.value)} autoComplete="address-level2" required />
             </label>
             <div className="actions debut">
-              <button type="submit" className="bouton" disabled={enCours}>{enCours && !reseaux ? "Recherche…" : "Chercher"}</button>
+              <button type="submit" className="bouton" disabled={enCours}>Chercher</button>
               <button type="button" className="bouton secondaire" onClick={fermer}>Annuler</button>
             </div>
+            {/* L'indicateur compact, le temps de la recherche, réussie ou non (ticket n° 56). */}
+            {enCours && !reseaux && <Attente texte="Recherche dans Hub’eau…" />}
           </form>
           {erreur && <p className="statut mauvais" role="alert">{erreur}</p>}
           {reseaux && reseaux.length === 0 && <p className="statut attente" role="status">Aucun réseau trouvé pour « {commune.trim()} ». Vérifiez l’orthographe, ou saisissez votre eau à la main.</p>}
@@ -107,7 +111,8 @@ export function FenetreHubeau({ ouverte, disponible, surFermer, surChoisir }: Pr
                   );
                 })}
               </fieldset>
-              <div className="actions debut"><button type="button" className="bouton" disabled={enCours || !choisi} onClick={() => { void voirLesAnalyses(); }}>{enCours ? "Lecture…" : "Voir les analyses"}</button></div>
+              <div className="actions debut"><button type="button" className="bouton" disabled={enCours || !choisi} onClick={() => { void voirLesAnalyses(); }}>Voir les analyses</button></div>
+              {enCours && <Attente texte="Lecture des analyses dans Hub’eau…" />}
             </>
           )}
           </>)}

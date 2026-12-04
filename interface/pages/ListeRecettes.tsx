@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Fenetre } from "../composants.tsx";
 import type { Contexte } from "../recettes/analyse.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
+import { Logo } from "../Tourbillon.tsx";
 import { Importer } from "./Importer.tsx";
 import { filtrerEtTrier, preparerCarte } from "../recettes/fiche.ts";
 import type { FichierRecette } from "../recettes/fichiers.ts";
@@ -21,7 +22,7 @@ interface Proprietes {
   /** Créer une recette : vide (null), ou copie de celle de ce fichier. */
   surNouvelle?: (depuis: string | null) => void;
   /** La ligne d'état de la synchronisation, en haut de la liste ; l'appuyer ouvre l'écran du Nextcloud ou du conflit. */
-  synchro?: { texte: string; niveau: string; surAppui: () => void };
+  synchro?: { texte: string; niveau: string; surAppui: () => void; /** Elle tourne : l'indicateur compact (ticket n° 56). */ enCours?: boolean };
   /** Les badges de la synchronisation, par fichier : « À envoyer », « Deux versions ». */
   marques?: Record<string, Badge[]>;
   /** Les réglages et le matériel : chiffres, unités et alertes des cartes. */
@@ -58,10 +59,14 @@ export function ListeRecettes({ recettes, surOuvrir, active, compacte = false, s
         </span>
       </header>
       {synchro && (
-        <button type="button" className="etat-synchro" onClick={synchro.surAppui}>
-          <i className={synchro.niveau} aria-hidden="true" />
-          <span>{synchro.texte}</span>
-        </button>
+        <>
+          <button type="button" className="etat-synchro" onClick={synchro.surAppui}>
+            {synchro.enCours ? <Logo endroit="indicateur" /> : <i className={synchro.niveau} aria-hidden="true" />}
+            <span>{synchro.texte}</span>
+          </button>
+          {/* L'attente s'annonce aussi aux lecteurs d'écran ; la région reste en place pour être entendue. */}
+          <p className="masque" role="status">{synchro.enCours ? "Synchronisation en cours" : ""}</p>
+        </>
       )}
       <label>
         <span className="masque">Rechercher une recette</span>

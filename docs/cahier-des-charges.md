@@ -112,7 +112,7 @@ La bibliothèque d'ingrédients personnelle (`bibliotheque/ingredients.beerjson`
 1. Au lancement, après chaque enregistrement, au retour du réseau et à la demande, l'appli liste les quatre dossiers de `recettes/` par PROPFIND (profondeur 1) et récupère l'ETag de chaque fichier.
 2. Elle ne télécharge que les fichiers dont l'ETag a changé, puis met à jour sa copie locale.
 3. Une modification s'écrit d'abord sur l'appareil, puis part par PUT avec l'en-tête `If-Match: <ETag connu>`.
-4. Hors ligne, chaque fichier modifié reste marqué « à envoyer », et part au retour du réseau. « À envoyer » compte tout ce qui attend (recettes, matériels, réglages, suppressions) : « Synchronisé » ne s'affiche que quand plus rien n'attend, et la déconnexion prévient tant qu'il reste quelque chose (4 décembre 2026).
+4. Hors ligne, chaque fichier modifié reste marqué « à envoyer », et part au retour du réseau. « À envoyer » compte tout ce qui attend (recettes, matériels, réglages, suppressions) : « Synchronisé » ne s'affiche que quand plus rien n'attend, et la déconnexion prévient tant qu'il reste quelque chose (4 décembre 2026). La fiche d'une recette dit son état (« À jour sur le Nextcloud », « À envoyer », ou « Deux versions : choisir laquelle garder ») et, en bas, le chemin de son fichier ; enregistrer annonce « Enregistrée sur cet appareil. », puis « Enregistrée et envoyée. » quand ce fichier est arrivé sur le Nextcloud (4 décembre 2026, ticket n° 54).
 5. Le matériel et les réglages se synchronisent de la même façon, après les recettes.
 
 La couche de stockage est écrite à neuf autour de l'ETag, pour tenir le tableau ci-dessous.
