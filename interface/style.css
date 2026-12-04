@@ -296,6 +296,21 @@ details.avance[open] > summary { margin-bottom: var(--dn-space-5); }
 .panneau-ajout.attente-choix { border-style: dashed; color: var(--dn-ink-2); margin: 0; }
 .section-choix { display: flex; flex-direction: column; gap: var(--dn-space-3); }
 .titre-choix { margin: 0; font-weight: 600; color: var(--dn-ink-2); text-transform: none; }
+/* Les filtres du choix (ticket n° 10) : la rangée de pastilles défile seule sur le côté, jamais la page ; sa marge
+   haute et basse laisse entière la zone tactile de 44 px des pastilles, qu'un défilement couperait. */
+.filtres-choix { display: flex; flex-direction: column; gap: var(--dn-space-4); min-width: 0; }
+.pastilles-defile { flex-wrap: nowrap; overflow-x: auto; padding-block: var(--dn-space-3); margin-block: calc(-1 * var(--dn-space-3)); scrollbar-width: thin; }
+.pastilles-defile .pastille { flex: none; white-space: nowrap; color: var(--dn-ink); }
+.pastilles-defile .pastille[aria-pressed="true"] { color: var(--dn-on-accent); }
+.pastilles-defile .nouveau-groupe { margin-left: var(--dn-space-5); }
+.bouton-filtre { align-self: flex-start; min-height: var(--dn-touch-min); padding: 0 var(--dn-space-7); border: 1px solid var(--dn-line); border-radius: var(--dn-radius-md); background: var(--dn-card); color: var(--dn-ink); font: inherit; font-size: var(--dn-text-md); cursor: pointer; }
+.liste-filtre { list-style: none; margin: 0; padding: 0; }
+.liste-filtre li + li { border-top: 1px solid var(--dn-soft); }
+.liste-filtre button { display: flex; align-items: center; justify-content: space-between; gap: var(--dn-space-6); width: 100%; min-height: var(--dn-touch-min); padding: 0 var(--dn-space-2); border: 0; background: transparent; color: var(--dn-ink); font: inherit; text-align: left; cursor: pointer; }
+.liste-filtre button[aria-pressed="true"] { font-weight: var(--dn-weight-semibold); }
+.liste-filtre .nombre { color: var(--dn-ink-2); font-variant-numeric: tabular-nums; }
+/* La fenêtre de la liste garde sa largeur, malgré la règle qui étire les enfants du choix sur ordinateur. */
+.choix-ingredient > .fenetre { width: min(440px, calc(100vw - 32px)); }
 .panneau-ajout .grand { display: flex; flex-direction: column; }
 .ajout-ligne { display: flex; gap: var(--dn-space-6); align-items: flex-end; }
 .ajout-ligne .champ { flex: 1; }

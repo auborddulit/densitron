@@ -2,8 +2,11 @@
 //
 // Le choix d'un ingrédient, rangé en sections (liste de relecture, 3 décembre 2026) : d'abord ceux de vos recettes,
 // puis les courants, puis le catalogue de Brewtarget, dont on ne montre qu'une partie tant qu'on ne cherche pas.
+// Des filtres (ticket n° 10) s'y combinent avec la recherche : le genre d'un fermentescible, la forme et le type d'une
+// levure en pastilles ; le fabricant, le pays ou le laboratoire dans une liste qu'ouvre un bouton.
 
 import type { RecetteBeerJson } from "./beerjson.ts";
+import type { FermentescibleCatalogue, LevureCatalogue } from "./catalogue.ts";
 import type { EntreeCatalogue } from "./editeur.ts";
 import { sansAccents } from "./fiche.ts";
 import type { QuoiAjouter } from "../navigation.ts";
@@ -30,6 +33,147 @@ export function ingredientsUtilises(recettes: Iterable<RecetteBeerJson>, quoi: Q
 
 export interface SectionDuChoix { titre: string; entrees: EntreeCatalogue[]; autres: number }
 
+// ── Les filtres ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Le genre d'un fermentescible : les « other » (flocons, balles de riz) vont avec les grains, le miel avec les sucres. */
+export type GenreDuChoix = "grains" | "sucres" | "extraits" | "fruits";
+export type FormeDuChoix = "seche" | "liquide";
+/** Le type d'une levure : wheat va avec Ale ; brett, lacto, cultures mixtes, vin, champagne, bactéries et other avec Autres. */
+export type TypeDuChoix = "ale" | "lager" | "kveik" | "autres";
+/** Le choix du bouton : un fabricant, un pays ou un laboratoire, ou les grains sans fabricant. `null` : tous. */
+export type Provenance = { nom: string } | { generiques: true } | null;
+
+export interface Filtres {
+  genre: GenreDuChoix | null;
+  forme: FormeDuChoix | null;
+  type: TypeDuChoix | null;
+  provenance: Provenance;
+}
+
+/** Les filtres à l'ouverture du choix : tout est montré (rien n'est gardé d'une ouverture à l'autre). */
+export const SANS_FILTRE: Filtres = { genre: null, forme: null, type: null, provenance: null };
+
+const GENRES: Record<FermentescibleCatalogue["type"], GenreDuChoix> = {
+  grain: "grains", other: "grains", sugar: "sucres", honey: "sucres", extract: "extraits", "dry extract": "extraits", fruit: "fruits", juice: "fruits",
+};
+const TYPES: Partial<Record<LevureCatalogue["type"], TypeDuChoix>> = { ale: "ale", wheat: "ale", lager: "lager", kveik: "kveik" };
+
+const genreDe = (f: FermentescibleCatalogue): GenreDuChoix => GENRES[f.type] ?? "grains";
+const formeDe = (l: LevureCatalogue): FormeDuChoix => (l.form === "dry" ? "seche" : "liquide");
+const typeDe = (l: LevureCatalogue): TypeDuChoix => TYPES[l.type] ?? "autres";
+
+/** Le fabricant d'un fermentescible, le pays d'un houblon, le laboratoire d'une levure ; vide s'il n'est pas connu. */
+function provenanceDe(x: EntreeCatalogue): string {
+  switch (x.quoi) {
+    case "fermentescible": return ((x.entree as { producer?: string }).producer ?? "").trim();
+    case "houblon": return (x.entree.origin ?? "").trim();
+    case "levure": return (x.entree.producer ?? "").trim();
+    case "divers": return "";
+  }
+}
+
+/** Un grain générique : un grain (flocons compris) dont le fabricant est vide (ticket n° 7). */
+const generique = (x: EntreeCatalogue) => x.quoi === "fermentescible" && genreDe(x.entree) === "grains" && provenanceDe(x) === "";
+
+/** Les pastilles seules, sans le bouton. */
+function passePastilles(x: EntreeCatalogue, f: Filtres): boolean {
+  if (x.quoi === "fermentescible") return !f.genre || genreDe(x.entree) === f.genre;
+  if (x.quoi === "levure") return (!f.forme || formeDe(x.entree) === f.forme) && (!f.type || typeDe(x.entree) === f.type);
+  return true;
+}
+
+function passe(x: EntreeCatalogue, f: Filtres): boolean {
+  if (!passePastilles(x, f)) return false;
+  if (!f.provenance) return true;
+  return "generiques" in f.provenance ? generique(x) : provenanceDe(x) === f.provenance.nom;
+}
+
+/** Les entrées que les filtres laissent passer, sans la recherche. */
+export function filtrer(liste: EntreeCatalogue[], filtres: Filtres): EntreeCatalogue[] {
+  return liste.filter((x) => passe(x, filtres));
+}
+
+/** Vrai si un filtre retire quelque chose : l'écran propose alors « Retirer les filtres ». */
+export function filtresActifs(f: Filtres): boolean {
+  return f.genre !== null || f.forme !== null || f.type !== null || f.provenance !== null;
+}
+
+/** Le bouton n'est montré, pour les fermentescibles, qu'avec « Tous » et « Grains ». */
+const avecBouton = (quoi: QuoiAjouter, f: Filtres) => quoi === "houblon" || quoi === "levure" || (quoi === "fermentescible" && (f.genre === null || f.genre === "grains"));
+
+export interface PastilleDuChoix {
+  texte: string;
+  /** « Tous » se sépare des genres ; pour les levures, la forme se sépare du type. */
+  groupe: "tout" | "genre" | "forme" | "type";
+  choisie: boolean;
+  /** Les filtres après un appui. */
+  appui: Filtres;
+}
+
+/** La rangée de pastilles : un seul genre à la fois pour les fermentescibles ; une forme et un type pour les levures. */
+export function pastillesDuChoix(quoi: QuoiAjouter, f: Filtres): PastilleDuChoix[] {
+  if (quoi === "fermentescible") {
+    const genre = (texte: string, g: GenreDuChoix): PastilleDuChoix => ({
+      texte, groupe: "genre", choisie: f.genre === g,
+      // Le bouton du fabricant disparaît avec les sucres, les extraits et les fruits : son choix revient à « tous ».
+      appui: { ...f, genre: g, provenance: g === "grains" ? f.provenance : null },
+    });
+    return [
+      { texte: "Tous", groupe: "tout", choisie: f.genre === null, appui: { ...f, genre: null } },
+      genre("Grains", "grains"), genre("Sucres", "sucres"), genre("Extraits", "extraits"), genre("Fruits", "fruits"),
+    ];
+  }
+  if (quoi === "levure") {
+    // Appuyer de nouveau sur une pastille choisie la retire.
+    const forme = (texte: string, v: FormeDuChoix): PastilleDuChoix => ({ texte, groupe: "forme", choisie: f.forme === v, appui: { ...f, forme: f.forme === v ? null : v } });
+    const type = (texte: string, v: TypeDuChoix): PastilleDuChoix => ({ texte, groupe: "type", choisie: f.type === v, appui: { ...f, type: f.type === v ? null : v } });
+    return [
+      { texte: "Toutes", groupe: "tout", choisie: f.forme === null && f.type === null, appui: { ...f, forme: null, type: null } },
+      forme("Sèches", "seche"), forme("Liquides", "liquide"),
+      type("Ale", "ale"), type("Lager", "lager"), type("Kveik", "kveik"), type("Autres", "autres"),
+    ];
+  }
+  return [];
+}
+
+const TITRES_DU_BOUTON: Partial<Record<QuoiAjouter, string>> = { fermentescible: "Fabricant", houblon: "Pays", levure: "Laboratoire" };
+
+/** Le bouton qui ouvre la liste : « Fabricant : tous ▾ », « Pays : Tchéquie ▾ »… `null` quand il n'est pas montré. */
+export function boutonDuChoix(quoi: QuoiAjouter, f: Filtres): { titre: string; valeur: string } | null {
+  const titre = TITRES_DU_BOUTON[quoi];
+  if (!titre || !avecBouton(quoi, f)) return null;
+  const valeur = !f.provenance ? "tous" : "generiques" in f.provenance ? "génériques" : f.provenance.nom;
+  return { titre, valeur };
+}
+
+export interface LigneDuBouton { texte: string; nombre: number; choisie: boolean; appui: Filtres }
+
+/**
+ * La liste du bouton : « Tous », puis « Génériques (sans marque) » pour les fermentescibles, puis les noms par ordre
+ * alphabétique. Chaque ligne compte ce que le filtre montre ensuite : les pastilles comptent, la recherche non. Un nom
+ * sans entrée n'a pas de ligne ; une entrée sans provenance ne se voit qu'avec « Tous ».
+ */
+export function listeDuBouton(liste: EntreeCatalogue[], f: Filtres): LigneDuBouton[] {
+  const visibles = liste.filter((x) => passePastilles(x, f));
+  const compte = new Map<string, number>();
+  let generiques = 0;
+  for (const x of visibles) {
+    const p = provenanceDe(x);
+    if (p) compte.set(p, (compte.get(p) ?? 0) + 1);
+    if (generique(x)) generiques++;
+  }
+  const quoi = liste[0]?.quoi;
+  const choisi = f.provenance && "nom" in f.provenance ? f.provenance.nom : null;
+  const lignes: LigneDuBouton[] = [{ texte: "Tous", nombre: visibles.length, choisie: f.provenance === null, appui: { ...f, provenance: null } }];
+  if (quoi === "fermentescible" && generiques > 0) {
+    lignes.push({ texte: "Génériques (sans marque)", nombre: generiques, choisie: f.provenance !== null && "generiques" in f.provenance, appui: { ...f, provenance: { generiques: true } } });
+  }
+  for (const [nom, nombre] of [...compte].sort(([a], [b]) => a.localeCompare(b, "fr"))) {
+    lignes.push({ texte: nom, nombre, choisie: nom === choisi, appui: { ...f, provenance: { nom } } });
+  }
+  return lignes;
+}
+
 /** Le catalogue montre ses premières entrées seulement, tant qu'on ne précise pas la recherche. */
 export const MONTREES_DU_CATALOGUE = 60;
 
@@ -37,9 +181,9 @@ export const MONTREES_DU_CATALOGUE = 60;
  * Les sections du choix : « Dans vos recettes », « Courants », « Catalogue ». Une entrée n'apparaît qu'une fois ; une
  * recherche filtre les trois ; une section vide n'est pas rendue.
  */
-export function sectionsDuChoix(liste: EntreeCatalogue[], courants: number, utilises: string[], recherche: string): SectionDuChoix[] {
+export function sectionsDuChoix(liste: EntreeCatalogue[], courants: number, utilises: string[], recherche: string, filtres: Filtres = SANS_FILTRE): SectionDuChoix[] {
   const q = sansAccents(recherche.trim());
-  const garde = (x: EntreeCatalogue) => !q || sansAccents(x.entree.name).includes(q);
+  const garde = (x: EntreeCatalogue) => (!q || sansAccents(x.entree.name).includes(q)) && passe(x, filtres);
   const rang = new Map(utilises.map((n, i) => [sansAccents(n), i]));
   const dansVos = liste.filter((x) => rang.has(sansAccents(x.entree.name)) && garde(x))
     .sort((a, b) => rang.get(sansAccents(a.entree.name))! - rang.get(sansAccents(b.entree.name))!);
