@@ -6,7 +6,7 @@
 // pH visé. Modèle : le prototype. Tout ce qui s'affiche vient de `recettes/editeur.ts`.
 
 import { useState } from "react";
-import { ChampNombre, ListeAlertes } from "../composants.tsx";
+import { ChampNombre, ListeAlertes, type Annoncer } from "../composants.tsx";
 import type { Contexte } from "../recettes/analyse.ts";
 import { FenetreHubeau } from "./Hubeau.tsx";
 import { RoueEau } from "./RoueEau.tsx";
@@ -14,7 +14,7 @@ import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import * as e from "../recettes/edition.ts";
 import type { EditeurAffiche } from "../recettes/editeur.ts";
 import { IONS, type Ion, type Ions, type TraitementEau } from "../recettes/eau.ts";
-import { modifierTraitement, passerALaMain, rapportDeLaPosition, revenirAuCalcul, type ReglagesEau } from "../recettes/reglages-eau.ts";
+import { modifierTraitement, passerALaMain, rapportDeLaPosition, reprendreMonEau, revenirAuCalcul, type ReglagesEau } from "../recettes/reglages-eau.ts";
 import { changerEauDepart, changerPhVise, EAUX_DE_DEPART } from "../recettes/traitement.ts";
 import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU } from "../recettes/fiche.ts";
 import { Courses, Lignes, PhAttendu, PourquoiCeProfil, Section } from "./FicheRecette.tsx";
@@ -85,15 +85,17 @@ export function OngletEmpatageEdition({ ed, surModifier }: { ed: EditeurAffiche;
 
 // ── Eau ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 interface ProprietesEau {
+  /** La recette en cours : « Reprendre mon eau » garde son eau et ses sels, pour « Annuler ». */
+  recette: RecetteBeerJson;
   ed: EditeurAffiche; reglages: ReglagesEau; surModifier: Modifier; surReglages: (g: ReglagesEau) => void;
   /** Les réglages et le matériel : votre eau, vos produits. */
   contexte: Contexte;
   /** Hub'eau joignable (dans l'appli, ou par le relais local). */
   hubeau: boolean;
-  annoncer: (texte: string, alerte?: boolean) => void;
+  annoncer: Annoncer;
 }
 
-export function OngletEauEdition({ ed, reglages, surModifier, surReglages, contexte, hubeau, annoncer }: ProprietesEau) {
+export function OngletEauEdition({ recette, ed, reglages, surModifier, surReglages, contexte, hubeau, annoncer }: ProprietesEau) {
   const [commune, setCommune] = useState(false);
   const w = ed.eau, f = ed.fiche.eau;
   if (!w || !f) {
@@ -121,6 +123,14 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
   const corrigerIon = (k: Ion, v: number) => {
     const nom = w.depart.choix === "saisie" ? w.depart.nom : `${w.depart.nom}, corrigée`;
     surModifier(changerEauDepart(nom, { ...w.depart.ions, [k]: v }));
+  };
+  /** « Reprendre mon eau » (ticket n° 85) : sans confirmation, l'annonce porte « Annuler ». */
+  const reprendre = () => {
+    if (!contexte.eauParDefaut) return;
+    const r = reprendreMonEau(recette, reglages, contexte.eauParDefaut, contexte);
+    surModifier(r.modifier);
+    surReglages(r.reglages);
+    annoncer(r.annonce, false, { libelle: "Annuler", faire: () => { surModifier(r.annuler); surReglages(r.reglagesAvant); annoncer(r.remis); } });
   };
   const viserRapport = (rapport: number | null) => {
     surReglages({ ...reglages, rapport });
@@ -183,6 +193,12 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
         {f.aucunProduit && <p className="discret">{f.aucunProduit}</p>}
       </section>
       {f.remarques.map((r) => <p key={r} className="statut attente">{r}</p>)}
+      {f.autreEau && contexte.eauParDefaut && (
+        <div className="statut info">
+          <p>{f.autreEau}</p>
+          <div className="actions debut"><button type="button" className="bouton compact" onClick={reprendre}>Reprendre mon eau</button></div>
+        </div>
+      )}
 
       <ol className="etapes">
         <li>

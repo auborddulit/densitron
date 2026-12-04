@@ -9,7 +9,8 @@
 import type { RecetteBeerJson } from "./beerjson.ts";
 import { analyserRecette, PH_VISE, type Contexte } from "./analyse.ts";
 import type { TraitementEau } from "./eau.ts";
-import { changerPhVise, ecrireTraitement, lirePhVise, lireTraitement, retirerTraitement } from "./traitement.ts";
+import type { EauDepart } from "./reference.ts";
+import { changerEauDepart, changerPhVise, ecrireTraitement, lirePhVise, lireTraitement, retirerTraitement } from "./traitement.ts";
 import { ecrireEauDesPaliers } from "./volumes.ts";
 
 export interface ReglagesEau {
@@ -61,4 +62,42 @@ export function finaliserEau(r: RecetteBeerJson, g: ReglagesEau, contexte: Conte
   const v = analyserRecette(traitee, contexteEau(g, contexte)).calcul.volumes;
   const avecEau = v ? ecrireEauDesPaliers(traitee, v) : traitee;
   return changerPhVise(contexte.phVise ?? lirePhVise(r) ?? PH_VISE)(avecEau);
+}
+
+/**
+ * « Reprendre mon eau » (ticket n° 85) : la recette calculée pour une autre eau que la vôtre la reprend, par le même
+ * geste que le choix de l'eau de départ (`changerEauDepart`). Réglée à la main, elle repasse en plus au calcul
+ * automatique (`revenirAuCalcul`, décidé le 4 décembre 2026) : les sels réglés valaient pour l'ancienne eau. L'annonce
+ * porte « Annuler », qui remet l'eau d'avant, et ses sels réglés à la main s'il y en avait, comme le retrait d'un
+ * ingrédient.
+ */
+export interface Reprise {
+  modifier: (r: RecetteBeerJson) => RecetteBeerJson;
+  /** Les réglages de l'eau après le geste : toujours le calcul automatique. */
+  reglages: ReglagesEau;
+  annonce: string;
+  annuler: (r: RecetteBeerJson) => RecetteBeerJson;
+  /** Les réglages d'avant, que « Annuler » remet. */
+  reglagesAvant: ReglagesEau;
+  remis: string;
+}
+
+export function reprendreMonEau(recette: RecetteBeerJson, g: ReglagesEau, votre: EauDepart, contexte: Contexte = {}): Reprise {
+  const ancienne = recette.ingredients.water_additions?.[0];
+  const sels = g.auto ? null : lireTraitement(recette);
+  const choisir = changerEauDepart(votre.nom, votre.ions);
+  const remettreEau = (r: RecetteBeerJson): RecetteBeerJson => {
+    if (!ancienne) return r;
+    const x = structuredClone(r);
+    x.ingredients.water_additions = [structuredClone(ancienne), ...(x.ingredients.water_additions ?? []).slice(1)];
+    return x;
+  };
+  return {
+    modifier: g.auto ? choisir : (r) => revenirAuCalcul()(choisir(r)),
+    reglages: { ...g, auto: true },
+    annonce: "Votre eau reprise, sels recalculés",
+    annuler: (r) => (sels ? modifierTraitement(() => sels, contexte)(remettreEau(r)) : remettreEau(r)),
+    reglagesAvant: g,
+    remis: "Eau et sels d’avant remis",
+  };
 }
