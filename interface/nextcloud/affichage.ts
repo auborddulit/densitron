@@ -4,6 +4,8 @@
 // à l'instant », « Hors connexion · 2 recettes à envoyer », « Une recette a changé ailleurs »…).
 
 import { depuis } from "./connexion.ts";
+import { aEnvoyerDocuments, type EtatDocuments } from "./documents.ts";
+import { attendEnvoi, type EtatSynchro } from "./synchro.ts";
 import type { CodeErreur } from "./transport.ts";
 
 export interface EtatConnexion {
@@ -16,7 +18,10 @@ export interface EtatConnexion {
   enCours: boolean;
   erreur: { code: CodeErreur; message: string } | null;
   derniere: number | null;
+  /** Tout ce qui attend d'être envoyé (`ceQuiAttend`, total). */
   aEnvoyer: number;
+  /** Dont ce qui n'est pas une recette modifiée : matériels, réglages, suppressions. */
+  autresAEnvoyer?: number;
   conflits: number;
   maintenant: number;
 }
@@ -31,7 +36,28 @@ export const hoteDe = (adresse: string): string => {
   }
 };
 
-const recettes = (n: number) => `${n} recette${n > 1 ? "s" : ""}`;
+/** Ce qui attend d'être envoyé au Nextcloud : les recettes nouvelles ou modifiées, et tout le reste. */
+export interface Attente {
+  recettes: number;
+  /** Les matériels et les réglages à envoyer, les recettes et les matériels supprimés ici. */
+  autres: number;
+  total: number;
+}
+
+/**
+ * Tout ce qui attend le Nextcloud (ticket n° 49) : « Synchronisé » ne se dit que quand le total est nul, et la
+ * déconnexion prévient dès qu'il ne l'est pas.
+ */
+export function ceQuiAttend(e: EtatSynchro, d: EtatDocuments): Attente {
+  const recettes = e.fichiers.filter((f) => attendEnvoi(e, f)).length;
+  const autres = (e.supprimes?.length ?? 0) + aEnvoyerDocuments(d);
+  return { recettes, autres, total: recettes + autres };
+}
+
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+/** « 2 recettes » quand seules des recettes attendent (prototype) ; « 3 changements » dès qu'autre chose attend. */
+export const texteAEnvoyer = (a: Attente): string => (a.autres > 0 ? pluriel(a.total, "changement") : pluriel(a.total, "recette"));
+const attenteDe = (e: EtatConnexion): string => texteAEnvoyer({ recettes: e.aEnvoyer - (e.autresAEnvoyer ?? 0), autres: e.autresAEnvoyer ?? 0, total: e.aEnvoyer });
 
 export function resumeSynchro(e: EtatConnexion): LigneSynchro {
   if (!e.adresse) {
@@ -43,9 +69,9 @@ export function resumeSynchro(e: EtatConnexion): LigneSynchro {
   if (e.conflits > 0) return { texte: `${e.conflits > 1 ? `${e.conflits} recettes ont` : "Une recette a"} changé ailleurs : choisir la version`, niveau: "mauvais", vers: "conflit" };
   if (!e.pret) return { texte: `Connexion à refaire pour synchroniser avec ${hote}`, niveau: "attente", vers: "nextcloud" };
   if (e.enCours) return { texte: `Envoi vers ${hote}…`, niveau: "attente", vers: "nextcloud" };
-  if (e.erreur?.code === "reseau") return { texte: `Hors connexion${e.aEnvoyer ? ` · ${recettes(e.aEnvoyer)} à envoyer` : ""} · les recettes restent lisibles`, niveau: "attente", vers: "nextcloud" };
+  if (e.erreur?.code === "reseau") return { texte: `Hors connexion${e.aEnvoyer ? ` · ${attenteDe(e)} à envoyer` : ""} · les recettes restent lisibles`, niveau: "attente", vers: "nextcloud" };
   if (e.erreur) return { texte: e.erreur.message, niveau: "mauvais", vers: "nextcloud" };
-  if (e.aEnvoyer > 0) return { texte: `${recettes(e.aEnvoyer)} à envoyer à ${hote}`, niveau: "attente", vers: "nextcloud" };
+  if (e.aEnvoyer > 0) return { texte: `${attenteDe(e)} à envoyer à ${hote}`, niveau: "attente", vers: "nextcloud" };
   return { texte: `Synchronisé avec ${hote}${e.derniere ? ` · ${depuis(e.derniere, e.maintenant)}` : ""}`, niveau: "bon", vers: "nextcloud" };
 }
 
@@ -61,6 +87,18 @@ export const indicateurDeSynchro = (e: EtatConnexion): boolean => !!e.adresse &&
  * Densitron sur le Nextcloud ("" pour la racine).
  */
 export function questionDisparues(noms: string[], dossier: string): { titre: string; texte: string } {
+  return question(noms, dossier, true);
+}
+
+/**
+ * La même question pour des matériels disparus du Nextcloud en masse (documents.ts, ticket n° 49) : la règle des
+ * recettes, et les mêmes réponses.
+ */
+export function questionMaterielsDisparus(noms: string[], dossier: string): { titre: string; texte: string } {
+  return question(noms, dossier, false);
+}
+
+function question(noms: string[], dossier: string, recettes: boolean): { titre: string; texte: string } {
   const n = noms.length;
   const montrees = noms.slice(0, 5).map((x) => `« ${x} »`);
   const autres = n - montrees.length;
@@ -69,9 +107,16 @@ export function questionDisparues(noms: string[], dossier: string): { titre: str
     : montrees.length > 1 ? `${montrees.slice(0, -1).join(", ")} et ${montrees.at(-1)}` : (montrees[0] ?? "");
   const ou = dossier ? `le dossier ${dossier}` : "la racine du Nextcloud";
   const plusieurs = n > 1;
+  const e = recettes ? "e" : "";
+  const titre = plusieurs
+    ? `${n} ${recettes ? "recettes" : "matériels"} ne sont plus sur le Nextcloud`
+    : `${recettes ? "Une recette" : "Un matériel"} n’est plus sur le Nextcloud`;
+  const cause = plusieurs
+    ? `${recettes ? "Elles" : "Ils"} ont pu y être supprimé${e}s ou déplacé${e}s`
+    : `${recettes ? "Elle" : "Il"} a pu y être supprimé${e} ou déplacé${e}`;
   return {
-    titre: plusieurs ? `${n} recettes ne sont plus sur le Nextcloud` : "Une recette n’est plus sur le Nextcloud",
-    texte: `${liste} ${plusieurs ? "ne se trouvent" : "ne se trouve"} plus dans ${ou}. ${plusieurs ? "Elles ont pu y être supprimées ou déplacées" : "Elle a pu y être supprimée ou déplacée"}, ou ce n’est pas le bon dossier. Rien n’a été retiré de cet appareil.`,
+    titre,
+    texte: `${liste} ${plusieurs ? "ne se trouvent" : "ne se trouve"} plus dans ${ou}. ${cause}, ou ce n’est pas le bon dossier. Rien n’a été retiré de cet appareil.`,
   };
 }
 

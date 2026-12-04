@@ -8,10 +8,18 @@
 //   - les réglages se fusionnent clé par clé (chaque appareil garde les réglages qu'il a changés) ;
 //   - un matériel garde la version du Nextcloud, et celle de l'appareil devient un second matériel, « (téléphone) »
 //     ou « (ordinateur) », à envoyer : rien n'est perdu, l'utilisateur supprime celui qu'il ne veut pas.
+//
+// Quand un document a disparu du Nextcloud sans rien avoir à envoyer (ticket n° 49) :
+//   - les réglages ne s'effacent jamais de l'appareil : ils sont renvoyés ;
+//   - les matériels suivent la règle des recettes (`retraitEnMasse`) : un matériel supprimé ailleurs se retire, mais
+//     si le dossier materiel/ a disparu, ou au moins deux matériels et plus de la moitié, ils restent sur l'appareil
+//     (`SuiviDocument.disparu`), le rapport les nomme, et l'utilisateur choisit de les renvoyer ou de les retirer ;
+//   - rejoindre un autre dossier (`rejoindre`) retire les uns et les autres : c'est ce qu'on a demandé.
 
 import { cheminDuMateriel, lireFichierMateriel, texteDuMateriel } from "../recettes/materiel.ts";
 import { fusionnerReglages, lireReglagesDuTexte, NOM_DU_FICHIER_REGLAGES, texteDesReglages, type CleReglage } from "../recettes/reglages.ts";
 import { CORPS_PROPFIND, lireDossier, lireEntrees } from "./propfind.ts";
+import { retraitEnMasse } from "./synchro.ts";
 import { enTete, ErreurNextcloud, etagNet, type ReponseDav, type Transport } from "./transport.ts";
 
 export const CHEMIN_REGLAGES = NOM_DU_FICHIER_REGLAGES;
@@ -26,6 +34,11 @@ export interface SuiviDocument {
   supprime?: boolean;
   /** Pour les réglages : les clés changées ici depuis le dernier envoi. */
   changees?: CleReglage[];
+  /**
+   * Un matériel disparu du Nextcloud en masse (`retraitEnMasse`) : gardé sur l'appareil tant que l'utilisateur n'a pas
+   * choisi de le retirer ou de le renvoyer.
+   */
+  disparu?: true;
 }
 
 /** Les documents de l'appareil, par chemin relatif au dossier (« materiel/salle.beerjson », « reglages-densitron.json »). */
@@ -33,8 +46,28 @@ export interface EtatDocuments { textes: Record<string, string>; suivis: Record<
 export const ETAT_DOCUMENTS_VIDE: EtatDocuments = { textes: {}, suivis: {} };
 
 export interface MagasinDocuments { lire(): EtatDocuments; modifier(f: (e: EtatDocuments) => EtatDocuments): void }
-export interface OptionsDocuments { dossier: string; appareil: string }
-export interface RapportDocuments { recus: number; envoyes: number; conflits: number }
+export interface OptionsDocuments {
+  dossier: string;
+  appareil: string;
+  /**
+   * Que faire des matériels disparus du Nextcloud sans rien avoir à envoyer :
+   * - « demander » (par défaut) : les retirer de l'appareil, sauf s'ils disparaissent en masse (`retraitEnMasse`) ;
+   *   ceux-là restent, et le rapport les nomme ;
+   * - « retirer » : les retirer de l'appareil ;
+   * - « renvoyer » : les remettre sur le Nextcloud.
+   * Les réglages, eux, sont toujours renvoyés.
+   */
+  disparus?: "demander" | "retirer" | "renvoyer";
+  /** On rejoint un autre dossier : l'appareil quitte les matériels et les réglages de l'ancien, sans question. */
+  rejoindre?: boolean;
+}
+export interface RapportDocuments {
+  recus: number;
+  envoyes: number;
+  conflits: number;
+  /** Les matériels disparus du Nextcloud en masse (leurs chemins), gardés sur l'appareil en attendant un choix. */
+  disparus: string[];
+}
 
 // ── Les changements faits sur l'appareil ──────────────────────────────────────────────────────────────────────────
 
@@ -75,13 +108,14 @@ function controler(r: ReponseDav, attendus: number[], quoi: string): void {
   throw new ErreurNextcloud("serveur", `Le Nextcloud a répondu ${r.statut} pour ${quoi}.`);
 }
 
-/** Les documents du Nextcloud et leur ETag : les matériels de materiel/ et le fichier de réglages. */
-async function lister(t: Transport, o: OptionsDocuments): Promise<Map<string, string | null>> {
+/** Les documents du Nextcloud et leur ETag : les matériels de materiel/ et le fichier de réglages ; et si materiel/ manquait. */
+async function lister(t: Transport, o: OptionsDocuments): Promise<{ distants: Map<string, string | null>; dossierAbsent: boolean }> {
   const distants = new Map<string, string | null>();
   const base = prefixe(o);
   const dossier = `${base}${DOSSIER_MATERIEL}`;
   const r = await t.requete({ methode: "PROPFIND", chemin: dossier, enTetes: [["Depth", "1"], ["Content-Type", "application/xml; charset=utf-8"]], corps: CORPS_PROPFIND });
-  if (r.statut === 404) {
+  const dossierAbsent = r.statut === 404;
+  if (dossierAbsent) {
     const m = await t.requete({ methode: "MKCOL", chemin: dossier });
     controler(m, [201, 405], "de créer le dossier du matériel");
   } else {
@@ -93,12 +127,12 @@ async function lister(t: Transport, o: OptionsDocuments): Promise<Map<string, st
     const x = lireEntrees(g.corps).find((y) => y.nom === CHEMIN_REGLAGES);
     if (x) distants.set(CHEMIN_REGLAGES, x.etag);
   } else controler(g, [404], "de lire les réglages");
-  return distants;
+  return { distants, dossierAbsent };
 }
 
 export async function synchroniserDocuments(t: Transport, m: MagasinDocuments, o: OptionsDocuments): Promise<RapportDocuments> {
-  const rapport: RapportDocuments = { recus: 0, envoyes: 0, conflits: 0 };
-  const distants = await lister(t, o);
+  const rapport: RapportDocuments = { recus: 0, envoyes: 0, conflits: 0, disparus: [] };
+  const { distants, dossierAbsent } = await lister(t, o);
   const url = (c: string) => `${prefixe(o)}${c}`;
   const avecSuivi = (e: EtatDocuments, c: string, s: SuiviDocument | null, texte?: string): EtatDocuments => {
     const suivis = { ...e.suivis }, textes = { ...e.textes };
@@ -155,12 +189,25 @@ export async function synchroniserDocuments(t: Transport, m: MagasinDocuments, o
     });
   };
 
+  // Les matériels disparus du Nextcloud sans rien avoir à envoyer : en masse, on ne les retire pas sans le demander.
+  const avant = m.lire();
+  const suivis = Object.entries(avant.suivis).filter(([c, s]) => c.startsWith(DOSSIER_MATERIEL) && s.etag !== null && !s.supprime && avant.textes[c] !== undefined);
+  const partis = suivis.filter(([c, s]) => !s.aEnvoyer && !distants.has(c));
+  const enMasse = retraitEnMasse(partis.length, suivis.length, dossierAbsent);
+  const disparus = o.disparus ?? "demander";
+
   // 1. Les documents de l'appareil.
   for (const c of Object.keys(m.lire().suivis)) {
     const e = m.lire();
-    const s = e.suivis[c];
+    let s = e.suivis[c];
     if (!s) continue;
     const labas = distants.has(c), etagLabas = distants.get(c) ?? null;
+    if (labas && s.disparu) {
+      // Il a reparu là-bas : plus rien à demander.
+      const { disparu: _reparu, ...sansMarque } = s;
+      s = sansMarque;
+      m.modifier((x) => avecSuivi(x, c, sansMarque));
+    }
     if (s.supprime) {
       if (labas) {
         const r = await t.requete({ methode: "DELETE", chemin: url(c), enTetes: s.etag ? [["If-Match", `"${s.etag}"`]] : [] });
@@ -181,9 +228,17 @@ export async function synchroniserDocuments(t: Transport, m: MagasinDocuments, o
     if (texte === undefined) { m.modifier((x) => avecSuivi(x, c, null)); continue; }
     if (s.etag === null || !labas) {
       if (s.etag !== null && !s.aEnvoyer) {
-        // Supprimé ailleurs, rien à envoyer : retiré de l'appareil.
-        m.modifier((x) => avecSuivi(x, c, null));
-        continue;
+        // Disparu du Nextcloud, rien à envoyer. En rejoignant un autre dossier, l'appareil le quitte.
+        if (o.rejoindre) { m.modifier((x) => avecSuivi(x, c, null)); continue; }
+        if (c !== CHEMIN_REGLAGES && disparus !== "renvoyer") {
+          // Un matériel supprimé ailleurs se retire ; en masse, il reste et on demande d'abord.
+          if (disparus === "demander" && (enMasse || s.disparu)) {
+            rapport.disparus.push(c);
+            if (!s.disparu) m.modifier((x) => avecSuivi(x, c, { ...x.suivis[c]!, disparu: true }));
+          } else m.modifier((x) => avecSuivi(x, c, null));
+          continue;
+        }
+        // Les réglages ne s'effacent jamais de l'appareil, et un matériel qu'on a choisi de renvoyer : ils repartent.
       }
       const r = await envoyer(c, texte, null);
       if (r.statut === 412) {

@@ -27,7 +27,10 @@ interface Proprietes {
   raisonCoffre: string | null;
   erreur: string | null;
   derniere: string;
+  /** Tout ce qui attend d'être envoyé : recettes, matériels, réglages, suppressions. */
   aEnvoyer: number;
+  /** Le même, en mots (« 2 recettes », « 3 changements »). */
+  texteAEnvoyer: string;
   surRetour: () => void;
   surConnecterParNextcloud: (adresse: string) => void;
   /** Le compte est vérifié : il reste à choisir le dossier, en naviguant dans le Nextcloud (null sinon). */
@@ -107,7 +110,7 @@ export function Nextcloud(p: Proprietes) {
             </li>
             <li><span className="grand">Mot de passe d’application</span><span className="valeur">{garde ? "dans le coffre du système" : "en mémoire"}</span></li>
             <li><span className="grand">Dernière synchronisation</span><span className="valeur">{derniere}</span></li>
-            <li><span className="grand">À envoyer</span><span className="valeur">{aEnvoyer === 0 ? "rien" : `${aEnvoyer} recette${aEnvoyer > 1 ? "s" : ""}`}</span></li>
+            <li><span className="grand">À envoyer</span><span className="valeur">{aEnvoyer === 0 ? "rien" : p.texteAEnvoyer}</span></li>
           </ul>
           {messageDuCoffre(garde, p.raisonCoffre) && <p className="discret">{messageDuCoffre(garde, p.raisonCoffre)}</p>}
           {erreur && <p className="statut mauvais" role="alert">{erreur}</p>}

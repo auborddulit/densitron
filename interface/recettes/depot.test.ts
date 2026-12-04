@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  CLE_CONNEXION, CLE_DEPOT, CLE_FICHIERS, CLE_REGLAGES, CLE_SYNCHRO, effacerLAppareil, garderArborescence, garderConnexion, garderReglages, garderSynchro,
-  lireArborescence, lireConnexion, lireReglages, lireSynchro, RANGEMENT_DES_EXEMPLES, renommerReglages, sansExemplesIntacts, type Stockage,
+  CLE_CONNEXION, CLE_DEPOT, CLE_FICHIERS, CLE_REGLAGES, CLE_SYNCHRO, effacerLAppareil, garderArborescence, garderConnexion, garderDocuments, garderReglages, garderSynchro,
+  lireArborescence, lireConnexion, lireDocuments, lireReglages, lireSynchro, RANGEMENT_DES_EXEMPLES, renommerReglages, sansExemplesIntacts, type Stockage,
 } from "./depot.ts";
 import { changerNom, recetteVide } from "./edition.ts";
 import { exemple } from "./essais.ts";
@@ -132,4 +132,11 @@ test("la marque d'une recette disparue du Nextcloud en masse se retrouve au lanc
   const suivis = { "a.beerjson": { distant: { statut: "test" as const, etag: "e1" }, aEnvoyer: false, disparue: true as const } };
   assert.ok(garderSynchro(s, { suivis, conflits: [] }));
   assert.deepEqual(lireSynchro(s)?.suivis, suivis);
+});
+
+test("la marque d'un matériel disparu du Nextcloud en masse se retrouve au lancement suivant", () => {
+  const s = new Memoire();
+  const e = { textes: { "materiel/salle.beerjson": "{}" }, suivis: { "materiel/salle.beerjson": { etag: "e1", aEnvoyer: false, disparu: true as const } } };
+  assert.ok(garderDocuments(s, e));
+  assert.deepEqual(lireDocuments(s), e);
 });

@@ -98,3 +98,152 @@ test("documents : un matériel supprimé ici mais modifié ailleurs revient, au 
   assert.match(tel.e.textes["materiel/salle.beerjson"]!, /Salle bis/);
   assert.equal(nc.corbeille.length, 0);
 });
+
+// ── Ticket n° 49 : des réglages ou des matériels disparus du Nextcloud ne s'effacent pas sans question ────────────
+const materielNomme = (nom: string) => texteDuMateriel(ecrireMateriel({ ...MATERIEL_NEUF, nom, volumeFermenteur: 1200, volumeChaudiere: 1300, volumeCuveEmpatage: 1200 }));
+const TROIS = ["materiel/salle.beerjson", "materiel/pilote.beerjson", "materiel/cave.beerjson"];
+/** Un téléphone et un Nextcloud qui ont les mêmes trois matériels et les mêmes réglages. */
+const troisMateriels = async () => {
+  const nc = serveur();
+  let e = ecrireDocument(ETAT_DOCUMENTS_VIDE, CHEMIN_REGLAGES, texteDesReglages(REGLAGES_PAR_DEFAUT));
+  for (const [i, c] of TROIS.entries()) e = ecrireDocument(e, c, materielNomme(["Salle", "Pilote", "Cave"][i]!));
+  const tel = magasin(e);
+  await synchroniserDocuments(nc, tel, O);
+  assert.equal(aEnvoyerDocuments(tel.e), 0);
+  return { nc, tel };
+};
+const retirerLeDossierMateriel = (nc: FauxNextcloud) => {
+  for (const c of TROIS) nc.supprimerAilleurs(`Brassage/${c}`);
+  nc.dossiers.delete("Brassage/materiel");
+};
+
+test("documents : un réglage changé hors connexion, un matériel supprimé hors connexion comptent parmi ce qui attend", async () => {
+  const { nc, tel } = await troisMateriels();
+  nc.horsLigne = true;
+  const a = changerReglage(lireReglagesDuTexte(tel.e.textes[CHEMIN_REGLAGES]!), "couleur", "SRM");
+  tel.e = ecrireDocument(tel.e, CHEMIN_REGLAGES, texteDesReglages(a.reglages), [a.cle]);
+  assert.equal(aEnvoyerDocuments(tel.e), 1, "le réglage");
+  tel.e = supprimerDocument(tel.e, "materiel/cave.beerjson");
+  assert.equal(aEnvoyerDocuments(tel.e), 2, "et la suppression");
+  await assert.rejects(synchroniserDocuments(nc, tel, O));
+  assert.equal(aEnvoyerDocuments(tel.e), 2, "hors connexion, rien n'est parti");
+  nc.horsLigne = false;
+  await synchroniserDocuments(nc, tel, O);
+  assert.equal(aEnvoyerDocuments(tel.e), 0);
+});
+
+test("documents : les réglages retirés du Nextcloud restent sur l'appareil, qui les renvoie", async () => {
+  const { nc, tel } = await troisMateriels();
+  const a = changerReglage(lireReglagesDuTexte(tel.e.textes[CHEMIN_REGLAGES]!), "couleur", "SRM");
+  tel.e = ecrireDocument(tel.e, CHEMIN_REGLAGES, texteDesReglages(a.reglages), [a.cle]);
+  await synchroniserDocuments(nc, tel, O);
+  const texte = tel.e.textes[CHEMIN_REGLAGES]!;
+  nc.supprimerAilleurs("Brassage/reglages-densitron.json");
+  const r = await synchroniserDocuments(nc, tel, O);
+  assert.equal(tel.e.textes[CHEMIN_REGLAGES], texte, "l'appareil les garde");
+  assert.equal(nc.fichiers.get("Brassage/reglages-densitron.json")?.contenu, texte, "et les renvoie");
+  assert.deepEqual([r.envoyes, r.disparus], [1, []], "sans rien demander");
+  assert.equal(aEnvoyerDocuments(tel.e), 0);
+  // Même quand on répond « retirer » pour des matériels : les réglages ne s'effacent jamais.
+  nc.supprimerAilleurs("Brassage/reglages-densitron.json");
+  await synchroniserDocuments(nc, tel, { ...O, disparus: "retirer" });
+  assert.equal(tel.e.textes[CHEMIN_REGLAGES], texte);
+  assert.equal(nc.fichiers.get("Brassage/reglages-densitron.json")?.contenu, texte);
+});
+
+test("documents : le dossier materiel/ retiré du Nextcloud, les matériels restent et le rapport les nomme", async () => {
+  const { nc, tel } = await troisMateriels();
+  const avant = structuredClone(tel.e);
+  retirerLeDossierMateriel(nc);
+  const r = await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual([...r.disparus].sort(), [...TROIS].sort());
+  assert.deepEqual(tel.e.textes, avant.textes, "rien n'est retiré de l'appareil");
+  for (const c of TROIS) assert.deepEqual(tel.e.suivis[c], { ...avant.suivis[c]!, disparu: true });
+  assert.ok(!TROIS.some((c) => nc.fichiers.has(`Brassage/${c}`)), "rien n'est renvoyé sans réponse");
+  assert.equal(aEnvoyerDocuments(tel.e), 0, "ils attendent une réponse, pas un envoi");
+  // Sans réponse, la question revient à chaque synchronisation, même si le dossier a été recréé entre-temps.
+  assert.equal((await synchroniserDocuments(nc, tel, O)).disparus.length, 3);
+});
+
+test("matériels disparus en masse : « renvoyer » les remet sur le Nextcloud, dans leur dossier recréé", async () => {
+  const { nc, tel } = await troisMateriels();
+  const textes = structuredClone(tel.e.textes);
+  retirerLeDossierMateriel(nc);
+  await synchroniserDocuments(nc, tel, O);
+  const r = await synchroniserDocuments(nc, tel, { ...O, disparus: "renvoyer" });
+  assert.deepEqual([r.envoyes, r.disparus], [3, []]);
+  for (const c of TROIS) {
+    assert.equal(nc.fichiers.get(`Brassage/${c}`)?.contenu, textes[c]);
+    assert.deepEqual(tel.e.suivis[c], { etag: nc.fichiers.get(`Brassage/${c}`)!.etag, aEnvoyer: false }, "ils n'attendent plus rien");
+  }
+  assert.deepEqual(tel.e.textes, textes);
+  assert.deepEqual((await synchroniserDocuments(nc, tel, O)).disparus, [], "tout est de nouveau en ordre");
+});
+
+test("matériels disparus en masse : « retirer » les retire de l'appareil, et garde les réglages", async () => {
+  const { nc, tel } = await troisMateriels();
+  retirerLeDossierMateriel(nc);
+  await synchroniserDocuments(nc, tel, O);
+  const r = await synchroniserDocuments(nc, tel, { ...O, disparus: "retirer" });
+  assert.deepEqual(r.disparus, []);
+  assert.deepEqual(Object.keys(tel.e.textes), [CHEMIN_REGLAGES]);
+  assert.deepEqual(Object.keys(tel.e.suivis), [CHEMIN_REGLAGES]);
+  assert.ok(!TROIS.some((c) => nc.fichiers.has(`Brassage/${c}`)), "rien n'est renvoyé");
+});
+
+test("documents : un matériel sur trois supprimé ailleurs se retire sans question", async () => {
+  const { nc, tel } = await troisMateriels();
+  nc.supprimerAilleurs("Brassage/materiel/cave.beerjson");
+  const r = await synchroniserDocuments(nc, tel, O);
+  assert.deepEqual(r.disparus, []);
+  assert.deepEqual(Object.keys(tel.e.textes).sort(), [TROIS[1], TROIS[0], CHEMIN_REGLAGES]);
+  assert.equal(tel.e.suivis["materiel/cave.beerjson"], undefined);
+});
+
+test("matériels : la règle des recettes, telle quelle (au moins deux et plus de la moitié, ou le dossier)", async () => {
+  // Deux sur trois, dossier présent : on demande.
+  const deux = await troisMateriels();
+  deux.nc.supprimerAilleurs("Brassage/materiel/cave.beerjson");
+  deux.nc.supprimerAilleurs("Brassage/materiel/pilote.beerjson");
+  assert.deepEqual((await synchroniserDocuments(deux.nc, deux.tel, O)).disparus.sort(), ["materiel/cave.beerjson", "materiel/pilote.beerjson"]);
+  assert.equal(Object.keys(deux.tel.e.textes).length, 4);
+  // Le seul matériel de l'appareil, supprimé ailleurs, dossier présent : retiré sans question.
+  const nc = serveur();
+  const tel = magasin(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", salle));
+  await synchroniserDocuments(nc, tel, O);
+  nc.supprimerAilleurs("Brassage/materiel/salle.beerjson");
+  assert.deepEqual((await synchroniserDocuments(nc, tel, O)).disparus, []);
+  assert.deepEqual(tel.e, ETAT_DOCUMENTS_VIDE);
+  // Le même, mais son dossier a disparu : on demande.
+  const seul = magasin(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", salle));
+  await synchroniserDocuments(nc, seul, O);
+  nc.supprimerAilleurs("Brassage/materiel/salle.beerjson");
+  nc.dossiers.delete("Brassage/materiel");
+  assert.deepEqual((await synchroniserDocuments(nc, seul, O)).disparus, ["materiel/salle.beerjson"]);
+});
+
+test("un matériel disparu en masse, puis modifié ici, repart ; un autre qui reparaît là-bas n'attend plus rien", async () => {
+  const { nc, tel } = await troisMateriels();
+  const cave = tel.e.textes["materiel/cave.beerjson"]!;
+  retirerLeDossierMateriel(nc);
+  await synchroniserDocuments(nc, tel, O);
+  tel.e = ecrireDocument(tel.e, "materiel/salle.beerjson", materielNomme("Salle agrandie"));
+  nc.ecrireAilleurs("Brassage/materiel/cave.beerjson", cave);
+  const r = await synchroniserDocuments(nc, tel, O);
+  // Il n'en reste qu'un de disparu sur trois, mais il attendait déjà une réponse : il n'est pas retiré en silence.
+  assert.deepEqual(r.disparus, ["materiel/pilote.beerjson"]);
+  assert.match(nc.fichiers.get("Brassage/materiel/salle.beerjson")!.contenu, /Salle agrandie/);
+  assert.equal(tel.e.suivis["materiel/salle.beerjson"]?.disparu, undefined);
+  assert.equal(tel.e.suivis["materiel/cave.beerjson"]?.disparu, undefined);
+  assert.equal(tel.e.suivis["materiel/pilote.beerjson"]?.disparu, true);
+});
+
+test("rejoindre un autre dossier : l'appareil quitte les matériels et les réglages de l'ancien, sans question", async () => {
+  const { nc, tel } = await troisMateriels();
+  nc.dossiers.add("Ailleurs");
+  nc.ecrireAilleurs("Ailleurs/materiel/garage.beerjson", materielNomme("Garage"));
+  const r = await synchroniserDocuments(nc, tel, { dossier: "Ailleurs", appareil: "téléphone", rejoindre: true });
+  assert.deepEqual(r.disparus, []);
+  assert.deepEqual(Object.keys(tel.e.textes), ["materiel/garage.beerjson"], "ni les matériels ni les réglages de l'ancien dossier ne restent");
+  assert.deepEqual([...nc.fichiers.keys()].filter((c) => c.startsWith("Ailleurs/")), ["Ailleurs/materiel/garage.beerjson"], "et rien n'y est envoyé");
+});

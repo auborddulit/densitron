@@ -112,7 +112,7 @@ La bibliothèque d'ingrédients personnelle (`bibliotheque/ingredients.beerjson`
 1. Au lancement, après chaque enregistrement, au retour du réseau et à la demande, l'appli liste les quatre dossiers de `recettes/` par PROPFIND (profondeur 1) et récupère l'ETag de chaque fichier.
 2. Elle ne télécharge que les fichiers dont l'ETag a changé, puis met à jour sa copie locale.
 3. Une modification s'écrit d'abord sur l'appareil, puis part par PUT avec l'en-tête `If-Match: <ETag connu>`.
-4. Hors ligne, chaque fichier modifié reste marqué « à envoyer », et part au retour du réseau.
+4. Hors ligne, chaque fichier modifié reste marqué « à envoyer », et part au retour du réseau. « À envoyer » compte tout ce qui attend (recettes, matériels, réglages, suppressions) : « Synchronisé » ne s'affiche que quand plus rien n'attend, et la déconnexion prévient tant qu'il reste quelque chose (4 décembre 2026).
 5. Le matériel et les réglages se synchronisent de la même façon, après les recettes.
 
 La couche de stockage est écrite à neuf autour de l'ETag, pour tenir le tableau ci-dessous.
@@ -127,6 +127,8 @@ La couche de stockage est écrite à neuf autour de l'ETag, pour tenir le tablea
 | Suppression, fichier changé ailleurs entre-temps | DELETE refusé (412) | Il n'est pas jeté : il revient sur l'appareil |
 | Fichier supprimé ailleurs | Absent du PROPFIND | Retiré de l'appareil, sauf s'il a des modifications locales non envoyées |
 | Beaucoup de fichiers disparus d'un coup : un dossier de statut entier, ou au moins deux recettes et plus de la moitié | Absents du PROPFIND | Rien n'est retiré : l'appli demande s'il faut les renvoyer sur le Nextcloud ou les retirer de l'appareil (4 décembre 2026) |
+| Matériels disparus d'un coup : le dossier `materiel/`, ou au moins deux matériels et plus de la moitié | Absents du PROPFIND | La même règle que pour les recettes : rien n'est retiré, l'appli demande s'il faut les renvoyer ou les retirer. Un matériel supprimé ailleurs se retire (4 décembre 2026) |
+| Réglages disparus du Nextcloud | Absents du PROPFIND | Jamais effacés de l'appareil : renvoyés par PUT avec `If-None-Match: *` (4 décembre 2026) |
 | ETag inconnu | Aucun envoi par-dessus | La version de l'appareil va à côté, en copie de conflit (4 décembre 2026) |
 | Réglages changés sur deux appareils | PUT avec `If-Match` | Fusionnés réglage par réglage : chaque appareil garde ceux qu'il a changés |
 | Matériel changé sur deux appareils | PUT avec `If-None-Match: *` | Les deux versions sont gardées, la seconde nommée d'après son appareil |
