@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Les modifications qu'on fait à une recette dans l'éditeur. Chacune prend une recette BeerJSON et en rend une
+// nouvelle, sans toucher à l'ancienne : l'éditeur garde ainsi l'original intact jusqu'à « Enregistrer », et sait dire
+// s'il y a quelque chose à perdre. Tout ce qui s'écrit reste du BeerJSON 1.0 valide.
+//
+// Les moments d'ajout passent par `ajouts.ts` : après chaque changement de moment, les étapes d'ébullition (montée en
+// température, ébullition, un hopstand par température) se recomposent, et chaque ajout y renvoie de nouveau.
+
+import { isMass, toCelsius, toLiters } from "#adapters";
+import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, EtapeFermentation, RecetteBeerJson } from "./beerjson.ts";
+import { dureeEbullition, etapesEbullition, momentAjout, timingDe, type MomentAjout } from "./ajouts.ts";
+import type { DiversCatalogue, FermentescibleCatalogue, HoublonCatalogue, LevureCatalogue, TypeFermentescible } from "./catalogue.ts";
+import { STYLES, styleBeerJson } from "./styles.ts";
+
+export type Modification = (r: RecetteBeerJson) => RecetteBeerJson;
+
+const copie = (r: RecetteBeerJson): RecetteBeerJson => structuredClone(r);
+const arrondi = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
+const min = (v: number) => ({ unit: "min" as const, value: Math.round(v) });
+const c = (v: number) => ({ unit: "C" as const, value: arrondi(v, 1) });
+const jours = (v: number) => ({ unit: "day" as const, value: Math.round(v) });
+
+// ── Moments ───────────────────────────────────────────────────────────────────────────────────────────────────────
+interface Moments { fermentescibles: MomentAjout[]; houblons: MomentAjout[]; divers: (MomentAjout | null)[] }
+
+/** Lit le moment de chaque ajout, laisse `changer` en modifier, puis réécrit les étapes d'ébullition et les timings. */
+function avecMoments(r: RecetteBeerJson, changer: (m: Moments) => void = () => {}, duree = dureeEbullition(r)): RecetteBeerJson {
+  const x = copie(r);
+  const ing = x.ingredients;
+  const m: Moments = {
+    fermentescibles: ing.fermentable_additions.map((f) => momentAjout(r, f.timing, { grain: f.type === "grain" })),
+    houblons: (ing.hop_additions ?? []).map((h) => momentAjout(r, h.timing, { houblon: true })),
+    divers: (ing.miscellaneous_additions ?? []).map((d) => (d.timing ? momentAjout(r, d.timing) : null)),
+  };
+  changer(m);
+  const tous = [...m.fermentescibles, ...m.houblons, ...m.divers.filter((d): d is MomentAjout => d !== null)];
+  const etapes = etapesEbullition(duree, tous);
+  x.boil = { ...x.boil, boil_time: min(duree), boil_steps: etapes };
+  ing.fermentable_additions = ing.fermentable_additions.map((f, i) => ({ ...f, timing: timingDe(m.fermentescibles[i]!, etapes) }));
+  if (ing.hop_additions) ing.hop_additions = ing.hop_additions.map((h, i) => ({ ...h, timing: timingDe(m.houblons[i]!, etapes) }));
+  if (ing.miscellaneous_additions) {
+    ing.miscellaneous_additions = ing.miscellaneous_additions.map((d, i) => {
+      const mo = m.divers[i];
+      const { timing: _ancien, ...reste } = d;
+      return mo ? { ...reste, timing: timingDe(mo, etapes) } : reste;
+    });
+  }
+  return x;
+}
+
+// ── Général ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export const changerNom = (nom: string): Modification => (r) => ({ ...copie(r), name: nom });
+
+/** `code` : un style de `STYLES`, ou null pour « sans style ». */
+export const changerStyle = (code: string | null): Modification => (r) => {
+  const x = copie(r);
+  const st = code ? STYLES.find((s) => s.code === code) : undefined;
+  if (st) x.style = styleBeerJson(st);
+  else delete x.style;
+  return x;
+};
+
+export const changerVolume = (litres: number): Modification => (r) => ({ ...copie(r), batch_size: { unit: "l", value: arrondi(litres, 1) } });
+
+export const changerRendement = (pourcent: number): Modification => (r) => {
+  const x = copie(r);
+  x.efficiency = { ...x.efficiency, brewhouse: { unit: "%", value: arrondi(pourcent, 1) } };
+  return x;
+};
+
+export const changerEbullition = (minutes: number): Modification => (r) => avecMoments(r, () => {}, Math.round(minutes));
+
+// ── Fermentescibles ───────────────────────────────────────────────────────────────────────────────────────────────
+const MOMENT_PAR_TYPE: Record<TypeFermentescible, MomentAjout> = {
+  grain: { etape: "empatage" },
+  other: { etape: "empatage" },
+  sugar: { etape: "ebullition", minutesAvantFin: 10 },
+  extract: { etape: "ebullition", minutesAvantFin: 60 },
+  "dry extract": { etape: "ebullition", minutesAvantFin: 60 },
+  honey: { etape: "ebullition", minutesAvantFin: 0 },
+  fruit: { etape: "fermentation", declencheur: { type: "jour", jour: 3 } },
+  juice: { etape: "fermentation", declencheur: { type: "jour", jour: 3 } },
+};
+
+/** Ce qu'il faut pour ajouter un fermentescible : une entrée du catalogue, ou un fermentescible saisi à la main. */
+export type NouveauFermentescible = Pick<FermentescibleCatalogue, "name" | "type" | "color" | "yield"> & Partial<Pick<FermentescibleCatalogue, "grain_group">>;
+
+export const ajouterFermentescible = (f: NouveauFermentescible, kg: number): Modification => (r) => {
+  const ajout: AjoutFermentescible = {
+    name: f.name, type: f.type, ...(f.grain_group ? { grain_group: f.grain_group } : {}),
+    color: f.color, yield: f.yield, amount: { unit: "kg", value: arrondi(kg, 3) },
+  } as AjoutFermentescible;
+  const x = copie(r);
+  x.ingredients.fermentable_additions = [...x.ingredients.fermentable_additions, ajout];
+  return avecMoments(x, (m) => { m.fermentescibles[m.fermentescibles.length - 1] = MOMENT_PAR_TYPE[f.type]; });
+};
+
+export const changerQuantiteFermentescible = (i: number, kg: number): Modification => (r) => {
+  const x = copie(r);
+  const f = x.ingredients.fermentable_additions[i];
+  if (f) f.amount = isMass(f.amount) ? { unit: "kg", value: arrondi(kg, 3) } : { unit: "l", value: arrondi(kg, 3) };
+  return x;
+};
+
+export const retirerFermentescible = (i: number): Modification => (r) => {
+  const x = copie(r);
+  x.ingredients.fermentable_additions = x.ingredients.fermentable_additions.filter((_, k) => k !== i);
+  return avecMoments(x);
+};
+
+export const changerMomentFermentescible = (i: number, moment: MomentAjout): Modification => (r) => avecMoments(r, (m) => { m.fermentescibles[i] = moment; });
+
+// ── Houblons ──────────────────────────────────────────────────────────────────────────────────────────────────────
+export type NouveauHoublon = Pick<HoublonCatalogue, "name" | "alpha_acid"> & Partial<Pick<HoublonCatalogue, "origin" | "form">>;
+
+export const ajouterHoublon = (h: NouveauHoublon, grammes: number): Modification => (r) => {
+  const ajout = {
+    name: h.name, alpha_acid: h.alpha_acid, ...(h.origin ? { origin: h.origin } : {}), ...(h.form ? { form: h.form } : {}),
+    amount: { unit: "g", value: arrondi(grammes, 1) }, timing: { use: "add_to_boil" },
+  } as AjoutHoublon;
+  const x = copie(r);
+  x.ingredients.hop_additions = [...(x.ingredients.hop_additions ?? []), ajout];
+  return avecMoments(x, (m) => { m.houblons[m.houblons.length - 1] = { etape: "ebullition", minutesAvantFin: 10 }; });
+};
+
+export const changerQuantiteHoublon = (i: number, grammes: number): Modification => (r) => {
+  const x = copie(r);
+  const h = x.ingredients.hop_additions?.[i];
+  if (h) h.amount = { unit: "g", value: arrondi(grammes, 1) };
+  return x;
+};
+
+export const changerAlphaHoublon = (i: number, pourcent: number): Modification => (r) => {
+  const x = copie(r);
+  const h = x.ingredients.hop_additions?.[i];
+  if (h) h.alpha_acid = { unit: "%", value: arrondi(pourcent, 2) };
+  return x;
+};
+
+export const retirerHoublon = (i: number): Modification => (r) => {
+  const x = copie(r);
+  x.ingredients.hop_additions = (x.ingredients.hop_additions ?? []).filter((_, k) => k !== i);
+  return avecMoments(x);
+};
+
+export const changerMomentHoublon = (i: number, moment: MomentAjout): Modification => (r) => avecMoments(r, (m) => { m.houblons[i] = moment; });
+
+// ── Divers ────────────────────────────────────────────────────────────────────────────────────────────────────────
+const MOMENT_DIVERS: Record<DiversCatalogue["moment"], MomentAjout> = {
+  empatage: { etape: "empatage" },
+  ebullition: { etape: "ebullition", minutesAvantFin: 10 },
+  fermentation: { etape: "fermentation", declencheur: { type: "jour", jour: 3 } },
+  conditionnement: { etape: "conditionnement" },
+};
+
+export const ajouterDivers = (d: Pick<DiversCatalogue, "name" | "type"> & { moment?: DiversCatalogue["moment"] }, grammes: number): Modification => (r) => {
+  const ajout = { name: d.name, type: d.type, amount: { unit: "g", value: arrondi(grammes, 1) }, timing: { use: "add_to_boil" } } as AjoutDivers;
+  const x = copie(r);
+  x.ingredients.miscellaneous_additions = [...(x.ingredients.miscellaneous_additions ?? []), ajout];
+  return avecMoments(x, (m) => { m.divers[m.divers.length - 1] = MOMENT_DIVERS[d.moment ?? "ebullition"]; });
+};
+
+/** La quantité d'un divers, dans l'unité qu'il a déjà : grammes pour une masse, millilitres pour un volume, nombre sinon. */
+export const changerQuantiteDivers = (i: number, valeur: number): Modification => (r) => {
+  const x = copie(r);
+  const d = x.ingredients.miscellaneous_additions?.[i];
+  if (d) {
+    const a = d.amount as { unit: string; value: number };
+    d.amount = (isMass(a as never) ? { unit: "g", value: arrondi(valeur, 1) } : "unit" in a && ["ml", "l", "tsp", "tbsp", "floz", "cup", "pt", "qt", "gal", "bbl", "ifloz", "ipt", "iqt", "igal", "ibbl"].includes(a.unit) ? { unit: "ml", value: arrondi(valeur, 1) } : { unit: a.unit, value: arrondi(valeur, 2) }) as AjoutDivers["amount"];
+  }
+  return x;
+};
+
+export const retirerDivers = (i: number): Modification => (r) => {
+  const x = copie(r);
+  x.ingredients.miscellaneous_additions = (x.ingredients.miscellaneous_additions ?? []).filter((_, k) => k !== i);
+  return avecMoments(x);
+};
+
+export const changerMomentDivers = (i: number, moment: MomentAjout): Modification => (r) => avecMoments(r, (m) => { m.divers[i] = moment; });
+
+// ── Levure ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Sachets nécessaires pour le lot : la dose du fabricant (g/hL), arrondie au sachet supérieur. */
+export function sachets(l: Pick<LevureCatalogue, "dose">, litres: number): number {
+  if (!l.dose) return 1;
+  return Math.max(1, Math.ceil(((litres / 100) * l.dose.grammesParHl) / l.dose.sachet - 1e-9));
+}
+
+export type NouvelleLevure = Pick<LevureCatalogue, "name" | "type" | "attenuation"> & Partial<Pick<LevureCatalogue, "producer" | "product_id" | "dose" | "form">>;
+
+/** Le type BeerJSON d'une levure : « blé » n'en est pas un, une levure de blé est une ale. */
+const typeBeerJson = (t: LevureCatalogue["type"]) => (t === "wheat" ? "ale" : t);
+
+/** Remplace la levure de la recette (une recette Densitron n'en a qu'une). */
+export const choisirLevure = (l: NouvelleLevure): Modification => (r) => {
+  const x = copie(r);
+  const n = l.dose ? sachets({ dose: l.dose }, toLiters(r.batch_size)) : 1;
+  x.ingredients.culture_additions = [{
+    name: l.name, type: typeBeerJson(l.type), form: l.form ?? "dry",
+    ...(l.producer ? { producer: l.producer } : {}), ...(l.product_id ? { product_id: l.product_id } : {}),
+    attenuation: l.attenuation, amount: { unit: "pkg", value: n },
+  } as NonNullable<RecetteBeerJson["ingredients"]["culture_additions"]>[number]];
+  return x;
+};
+
+// ── Fermentation, carbonatation, notes ────────────────────────────────────────────────────────────────────────────
+const etapesFermentation = (x: RecetteBeerJson): EtapeFermentation[] => {
+  x.fermentation ??= { name: "Fermentation", fermentation_steps: [] };
+  return x.fermentation.fermentation_steps;
+};
+
+export const ajouterEtapeFermentation = (): Modification => (r) => {
+  const x = copie(r);
+  const e = etapesFermentation(x);
+  e.push(e.length === 0 ? { name: "Fermentation", start_temperature: c(19), step_time: jours(7) } : { name: "Garde", start_temperature: c(2), step_time: jours(10) });
+  return x;
+};
+
+export const changerEtapeFermentation = (i: number, champ: { nom?: string; temperature?: number; jours?: number }): Modification => (r) => {
+  const x = copie(r);
+  const e = etapesFermentation(x)[i];
+  if (e) {
+    if (champ.nom !== undefined) e.name = champ.nom;
+    if (champ.temperature !== undefined) e.start_temperature = c(champ.temperature);
+    if (champ.jours !== undefined) e.step_time = jours(champ.jours);
+  }
+  return x;
+};
+
+export const retirerEtapeFermentation = (i: number): Modification => (r) => {
+  const x = copie(r);
+  if (x.fermentation) x.fermentation.fermentation_steps = x.fermentation.fermentation_steps.filter((_, k) => k !== i);
+  return x;
+};
+
+/** Volumes de CO₂ ; zéro retire la carbonatation. */
+export const changerCarbonatation = (volumes: number): Modification => (r) => {
+  const x = copie(r);
+  if (volumes > 0) x.carbonation = arrondi(volumes, 2);
+  else delete x.carbonation;
+  return x;
+};
+
+export const changerNotes = (texte: string): Modification => (r) => {
+  const x = copie(r);
+  if (texte.trim()) x.notes = texte;
+  else delete x.notes;
+  return x;
+};
+
+// ── Empâtage ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// Les indices sont ceux de `mash_steps`. Un palier ajouté ou retiré décale les étapes suivantes : les ajouts qui
+// renvoient à une étape de l'empâtage (sels de l'eau de rinçage) suivent leur étape.
+
+const EMPATAGE_PAR_DEFAUT = (): NonNullable<RecetteBeerJson["mash"]> => ({
+  name: "Empâtage",
+  grain_temperature: c(18),
+  mash_steps: [{ name: "Saccharification", type: "infusion", step_temperature: c(66), step_time: min(60), water_grain_ratio: { unit: "l/kg", value: 3 } }],
+});
+
+/** Réécrit les renvois aux étapes de l'empâtage après un ajout ou un retrait : `nouvelIndice(ancien)`, ou -1 s'il a disparu. */
+function suivreEtapes(x: RecetteBeerJson, nouvelIndice: (ancien: number) => number) {
+  for (const d of x.ingredients.miscellaneous_additions ?? []) {
+    if (d.timing?.use === "add_to_mash" && d.timing.step !== undefined) {
+      const k = nouvelIndice(d.timing.step - 1);
+      if (k < 0) delete d.timing.step;
+      else d.timing.step = k + 1;
+    }
+  }
+}
+
+export const creerEmpatage = (): Modification => (r) => (r.mash ? r : { ...copie(r), mash: EMPATAGE_PAR_DEFAUT() });
+
+export const changerTemperatureGrain = (celsius: number): Modification => (r) => {
+  const x = copie(r);
+  x.mash ??= EMPATAGE_PAR_DEFAUT();
+  x.mash.grain_temperature = c(celsius);
+  return x;
+};
+
+/** Le rapport eau / grain, porté par le premier palier (et retiré des autres). */
+export const changerRapportEauGrain = (litresParKg: number): Modification => (r) => {
+  const x = copie(r);
+  x.mash ??= EMPATAGE_PAR_DEFAUT();
+  const paliers = x.mash.mash_steps.filter((p) => p.type !== "sparge");
+  paliers.forEach((p, k) => {
+    if (k === 0) p.water_grain_ratio = { unit: "l/kg", value: arrondi(litresParKg, 2) };
+    else delete p.water_grain_ratio;
+  });
+  return x;
+};
+
+export type TypePalier = "infusion" | "temperature" | "decoction";
+export const changerPalier = (indice: number, champ: { nom?: string; type?: TypePalier; temperature?: number; duree?: number }): Modification => (r) => {
+  const x = copie(r);
+  const p = x.mash?.mash_steps[indice];
+  if (p && p.type !== "sparge") {
+    if (champ.nom !== undefined) p.name = champ.nom;
+    if (champ.type !== undefined) p.type = champ.type;
+    if (champ.temperature !== undefined) p.step_temperature = c(champ.temperature);
+    if (champ.duree !== undefined) p.step_time = min(champ.duree);
+  }
+  return x;
+};
+
+/** Un palier de plus : avant le mash-out s'il y en a un, sinon après le dernier palier, 4 °C plus chaud, 20 min. */
+export const ajouterPalier = (): Modification => (r) => {
+  const x = copie(r);
+  x.mash ??= EMPATAGE_PAR_DEFAUT();
+  const etapes = x.mash.mash_steps;
+  const paliers = etapes.map((p, k) => ({ p, k })).filter(({ p }) => p.type !== "sparge");
+  const mashOut = paliers.find(({ p }) => /mash.?out|fin d.emp/i.test(p.name));
+  const place = mashOut ? mashOut.k : (paliers.at(-1)?.k ?? -1) + 1;
+  const avant = paliers.filter(({ k }) => k < place).at(-1)?.p;
+  const t = Math.min(78, (avant ? toCelsius(avant.step_temperature) : 62) + 4);
+  etapes.splice(place, 0, { name: `Palier ${paliers.length + 1}`, type: "temperature", step_temperature: c(t), step_time: min(20) });
+  suivreEtapes(x, (ancien) => (ancien >= place ? ancien + 1 : ancien));
+  return x;
+};
+
+/** Retire un palier ; le dernier palier ne se retire pas. */
+export const retirerPalier = (indice: number): Modification => (r) => {
+  const x = copie(r);
+  const etapes = x.mash?.mash_steps;
+  if (!etapes || etapes[indice]?.type === "sparge" || etapes.filter((p) => p.type !== "sparge").length <= 1) return x;
+  const ratio = etapes[indice]!.water_grain_ratio;
+  etapes.splice(indice, 1);
+  // le rapport eau / grain reste sur le premier palier
+  const premier = etapes.find((p) => p.type !== "sparge");
+  if (ratio && premier && !premier.water_grain_ratio) premier.water_grain_ratio = ratio;
+  suivreEtapes(x, (ancien) => (ancien === indice ? -1 : ancien > indice ? ancien - 1 : ancien));
+  return x;
+};
+
+// ── Nouvelle recette ──────────────────────────────────────────────────────────────────────────────────────────────
+/** Une recette vide, valide au schéma : 20 L, 72 %, un palier de saccharification, une étape de fermentation. */
+export function recetteVide(nom = "Nouvelle recette"): RecetteBeerJson {
+  return {
+    name: nom,
+    type: "all grain",
+    author: "Densitron",
+    batch_size: { unit: "l", value: 20 },
+    efficiency: { brewhouse: { unit: "%", value: 72 } },
+    ingredients: { fermentable_additions: [] },
+    mash: {
+      name: "Empâtage",
+      grain_temperature: c(18),
+      mash_steps: [{ name: "Saccharification", type: "infusion", step_temperature: c(66), step_time: min(60), water_grain_ratio: { unit: "l/kg", value: 3 } }],
+    },
+    boil: { boil_time: min(60), boil_steps: [{ name: "Ébullition", start_temperature: c(100), step_time: min(60) }] },
+    fermentation: { name: "Fermentation", fermentation_steps: [{ name: "Fermentation", start_temperature: c(19), step_time: jours(7) }] },
+  } as RecetteBeerJson;
+}
+
+/** Une copie d'une recette, sous un autre nom. */
+export function copierRecette(r: RecetteBeerJson, nom = `${r.name} (copie)`): RecetteBeerJson {
+  return { ...copie(r), name: nom };
+}
+
+/** Vrai si deux recettes sont identiques : sert à dire s'il y a des modifications à perdre. */
+export const memeRecette = (a: RecetteBeerJson, b: RecetteBeerJson): boolean => JSON.stringify(a) === JSON.stringify(b);

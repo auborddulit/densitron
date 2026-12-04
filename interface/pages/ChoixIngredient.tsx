@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Ajouter un fermentescible, un houblon ou un divers, ou choisir la levure : le petit catalogue intégré, une
+// recherche, et la saisie libre d'un ingrédient qui n'y est pas. Avant d'ajouter, on voit ce que l'ajout change
+// aux chiffres et les points d'attention qu'il ferait apparaître. Modèle : le prototype.
+
+import { useMemo, useState } from "react";
+import type { Contexte } from "../recettes/analyse.ts";
+import { ChampNombre, MOT_DU_NIVEAU } from "../composants.tsx";
+import type { QuoiAjouter } from "../navigation.ts";
+import type { RecetteBeerJson } from "../recettes/beerjson.ts";
+import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, NOMBRE_COURANTS, quantiteParDefaut, type TypeDivers } from "../recettes/catalogue.ts";
+import { sectionsDuChoix } from "../recettes/choix.ts";
+import * as e from "../recettes/edition.ts";
+import { decrireEntree, effetAjout, type EntreeCatalogue } from "../recettes/editeur.ts";
+import { sansAccents } from "../recettes/fiche.ts";
+
+interface Proprietes {
+  quoi: QuoiAjouter;
+  recette: RecetteBeerJson;
+  surAjouter: (m: e.Modification) => void;
+  surFermer: () => void;
+  contexte?: Contexte;
+  /** Les noms déjà employés dans vos recettes, du plus employé au moins employé : ils viennent en tête. */
+  utilises?: string[];
+}
+
+const TITRES: Record<QuoiAjouter, string> = { fermentescible: "Ajouter un fermentescible", houblon: "Ajouter un houblon", divers: "Ajouter un divers", levure: "Choisir une levure" };
+
+function entrees(quoi: QuoiAjouter): EntreeCatalogue[] {
+  switch (quoi) {
+    case "fermentescible": return FERMENTESCIBLES.map((entree) => ({ quoi, entree }));
+    case "houblon": return HOUBLONS.map((entree) => ({ quoi, entree }));
+    case "levure": return LEVURES.map((entree) => ({ quoi, entree }));
+    case "divers": return DIVERS.map((entree) => ({ quoi, entree }));
+  }
+}
+
+/** Un ingrédient saisi à la main : ce que BeerJSON garde de lui dans la recette. */
+interface Libre { nom: string; ebc: number; rendement: number; alpha: number; attenuation: number; typeDivers: TypeDivers }
+
+function modification(quoi: QuoiAjouter, choix: EntreeCatalogue | Libre, quantite: number): e.Modification {
+  if ("entree" in choix) {
+    switch (choix.quoi) {
+      case "fermentescible": return e.ajouterFermentescible(choix.entree, quantite);
+      case "houblon": return e.ajouterHoublon(choix.entree, quantite);
+      case "levure": return e.choisirLevure(choix.entree);
+      case "divers": return e.ajouterDivers(choix.entree, quantite);
+    }
+  }
+  switch (quoi) {
+    case "fermentescible": return e.ajouterFermentescible({ name: choix.nom, type: "grain", color: { unit: "EBC", value: choix.ebc }, yield: { fine_grind: { unit: "%", value: choix.rendement } } }, quantite);
+    case "houblon": return e.ajouterHoublon({ name: choix.nom, alpha_acid: { unit: "%", value: choix.alpha } }, quantite);
+    case "levure": return e.choisirLevure({ name: choix.nom, type: "ale", attenuation: { unit: "%", value: choix.attenuation } });
+    case "divers": return e.ajouterDivers({ name: choix.nom, type: choix.typeDivers }, quantite);
+  }
+}
+
+export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte = {}, utilises = [] }: Proprietes) {
+  const [recherche, setRecherche] = useState("");
+  const [choix, setChoix] = useState<EntreeCatalogue | Libre | null>(null);
+  const [quantite, setQuantite] = useState<number>(() => (quoi === "levure" ? 0 : quantiteParDefaut(quoi, recette)));
+  const liste = useMemo(() => entrees(quoi), [quoi]);
+  const q = sansAccents(recherche.trim());
+  const sections = useMemo(() => sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], utilises, recherche), [liste, quoi, utilises, recherche]);
+  const existe = liste.some((x) => sansAccents(x.entree.name) === q);
+  const effet = useMemo(() => (choix ? effetAjout(recette, modification(quoi, choix, quantite), contexte) : null), [recette, choix, quantite, quoi, contexte]);
+  const unite = quoi === "fermentescible" ? "kg" : "g";
+  const nomChoisi = choix ? ("entree" in choix ? choix.entree.name : choix.nom) : "";
+
+  return (
+    <article className="choix-ingredient">
+      <div className="entete-section barre-choix">
+        <button type="button" className="lien" onClick={surFermer}>Fermer</button>
+        <h1 className="titre-barre">{TITRES[quoi]}</h1>
+        <span className="espace" aria-hidden="true" />
+      </div>
+      <label>
+        <span className="masque">Rechercher un ingrédient</span>
+        <input className="saisie" type="search" placeholder="Rechercher" value={recherche} onChange={(ev) => setRecherche(ev.target.value)} />
+      </label>
+      {sections.length === 0 && <p className="vide carte">Rien ne correspond.</p>}
+      {sections.map((s) => (
+        <section key={s.titre} className="section-choix" aria-labelledby={`choix-${s.titre}`}>
+          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${liste.length - NOMBRE_COURANTS[quoi]} entrées, aux noms des fournisseurs` : ""}</h2>
+          <ul className="carte resultats">
+            {s.entrees.map((x, i) => {
+              const actif = choix !== null && "entree" in choix && choix.entree === x.entree;
+              return (
+                <li key={`${i} ${x.entree.name}`}>
+                  <button type="button" className={`resultat${actif ? " actif" : ""}`} aria-pressed={actif} onClick={() => setChoix(x)}>
+                    <span className="grand"><span>{x.entree.name}</span><span className="petit">{decrireEntree(x)}</span></span>
+                  </button>
+                </li>
+              );
+            })}
+            {s.autres > 0 && <li className="petit vide">{s.autres} autres : précisez la recherche.</li>}
+          </ul>
+        </section>
+      ))}
+      {q && !existe && (
+        <button type="button" className="lien" onClick={() => setChoix({ nom: recherche.trim(), ebc: 10, rendement: 78, alpha: 8, attenuation: 78, typeDivers: "other" })}>
+          + Créer « {recherche.trim()} »
+        </button>
+      )}
+
+      {choix && effet ? (
+        <section className="carte pad panneau-ajout" aria-label={`Ajouter ${nomChoisi}`}>
+          <div className="grand">
+            <b>{nomChoisi}</b>
+            {"entree" in choix
+              ? <span className="petit">{decrireEntree(choix)}{quoi === "houblon" ? ", à l’ébullition 10 min (modifiable ensuite)" : ""}</span>
+              : <span className="petit">Saisi à la main : il entre dans cette recette seulement.</span>}
+          </div>
+          {!("entree" in choix) && (
+            <div className="grille2">
+              {quoi === "fermentescible" && <>
+                <ChampNombre etiquette="Couleur (EBC)" valeur={choix.ebc} decimales={0} max={3000} surValeur={(v) => setChoix({ ...choix, ebc: v })} />
+                <ChampNombre etiquette="Rendement (%)" valeur={choix.rendement} decimales={0} max={100} surValeur={(v) => setChoix({ ...choix, rendement: v })} />
+              </>}
+              {quoi === "houblon" && <ChampNombre etiquette="Acides alpha (%)" valeur={choix.alpha} decimales={1} max={30} surValeur={(v) => setChoix({ ...choix, alpha: v })} />}
+              {quoi === "levure" && <ChampNombre etiquette="Atténuation (%)" valeur={choix.attenuation} decimales={0} min={40} max={100} surValeur={(v) => setChoix({ ...choix, attenuation: v })} />}
+              {quoi === "divers" && (
+                <label className="champ">Sorte
+                  <select value={choix.typeDivers} onChange={(ev) => setChoix({ ...choix, typeDivers: ev.target.value as TypeDivers })}>
+                    <option value="spice">Épice</option><option value="flavor">Arôme</option><option value="fining">Clarifiant</option>
+                    <option value="herb">Plante</option><option value="wood">Bois</option><option value="water agent">Traitement de l’eau</option><option value="other">Autre</option>
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+          <div className="ajout-ligne">
+            {quoi !== "levure" && <ChampNombre etiquette={`Quantité (${unite})`} valeur={quantite} decimales={3} min={0.001} surValeur={setQuantite} />}
+            <button type="button" className="bouton" onClick={() => surAjouter(modification(quoi, choix, quantite))}>{quoi === "levure" ? "Choisir cette levure" : "Ajouter"}</button>
+          </div>
+          <p className="discret" aria-live="polite">Après ajout : {effet.changements.length ? effet.changements.join(", ") : "chiffres inchangés"}.</p>
+          {effet.nouvelles.length > 0 && (
+            <ul className="alertes-vives">
+              {effet.nouvelles.map((a, i) => <li key={i} className={`badge ${a.niveau}`}>{a.etiquette ?? MOT_DU_NIVEAU[a.niveau]} : {a.titre}</li>)}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <p className="carte pad panneau-ajout attente-choix">Choisissez un ingrédient : son effet sur la recette s’affiche ici.</p>
+      )}
+    </article>
+  );
+}

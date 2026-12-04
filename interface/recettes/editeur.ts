@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// L'éditeur d'une recette, prêt à afficher : les chiffres recalculés, les points d'attention, chaque ligne
+// d'ingrédient avec ses valeurs et les moments qu'on peut lui choisir, et l'effet d'un ajout avant de le faire.
+// Les composants de `interface/pages/` ne font que l'afficher et appeler les modifications d'`edition.ts`.
+
+import { isMass, toCelsius, toGrams, toKilograms, toLiters, toMinutes } from "#adapters";
+import type { AjoutFermentescible, RecetteBeerJson } from "./beerjson.ts";
+import { dureeEbullition, momentAjout, type Declencheur, type MomentAjout } from "./ajouts.ts";
+import { alertesDe, nouvellesAlertes, resumeAlertes, type Alerte, type Niveau } from "./alertes.ts";
+import { analyserRecette, type Contexte } from "./analyse.ts";
+import { codeStyle } from "./eau.ts";
+import {
+  LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
+  type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
+} from "./catalogue.ts";
+import type { Modification } from "./edition.ts";
+import { formaterCouleur, formaterLitres, formaterMasse, formaterNombre, formaterPlato, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
+import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
+import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
+import { EAUX_DE_DEPART, indicesTraitement } from "./traitement.ts";
+import { RAPPORT_PAR_DEFAUT, paliersDe } from "./volumes.ts";
+
+// ── Moments qu'on peut choisir ────────────────────────────────────────────────────────────────────────────────────
+export type ChoixMoment = MomentAjout["etape"];
+export type Quoi = "fermentescible" | "houblon" | "divers";
+
+export function libelleChoix(c: ChoixMoment, quoi: Quoi): string {
+  return {
+    empatage: quoi === "fermentescible" ? "Empâté" : "Empâtage",
+    infusion: "Infusé",
+    "premier-mout": "Premier moût",
+    ebullition: "Ébullition",
+    hopstand: "Hopstand",
+    fermentation: quoi === "houblon" ? "À cru" : "Fermentation",
+    conditionnement: "Conditionnement",
+  }[c];
+}
+
+export function choixMoments(quoi: Quoi, ajout?: AjoutFermentescible): ChoixMoment[] {
+  if (quoi === "houblon") return ["empatage", "premier-mout", "ebullition", "hopstand", "fermentation"];
+  if (quoi === "divers") return ["empatage", "ebullition", "fermentation", "conditionnement"];
+  if (ajout?.type === "grain") return profilFermentescible(ajout).peutInfuser ? ["empatage", "infusion"] : ["empatage"];
+  if (ajout?.type === "other") return ["empatage", "ebullition", "fermentation"];
+  return ["ebullition", "fermentation", "conditionnement"];
+}
+
+/** Le moment qu'on obtient en choisissant `c` dans la liste : les valeurs du moment actuel se gardent quand elles valent encore. */
+export function momentChoisi(c: ChoixMoment, actuel: MomentAjout, quoi: Quoi): MomentAjout {
+  if (c === actuel.etape) return actuel;
+  switch (c) {
+    case "empatage": return { etape: "empatage" };
+    case "infusion": return { etape: "infusion", minutes: 30 };
+    case "premier-mout": return { etape: "premier-mout" };
+    case "ebullition": return { etape: "ebullition", minutesAvantFin: 10 };
+    case "hopstand": return { etape: "hopstand", minutes: 20, temperature: 80 };
+    case "fermentation": return quoi === "houblon" ? { etape: "fermentation", jours: 4 } : { etape: "fermentation", declencheur: { type: "jour", jour: 3 } };
+    case "conditionnement": return { etape: "conditionnement" };
+  }
+}
+
+export type ChoixDeclencheur = "" | Declencheur["type"];
+export const LIBELLES_DECLENCHEUR: Record<ChoixDeclencheur, string> = { "": "Ajout libre", jour: "Au jour", densite: "À la densité", ph: "Au pH" };
+/** Le déclencheur qu'on obtient en choisissant `c` : jour 3, 5 °P ou pH 4,4 par défaut (comme le prototype). */
+export function declencheurChoisi(c: ChoixDeclencheur): Declencheur | undefined {
+  return c === "jour" ? { type: "jour", jour: 3 } : c === "densite" ? { type: "densite", plato: 5 } : c === "ph" ? { type: "ph", ph: 4.4 } : undefined;
+}
+
+// ── L'éditeur ─────────────────────────────────────────────────────────────────────────────────────────────────────
+export interface LigneFermentescible { nom: string; detail: string; quantite: number; unite: "kg" | "L"; moment: MomentAjout; choix: ChoixMoment[] }
+export interface LigneHoublon { nom: string; detail: string; grammes: number; alpha: number; moment: MomentAjout; ibu: string }
+export interface LigneDivers { indice: number; nom: string; detail: string; quantite: number; unite: string; moment: MomentAjout | null }
+export interface EtapeFermentationAffichee { nom: string; temperature: number | null; jours: number | null }
+
+export interface EditeurAffiche {
+  /** Les cinq chiffres de la barre, en compact : l'unité dans le titre, le nombre seul dessous (largeur d'un téléphone). */
+  tuiles: Tuile[];
+  alertes: Alerte[];
+  resume: { niveau: Niveau; texte: string }[];
+  general: { nom: string; style: string | null; volume: number; rendement: number; ebullition: number; materiel: string };
+  fermentescibles: LigneFermentescible[];
+  totalGrain: string;
+  houblons: LigneHoublon[];
+  amertume: string;
+  divers: LigneDivers[];
+  levure: { nom: string; detail: string } | null;
+  fermentation: EtapeFermentationAffichee[];
+  carbonatation: number | null;
+  notes: string;
+  /** La fiche du brouillon : volumes, cuves et vérification de l'eau. */
+  fiche: FicheAffichee;
+  empatage: EmpatageEdite | null;
+  eau: EauEditee | null;
+}
+
+export interface PalierEdite { indice: number; nom: string; type: string; temperature: number; duree: number; consigne: string }
+export interface EmpatageEdite {
+  grain: number;
+  rapport: number;
+  paliers: PalierEdite[];
+  /** Les points d'attention de l'empâtage (cuves, épaisseur, rinçage, saccharification). */
+  alertes: Alerte[];
+}
+
+export interface SelEdite { sel: Sel; nom: string; formule: string; grammes: number; pas: number }
+export interface EauEditee {
+  auto: boolean;
+  depart: { nom: string; ions: Record<Ion, number>; choix: string; choixPossibles: string[] };
+  /** Réglage à la main : les sels proposés pour chaque eau, et l'acide. */
+  manuel: { titre: string; ou: "empatage" | "rincage"; sels: SelEdite[]; acide: number }[];
+  acide: string;
+  phVise: number;
+  rapport: { vise: number; recommande: number; suitLeStyle: boolean; position: number; libelle: string };
+  estimation: { phDistille: string; alcaliniteResiduelle: string; phSansAcide: string };
+}
+
+const REGLES_EMPATAGE = new Set(["cuve-empatage", "chaudiere", "epaisseur", "rincage", "saccharification"]);
+
+export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {}): EditeurAffiche {
+  const analyse = analyserRecette(recette, contexte);
+  const fiche = preparerFiche(recette, contexte, analyse);
+  const alertes = alertesDe(recette, analyse);
+  const ing = recette.ingredients;
+  const kg = ing.fermentable_additions.map((f) => (isMass(f.amount) ? toKilograms(f.amount) : 0));
+  const total = kg.reduce((s, v) => s + v, 0);
+  const fermentescibles = ing.fermentable_additions.map((f, i): LigneFermentescible => {
+    const ebc = f.color ? (f.color.unit === "EBC" ? f.color.value : f.color.value * 1.97) : null;
+    return {
+      nom: f.name,
+      detail: [ebc !== null ? `${formaterNombre(ebc, 0)} EBC` : "", isMass(f.amount) && total > 0 ? `${formaterNombre((100 * kg[i]!) / total, 0)} %` : ""].filter(Boolean).join(" · "),
+      quantite: isMass(f.amount) ? kg[i]! : toLiters(f.amount),
+      unite: isMass(f.amount) ? "kg" : "L",
+      moment: momentAjout(recette, f.timing, { grain: f.type === "grain" }),
+      choix: choixMoments("fermentescible", f),
+    };
+  });
+  const ibus = analyse.calcul.amertume.houblons;
+  const houblons = (ing.hop_additions ?? []).map((h, i): LigneHoublon => {
+    const moment = momentAjout(recette, h.timing, { houblon: true });
+    const ibu = ibus[i]?.ibu ?? 0;
+    return {
+      nom: h.name,
+      detail: [(h as { origin?: string }).origin ?? "", h.form === "pellet" ? "granulés" : h.form === "leaf" ? "cônes" : ""].filter(Boolean).join(" · "),
+      grammes: isMass(h.amount) ? toGrams(h.amount) : 0,
+      alpha: h.alpha_acid?.value ?? 0,
+      moment,
+      ibu: moment.etape === "fermentation" ? "à cru" : `${formaterNombre(ibu, 0)} IBU`,
+    };
+  });
+  const traitement = indicesTraitement(recette);
+  const divers = (ing.miscellaneous_additions ?? []).flatMap((d, indice): LigneDivers[] => {
+    if (traitement.has(indice)) return [];
+    const a = d.amount as { unit: string; value: number };
+    const masse = isMass(a as never);
+    const volume = !masse && ["ml", "l"].includes(a.unit);
+    return [{
+      indice,
+      nom: d.name,
+      detail: LIBELLES_DIVERS[d.type as TypeDivers] ?? "",
+      quantite: masse ? toGrams(a as never) : volume ? (a.unit === "l" ? a.value * 1000 : a.value) : a.value,
+      unite: masse ? "g" : volume ? "mL" : a.unit === "each" ? "unités" : a.unit,
+      moment: d.timing ? momentAjout(recette, d.timing) : null,
+    }];
+  });
+  const l = ing.culture_additions?.[0];
+  const cat = l ? levureDuCatalogue(l) : undefined;
+
+  // ── Empâtage
+  const v = analyse.calcul.volumes;
+  const lignesPaliers = fiche.empatage.paliers;
+  const empatage: EmpatageEdite | null = recette.mash ? {
+    grain: recette.mash.grain_temperature ? toCelsius(recette.mash.grain_temperature) : 18,
+    rapport: v?.rapport ?? RAPPORT_PAR_DEFAUT,
+    paliers: paliersDe(recette).map(({ palier: p, indice }, k) => ({
+      indice, nom: p.name, type: p.type, temperature: toCelsius(p.step_temperature), duree: toMinutes(p.step_time), consigne: lignesPaliers[k]?.detail ?? "",
+    })),
+    alertes: alertes.filter((a) => REGLES_EMPATAGE.has(a.regle)),
+  } : null;
+
+  // ── Eau
+  const w = analyse.eau;
+  let eau: EauEditee | null = null;
+  if (w && v) {
+    const t = w.traitement;
+    const proposes = (Object.keys(SELS) as Sel[]).filter((k) => (contexte.produits ?? PRODUITS_PAR_DEFAUT)[k] || (t.empatage[k] ?? 0) > 0 || (t.rincage[k] ?? 0) > 0);
+    const lignes = (ou: "empatage" | "rincage", litres: number): SelEdite[] => proposes.map((k) => ({
+      sel: k, nom: SELS[k].nom, formule: SELS[k].formule, grammes: t[ou][k] ?? 0, pas: litres >= 100 ? 1 : 0.1,
+    }));
+    // Votre eau (réglages) d'abord, puis les eaux connues.
+    const eaux = [...(contexte.eauParDefaut ? [contexte.eauParDefaut] : []), ...EAUX_DE_DEPART.filter((e) => e.nom !== contexte.eauParDefaut?.nom)];
+    const connue = eaux.find((e) => e.nom === w.depart.nom);
+    const res = w.resultat;
+    eau = {
+      auto: w.auto,
+      depart: { nom: w.depart.nom, ions: w.depart.ions, choix: connue ? connue.nom : "saisie", choixPossibles: eaux.map((e) => e.nom) },
+      manuel: [
+        { titre: `Eau d’empâtage · ${formaterLitres(v.eauEmpatage)}`, ou: "empatage", sels: lignes("empatage", v.eauEmpatage), acide: t.acideEmpatage },
+        { titre: `Eau de rinçage · ${formaterLitres(v.eauRincage)}`, ou: "rincage", sels: lignes("rincage", v.eauRincage), acide: t.acideRincage },
+      ],
+      acide: nomDeLAcide(t.acide, t.concentration ?? CONCENTRATIONS_PAR_DEFAUT[t.acide]),
+      phVise: w.phVise,
+      rapport: {
+        vise: w.objectif.rapport, recommande: w.objectif.recommande, suitLeStyle: w.objectif.suitLeStyle,
+        position: positionDuRapport(w.objectif.rapport), libelle: libelleRapport(w.objectif.rapport),
+      },
+      estimation: {
+        phDistille: res.phDistille !== null ? formaterNombre(res.phDistille, 2) : "—",
+        alcaliniteResiduelle: `${formaterNombre(res.alcaliniteResiduelle * 50.04, 0)}\u00a0mg/L`,
+        phSansAcide: res.phSansAcide !== null ? formaterNombre(res.phSansAcide, 2) : "—",
+      },
+    };
+  }
+  const x = analyse.calcul;
+  const hors = (k: number) => fiche.tuiles[k]?.hors ?? false;
+  const tuiles: Tuile[] = [
+    { titre: "DI\u00a0°P", valeur: formaterNombre(x.densites.di, 1), hors: hors(0) },
+    { titre: "DF\u00a0°P", valeur: formaterNombre(x.densites.df, 1), hors: hors(1) },
+    { titre: "Alcool\u00a0%", valeur: formaterNombre(x.densites.alcool, 1), hors: hors(2) },
+    { titre: "IBU", valeur: formaterNombre(x.amertume.ibu, 0), hors: hors(3) },
+    { titre: contexte.uniteCouleur ?? "EBC", valeur: formaterCouleur(x.couleur.ebc, contexte.uniteCouleur).replace(/\u00a0(EBC|SRM)$/, ""), hors: hors(4) },
+  ];
+  return {
+    tuiles,
+    alertes,
+    resume: resumeAlertes(alertes),
+    general: {
+      nom: recette.name,
+      style: codeStyle(recette),
+      volume: toLiters(recette.batch_size),
+      rendement: recette.efficiency.brewhouse?.value ?? 75,
+      ebullition: dureeEbullition(recette),
+      materiel: analyse.materielBj ? `${analyse.materielBj.name}, choisi d’après le volume` : "Aucun matériel",
+    },
+    fermentescibles,
+    totalGrain: formaterMasse(total),
+    houblons,
+    amertume: `${formaterNombre(analyse.calcul.amertume.ibu, 0)} IBU`,
+    divers,
+    levure: l ? {
+      nom: `${l.name}${l.producer ? ` · ${l.producer}` : ""}`,
+      detail: [l.attenuation ? `atténuation ${formaterNombre(l.attenuation.value, 0)} %` : "",
+        cat?.temperature_range ? `${formaterNombre(cat.temperature_range.minimum.value, 0)} à ${formaterNombre(cat.temperature_range.maximum.value, 0)} °C` : "",
+        cat?.alcohol_tolerance ? `jusqu’à ${formaterNombre(cat.alcohol_tolerance.value, 0)} % d’alcool` : ""].filter(Boolean).join(" · "),
+    } : null,
+    fermentation: (recette.fermentation?.fermentation_steps ?? []).map((e) => ({
+      nom: e.name,
+      temperature: e.start_temperature ? toCelsius(e.start_temperature) : null,
+      jours: e.step_time ? toMinutes(e.step_time) / 1440 : null,
+    })),
+    carbonatation: recette.carbonation ?? null,
+    notes: recette.notes ?? "",
+    fiche,
+    empatage,
+    eau,
+  };
+}
+
+// ── L'effet d'un ajout, avant de le faire ─────────────────────────────────────────────────────────────────────────
+export interface EffetAjout { changements: string[]; nouvelles: Alerte[] }
+
+export function effetAjout(recette: RecetteBeerJson, modification: Modification, contexte: Contexte = {}): EffetAjout {
+  const a = analyserRecette(recette, contexte);
+  const essai = modification(recette);
+  const b = analyserRecette(essai, contexte);
+  const changements: string[] = [];
+  const comparer = (nom: string, x: number, y: number, f: (v: number) => string) => { if (f(x) !== f(y)) changements.push(`${nom} ${f(x)} → ${f(y)}`); };
+  comparer("DI", a.calcul.densites.di, b.calcul.densites.di, formaterPlato);
+  comparer("couleur", a.calcul.couleur.ebc, b.calcul.couleur.ebc, (v) => formaterCouleur(v, contexte.uniteCouleur));
+  comparer("amertume", a.calcul.amertume.ibu, b.calcul.amertume.ibu, (v) => `${formaterNombre(v, 0)} IBU`);
+  comparer("DF", a.calcul.densites.df, b.calcul.densites.df, formaterPlato);
+  comparer("alcool", a.calcul.densites.alcool, b.calcul.densites.alcool, (v) => `${formaterNombre(v, 1)} %`);
+  return { changements, nouvelles: nouvellesAlertes(alertesDe(recette, a), alertesDe(essai, b)) };
+}
+
+// ── Le catalogue, en mots ─────────────────────────────────────────────────────────────────────────────────────────
+export type EntreeCatalogue =
+  | { quoi: "fermentescible"; entree: FermentescibleCatalogue }
+  | { quoi: "houblon"; entree: HoublonCatalogue }
+  | { quoi: "levure"; entree: LevureCatalogue }
+  | { quoi: "divers"; entree: DiversCatalogue };
+
+export function decrireEntree(e: EntreeCatalogue): string {
+  switch (e.quoi) {
+    case "fermentescible": {
+      const f = e.entree;
+      return `${formaterNombre(f.color.value, 0)} EBC · rendement ${formaterNombre(f.yield.fine_grind.value, 0)} % · ${f.max_in_batch.value < 100 ? `${formaterNombre(f.max_in_batch.value, 0)} % au plus` : "jusqu’à 100 %"}`;
+    }
+    case "houblon": return [`${formaterNombre(e.entree.alpha_acid.value, 1)}\u00a0% d’acides alpha`, e.entree.origin].filter(Boolean).join(" · ");
+    case "levure": {
+      const l = e.entree;
+      return [l.producer, `atténuation ${formaterNombre(l.attenuation.value, 0)}\u00a0%`, l.temperature_range ? `${formaterNombre(l.temperature_range.minimum.value, 0)} à ${formaterNombre(l.temperature_range.maximum.value, 0)}\u00a0°C` : "", l.form === "dry" ? "sèche" : "liquide"].filter(Boolean).join(" · ");
+    }
+    case "divers": return LIBELLES_DIVERS[e.entree.type];
+  }
+}

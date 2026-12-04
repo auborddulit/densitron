@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Les réglages de Densitron (prototype, écran Réglages ; étape 7) : unités et méthodes de calcul, produits pour l'eau,
+// votre eau, seuils des alertes, licence proposée au partage. Ils vivent dans un petit fichier sur le Nextcloud, à
+// côté des recettes (« reglages-densitron.json »), pour que le téléphone et l'ordinateur partagent les mêmes (décidé
+// le 3 décembre 2026) ; jamais dans un fichier recette. La couleur d'accent, elle, reste propre à chaque appareil
+// (apparence.ts).
+//
+// Deux appareils peuvent changer des réglages différents en même temps : chacun note les clés qu'il a changées, et la
+// synchronisation fusionne clé par clé (fusionnerReglages) au lieu d'écraser le fichier.
+
+import type { Contexte } from "./analyse.ts";
+import type { MaterielBeerJson } from "./beerjson.ts";
+import type { ReglagesCalcul } from "./calculs.ts";
+import { ACIDES, CONCENTRATIONS_PAR_DEFAUT, IONS, PRODUITS_PAR_DEFAUT, SELS, concentrationPermise, type Acide, type Concentrations, type Ion, type Ions, type Produits } from "./eau.ts";
+import { PLAGES_REGLAGES } from "./amertume.ts";
+import type { EauDepart, PrelevementEau } from "./reference.ts";
+
+export type UniteCouleur = "EBC" | "SRM";
+export type Licence = "cc0" | "cc-by" | "cc-by-sa" | "aucune";
+export const LICENCES: Record<Licence, string> = {
+  cc0: "CC0 1.0 : domaine public",
+  "cc-by": "CC BY 4.0 : citer l’auteur",
+  "cc-by-sa": "CC BY-SA 4.0 : citer, partager à l’identique",
+  aucune: "Aucune",
+};
+
+/** Le réglage d'une règle d'alerte : active ou non, et ses seuils changés (les autres gardent leur valeur). */
+export interface ReglageRegle { actif?: boolean; seuils?: Record<string, number> }
+export type ReglagesAlertes = Record<string, ReglageRegle>;
+
+export interface Reglages {
+  couleur: UniteCouleur;
+  amertume: "Tinseth" | "Rager";
+  couleurCalculee: "Morey" | "Daniels";
+  /** Part d'une ébullition complète pour le houblon à l'empâtage, en %. */
+  houblonEmpatage: number;
+  /** Majoration du houblon de premier moût, en %. */
+  premierMout: number;
+  produits: Produits;
+  /** La concentration de vos acides, en % de la masse, comme sur le bidon : leur force en découle. */
+  acides: Concentrations;
+  /** Votre eau : l'analyse utilisée par les recettes qui n'en écrivent pas. Null : aucune, l'eau ne se calcule pas. */
+  eau: EauDepart | null;
+  alertes: ReglagesAlertes;
+  licence: Licence;
+}
+
+export const REGLAGES_PAR_DEFAUT: Reglages = {
+  couleur: "EBC",
+  amertume: "Tinseth",
+  couleurCalculee: "Morey",
+  houblonEmpatage: 20,
+  premierMout: 10,
+  produits: Object.fromEntries([...Object.keys(SELS), ...Object.keys(ACIDES)].map((k) => [k, !!PRODUITS_PAR_DEFAUT[k as keyof Produits]])) as Produits,
+  acides: CONCENTRATIONS_PAR_DEFAUT,
+  eau: null,
+  alertes: {},
+  licence: "cc-by",
+};
+
+export const NOM_DU_FICHIER_REGLAGES = "reglages-densitron.json";
+
+const nombre = (x: unknown, [min, max]: readonly [number, number], defaut: number) =>
+  typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : defaut;
+const objet = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+
+function lireEau(x: unknown): EauDepart | null {
+  const o = objet(x), ions = objet(o?.ions);
+  if (!o || !ions || typeof o.nom !== "string") return null;
+  const lu = {} as Ions;
+  for (const [k] of IONS) {
+    const v = ions[k];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 5000) return null;
+    lu[k as Ion] = v;
+  }
+  const eau: EauDepart = { nom: o.nom.slice(0, 120), source: typeof o.source === "string" ? o.source.slice(0, 200) : "Analyse saisie.", ions: lu };
+  const historique = lireHistorique(o.historique);
+  if (historique.length) eau.historique = historique;
+  if (o.base === "dernier" || o.base === "moyenne") eau.base = o.base;
+  return eau;
+}
+
+/** Les prélèvements Hub'eau gardés avec votre eau ; une ligne bizarre est laissée, jamais tout le reste. */
+function lireHistorique(x: unknown): PrelevementEau[] {
+  if (!Array.isArray(x)) return [];
+  const out: PrelevementEau[] = [];
+  for (const p of x.slice(-200)) {
+    const o = objet(p), ions = objet(o?.ions);
+    if (!o || !ions || typeof o.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) continue;
+    const lu: Partial<Ions> = {};
+    for (const [k] of IONS) {
+      const v = ions[k];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 5000) lu[k as Ion] = v;
+    }
+    if (Object.keys(lu).length) out.push({ date: o.date, ions: lu });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function lireAlertes(x: unknown): ReglagesAlertes {
+  const o = objet(x);
+  if (!o) return {};
+  const out: ReglagesAlertes = {};
+  for (const [id, v] of Object.entries(o)) {
+    const r = objet(v);
+    if (!r) continue;
+    const seuils: Record<string, number> = {};
+    for (const [cle, s] of Object.entries(objet(r.seuils) ?? {})) if (typeof s === "number" && Number.isFinite(s)) seuils[cle] = s;
+    out[id] = { ...(typeof r.actif === "boolean" ? { actif: r.actif } : {}), ...(Object.keys(seuils).length ? { seuils } : {}) };
+  }
+  return out;
+}
+
+/** Les réglages d'un fichier : ce qui manque ou ne se lit pas prend sa valeur par défaut ; rien ne fait tomber l'appli. */
+export function lireReglagesDuTexte(texte: string | null): Reglages {
+  let o: Record<string, unknown> | null = null;
+  try {
+    o = objet(texte ? JSON.parse(texte) : null);
+  } catch {
+    o = null;
+  }
+  if (!o) return REGLAGES_PAR_DEFAUT;
+  const d = REGLAGES_PAR_DEFAUT;
+  const produits: Produits = {};
+  const p = objet(o.produits);
+  for (const k of [...Object.keys(SELS), ...Object.keys(ACIDES)] as (keyof Produits)[]) produits[k] = p && typeof p[k] === "boolean" ? (p[k] as boolean) : !!d.produits[k];
+  const a = objet(o.acides);
+  const acides = Object.fromEntries((Object.keys(ACIDES) as Acide[]).map((k) => [k, concentrationPermise(k, a?.[k])])) as Concentrations;
+  return {
+    couleur: o.couleur === "SRM" ? "SRM" : "EBC",
+    amertume: o.amertume === "Rager" ? "Rager" : "Tinseth",
+    couleurCalculee: o.couleurCalculee === "Daniels" ? "Daniels" : "Morey",
+    houblonEmpatage: nombre(o.houblonEmpatage, PLAGES_REGLAGES.houblonEmpatage, d.houblonEmpatage),
+    premierMout: nombre(o.premierMout, PLAGES_REGLAGES.premierMout, d.premierMout),
+    produits: p ? produits : d.produits,
+    acides,
+    eau: lireEau(o.eau),
+    alertes: lireAlertes(o.alertes),
+    licence: typeof o.licence === "string" && o.licence in LICENCES ? (o.licence as Licence) : d.licence,
+  };
+}
+
+/** Le texte du fichier de réglages : stable (clés dans un ordre fixe), pour qu'un même réglage donne le même fichier. */
+export function texteDesReglages(r: Reglages): string {
+  return `${JSON.stringify({
+    format: "densitron-reglages", version: 1,
+    couleur: r.couleur, amertume: r.amertume, couleurCalculee: r.couleurCalculee,
+    houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout,
+    produits: r.produits, acides: r.acides, eau: r.eau, alertes: r.alertes, licence: r.licence,
+  }, null, 2)}\n`;
+}
+
+/** Les clés d'un réglage, pour la fusion : une par réglage, une par règle d'alerte. */
+export type CleReglage = Exclude<keyof Reglages, "alertes"> | `alertes.${string}`;
+
+/** Change un réglage et note la clé changée. */
+export function changerReglage<K extends Exclude<keyof Reglages, "alertes">>(r: Reglages, cle: K, valeur: Reglages[K]): { reglages: Reglages; cle: CleReglage } {
+  return { reglages: { ...r, [cle]: valeur }, cle };
+}
+export function changerRegle(r: Reglages, id: string, f: (x: ReglageRegle) => ReglageRegle): { reglages: Reglages; cle: CleReglage } {
+  return { reglages: { ...r, alertes: { ...r.alertes, [id]: f(r.alertes[id] ?? {}) } }, cle: `alertes.${id}` };
+}
+
+/**
+ * La fusion de deux versions des réglages : celle du Nextcloud, où les clés changées sur l'appareil prennent la valeur
+ * de l'appareil. Deux appareils qui changent des réglages différents gardent donc chacun les leurs.
+ */
+export function fusionnerReglages(distant: Reglages, local: Reglages, changees: Iterable<CleReglage>): Reglages {
+  const out: Reglages = { ...distant, alertes: { ...distant.alertes } };
+  for (const cle of changees) {
+    if (cle.startsWith("alertes.")) {
+      const id = cle.slice("alertes.".length);
+      if (local.alertes[id]) out.alertes[id] = local.alertes[id];
+      else delete out.alertes[id];
+    } else {
+      const k = cle as Exclude<keyof Reglages, "alertes">;
+      (out as unknown as Record<string, unknown>)[k] = local[k];
+    }
+  }
+  return out;
+}
+
+/** Ce que les calculs lisent des réglages. */
+export const reglagesDeCalcul = (r: Reglages): ReglagesCalcul => ({ methode: r.amertume, couleur: r.couleurCalculee, houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout });
+
+/**
+ * Le contexte des calculs tiré des réglages et du matériel : méthodes, produits pour l'eau, votre eau, alertes, unité
+ * de couleur. Sans matériel ni eau, rien n'est inventé : la fiche dit ce qui manque.
+ */
+export function contexteDesReglages(r: Reglages, materiels: MaterielBeerJson[]): Contexte {
+  return {
+    reglages: reglagesDeCalcul(r),
+    produits: r.produits,
+    acides: r.acides,
+    eauParDefaut: r.eau,
+    alertes: r.alertes,
+    uniteCouleur: r.couleur,
+    materiels,
+  };
+}

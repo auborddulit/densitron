@@ -1,0 +1,38 @@
+# Le moteur de calcul
+
+Ce dossier est la seule partie de Densitron qui ne soit pas écrite à neuf. Il reprend le moteur de calcul de [Werb](https://github.com/werb-dev/werb), un logiciel libre de brassage amateur sous licence MIT (© 2026 Nicolas Dreno, texte dans `LICENCE-MIT`).
+
+## Ce qui est repris
+
+Copie du 2 décembre 2026, depuis le commit `291396e1f4e8041b2e933a41079151c6f2a449b3` de Werb (version 0.6.0).
+
+| Dossier | Paquet d'origine dans Werb | Contenu |
+| --- | --- | --- |
+| `types/` | `packages/types` | Types des entrées et sorties de chaque calcul, générés depuis les schémas JSON de Werb |
+| `calc/` | `packages/calc` | Les calculs : IBU (Tinseth, Rager), couleur (Morey, Daniels), densités, ABV, densité finale, volumes d'eau, température d'empâtage, rinçage, mise à l'échelle, carbonatation, levurage, sels de l'eau |
+| `adapters/` | `packages/adapters` | Le passage d'une recette BeerJSON aux entrées des calculs, et les conversions d'unités |
+| `validate/` | `packages/validate` | La validation d'un fichier par le schéma BeerJSON officiel |
+| `exemples/` | `examples` | Six recettes BeerJSON d'exemple, qui servent aux tests |
+
+Les tests de Werb sont repris avec eux, dans chaque dossier `test/`.
+
+`validate/schemas/` contient les vingt schémas officiels BeerJSON, copiés du paquet npm `@beerjson/beerjson` 1.0.2 (licence MIT, texte dans `validate/schemas/LICENCE-BEERJSON`).
+
+## Ce qui a changé par rapport à Werb
+
+Le moins possible, pour pouvoir comparer avec Werb et reprendre ses corrections :
+
+- Les imports entre fichiers portent l'extension `.ts`, pour que Node exécute le TypeScript directement. Les paquets `@werb/types` et `@werb/calc` deviennent `#types` et `#calc` (champ `imports` du `package.json` à la racine).
+- `types/src/index.ts` n'exporte plus que des types (`export type *`).
+- `validate/src/index.ts` importe les schémas un par un, au lieu de l'`import.meta.glob` propre à Vite. Il prend aussi la classe d'ajv par `AjvModule.default`, la forme qui marche sous Node. Les schémas viennent du paquet officiel, et non du sous-module `vendor/beerjson` de Werb, qui pointe vers sa copie modifiée.
+- `adapters/src/units.ts`, `toSrm` : une couleur en degrés Lovibond se convertit par SRM = 1,3546 × °L − 0,76 (la constante usuelle, au lieu de 0,6) et ne descend plus sous 0. Chez Werb, un sucre à 0 °L donnait −0,6 SRM et éclaircissait la bière calculée. Essai neuf : `adapters/test/couleur.test.ts`. Correction à proposer à Werb.
+- Les tests importent `describe` et `it` de `node:test`, et `expect` de `essais/attendre.ts` au lieu de Vitest. Les chemins vers les recettes d'exemple suivent le nouveau rangement. Le reste des fichiers de test est inchangé.
+
+Le code du moteur reste en anglais et sous licence MIT, comme chez Werb. Tout fichier neuf de ce dossier (`essais/`, ce fichier) est en français, sous AGPL-3.0-or-later.
+
+## À savoir avant de s'en servir
+
+- **`add_to_whirlpool` n'est pas du BeerJSON.** Werb ajoute cette valeur au champ `timing.use` des houblons pour les ajouts en hopstand. Le schéma officiel la refuse. Densitron peut la lire à l'import, mais ne doit jamais l'écrire dans un fichier.
+- **Les types BeerJSON sont partiels.** `adapters/src/beerjson.ts` ne décrit que les champs dont les calculs ont besoin. Un fichier est complet et valide quand `validate` le dit, pas quand il passe le typage.
+- `adapters/src/recipe-to-session.ts` prépare une séance de brassage, ce qui sort du périmètre de Densitron (le logiciel de brassage s'en charge). Il est gardé pour rester au plus près de Werb, mais rien ne doit s'en servir.
+- Les fichiers de test ne passent pas tous le typage strict de Densitron (six erreurs mineures, déjà présentes chez Werb, qui ne type pas ses tests). `npm run types` les laisse donc de côté ; `npm test` les exécute tous.

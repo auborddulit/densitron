@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Rejoue les tests et le contrôle des types sur chaque demande de fusion et sur main.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Le strict nécessaire : lire le dépôt.
+permissions:
+  contents: read
+
+# Un nouvel envoi sur une demande de fusion arrête l'exécution d'avant ; sur main, chacune va au bout.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run types
+      - run: npm run construire

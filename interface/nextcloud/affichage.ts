@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Ce que l'écran dit de la synchronisation : la ligne d'état en haut de la liste (prototype : « Synchronisé avec … ·
+// à l'instant », « Hors connexion · 2 recettes à envoyer », « Une recette a changé ailleurs »…).
+
+import { depuis } from "./connexion.ts";
+import type { CodeErreur } from "./transport.ts";
+
+export interface EtatConnexion {
+  /** L'adresse du Nextcloud, si l'appareil y est relié. */
+  adresse: string | null;
+  /** Vrai dans l'appli ; dans un navigateur, le Nextcloud viendra avec le relais local. */
+  dansLAppli: boolean;
+  /** Le mot de passe d'application a été saisi depuis le lancement. */
+  pret: boolean;
+  enCours: boolean;
+  erreur: { code: CodeErreur; message: string } | null;
+  derniere: number | null;
+  aEnvoyer: number;
+  conflits: number;
+  maintenant: number;
+}
+
+export interface LigneSynchro { texte: string; niveau: "bon" | "attente" | "mauvais" | "info"; vers: "nextcloud" | "conflit" }
+
+export const hoteDe = (adresse: string): string => {
+  try {
+    return new URL(adresse.includes("://") ? adresse : `https://${adresse}`).host;
+  } catch {
+    return adresse;
+  }
+};
+
+const recettes = (n: number) => `${n} recette${n > 1 ? "s" : ""}`;
+
+export function resumeSynchro(e: EtatConnexion): LigneSynchro {
+  if (!e.adresse) {
+    return e.dansLAppli
+      ? { texte: "Recettes gardées sur cet appareil · se connecter au Nextcloud", niveau: "info", vers: "nextcloud" }
+      : { texte: "Recettes gardées dans ce navigateur", niveau: "info", vers: "nextcloud" };
+  }
+  const hote = hoteDe(e.adresse);
+  if (e.conflits > 0) return { texte: `${e.conflits > 1 ? `${e.conflits} recettes ont` : "Une recette a"} changé ailleurs : choisir la version`, niveau: "mauvais", vers: "conflit" };
+  if (!e.pret) return { texte: `Connexion à refaire pour synchroniser avec ${hote}`, niveau: "attente", vers: "nextcloud" };
+  if (e.enCours) return { texte: `Envoi vers ${hote}…`, niveau: "attente", vers: "nextcloud" };
+  if (e.erreur?.code === "reseau") return { texte: `Hors connexion${e.aEnvoyer ? ` · ${recettes(e.aEnvoyer)} à envoyer` : ""} · les recettes restent lisibles`, niveau: "attente", vers: "nextcloud" };
+  if (e.erreur) return { texte: e.erreur.message, niveau: "mauvais", vers: "nextcloud" };
+  if (e.aEnvoyer > 0) return { texte: `${recettes(e.aEnvoyer)} à envoyer à ${hote}`, niveau: "attente", vers: "nextcloud" };
+  return { texte: `Synchronisé avec ${hote}${e.derniere ? ` · ${depuis(e.derniere, e.maintenant)}` : ""}`, niveau: "bon", vers: "nextcloud" };
+}
+
+/**
+ * La question posée quand des recettes ont disparu du Nextcloud en masse (synchro.ts, `retraitEnMasse`) : rien n'est
+ * retiré de l'appareil sans que l'utilisateur le demande. `noms` : les noms des recettes ; `dossier` : celui de
+ * Densitron sur le Nextcloud ("" pour la racine).
+ */
+export function questionDisparues(noms: string[], dossier: string): { titre: string; texte: string } {
+  const n = noms.length;
+  const montrees = noms.slice(0, 5).map((x) => `« ${x} »`);
+  const autres = n - montrees.length;
+  const liste = autres > 0
+    ? `${montrees.join(", ")} et ${autres} autre${autres > 1 ? "s" : ""}`
+    : montrees.length > 1 ? `${montrees.slice(0, -1).join(", ")} et ${montrees.at(-1)}` : (montrees[0] ?? "");
+  const ou = dossier ? `le dossier ${dossier}` : "la racine du Nextcloud";
+  const plusieurs = n > 1;
+  return {
+    titre: plusieurs ? `${n} recettes ne sont plus sur le Nextcloud` : "Une recette n’est plus sur le Nextcloud",
+    texte: `${liste} ${plusieurs ? "ne se trouvent" : "ne se trouve"} plus dans ${ou}. ${plusieurs ? "Elles ont pu y être supprimées ou déplacées" : "Elle a pu y être supprimée ou déplacée"}, ou ce n’est pas le bon dossier. Rien n’a été retiré de cet appareil.`,
+  };
+}
+
+/**
+ * Ce que l'écran Nextcloud dit quand le mot de passe d'application n'est pas dans le coffre du système. `raison` :
+ * ce que le coffre a répondu, quand la passerelle le sait ; un coffre qui existe mais refuse se dit comme tel, avec sa
+ * réponse, pour qu'une panne se lise tout de suite (essais du 4 décembre 2026). Rend "" quand le mot de passe est gardé.
+ */
+export function messageDuCoffre(garde: boolean | null, raison: string | null): string {
+  if (garde !== false) return "";
+  if (!raison) return "Pas de coffre sur cet appareil : la connexion sera à refaire au prochain lancement.";
+  return `Le coffre de cet appareil n’a pas gardé le mot de passe : la connexion sera à refaire au prochain lancement. Sa réponse : « ${raison} »`;
+}

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Volumes et températures de l'empâtage, du matériel à la recette : eau d'empâtage et sa température, eau de rinçage,
+// volume avant ébullition, et ce que contiennent la cuve d'empâtage et la chaudière. Le calcul est celui du moteur
+// (computeWater, computeStrikeTemp) ; seuls les grains empâtés comptent pour l'eau, pas ceux infusés ni le sucre.
+//
+// Un palier « infusion » après le premier se monte en ajoutant de l'eau bouillante : sa quantité suit la formule de
+// Palmer (cahier des charges, fonction 2), W = (T2 − T1)(0,41 G + Wm) / (Tw − T2). Cette eau vient en déduction du
+// rinçage : le total d'eau ne change pas. Une étape « sparge » de BeerJSON est le rinçage, pas un palier.
+
+import { toCelsius, toLiters } from "#adapters";
+import { computeStrikeTemp, computeWater } from "#calc";
+import type { PalierEmpatage, RecetteBeerJson } from "./beerjson.ts";
+import { dureeEbullition } from "./ajouts.ts";
+import { grainsEmpates, lireFermentescibles } from "./densites.ts";
+import type { ParametresMateriel } from "./materiel.ts";
+
+/** Rapport eau / grain quand la recette n'en donne pas, en L/kg. */
+export const RAPPORT_PAR_DEFAUT = 3.0;
+/** Volume que prend un kilo de grain dans la maische, en litres. */
+export const VOLUME_GRAIN = 0.67;
+const LITRES_PAR_KG = { "l/kg": 1, "qt/lb": 2.08635, "gal/lb": 8.3454 } as const;
+
+/** L'étape de rinçage (type « sparge » de BeerJSON) : elle porte l'eau de rinçage et ses sels, ce n'est pas un palier. */
+export const estRincage = (p: PalierEmpatage): boolean => p.type === "sparge";
+/** Les paliers de l'empâtage, avec leur place dans `mash_steps`, sans l'étape de rinçage. */
+export const paliersDe = (recette: RecetteBeerJson): { palier: PalierEmpatage; indice: number }[] =>
+  (recette.mash?.mash_steps ?? []).flatMap((palier, indice) => (estRincage(palier) ? [] : [{ palier, indice }]));
+
+/** Température de l'eau ajoutée pour monter un palier par infusion, quand le palier n'en donne pas : l'eau bouillante. */
+export const EAU_BOUILLANTE = 100;
+/** Chaleur du grain rapportée à celle de l'eau (formule de Palmer en métrique), en L par kg. */
+const CHALEUR_GRAIN = 0.41;
+
+export interface Infusion { indice: number; litres: number; temperature: number }
+
+export interface Volumes {
+  grainKg: number;
+  rapport: number;
+  eauEmpatage: number;
+  /** Température de l'eau d'empâtage, pour atteindre le premier palier, en °C (null sans palier). */
+  temperatureEau: number | null;
+  eauRincage: number;
+  /** Eau bouillante ajoutée pour monter les paliers par infusion, après le premier. */
+  infusions: Infusion[];
+  absorption: number;
+  evaporation: number;
+  avantEbullition: number;
+  /** Volume de la maische dans la cuve d'empâtage (eau et grain). */
+  maische: number;
+  /** Ce qui dépasse : cuve trop petite, chaudière trop petite. */
+  depassements: { cuve: "empatage" | "chaudiere"; volume: number; contenance: number }[];
+}
+
+export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMateriel): Volumes {
+  const grainKg = grainsEmpates(lireFermentescibles(recette)).reduce((a, f) => a + f.kg, 0);
+  const paliers = paliersDe(recette).map((x) => x.palier);
+  const ratioLu = paliers.find((p) => p.water_grain_ratio)?.water_grain_ratio;
+  const rapport = ratioLu ? ratioLu.value * LITRES_PAR_KG[ratioLu.unit] : RAPPORT_PAR_DEFAUT;
+  const eau = computeWater({
+    batch_size_l: toLiters(recette.batch_size),
+    total_grain_kg: grainKg,
+    boil_time_min: dureeEbullition(recette),
+    mash_thickness_l_per_kg: rapport,
+    grain_absorption_l_per_kg: materiel.absorptionGrain,
+    mash_dead_space_l: materiel.pertesCuveEmpatage,
+    kettle_dead_space_l: materiel.pertesChaudiere,
+    evaporation_rate_l_per_hour: materiel.evaporation,
+    kettle_to_fermenter_loss_l: 0,
+  });
+  const premier = paliers[0];
+  const temperatureEau = premier && grainKg > 0
+    ? computeStrikeTemp({
+        mash_target_c: toCelsius(premier.step_temperature),
+        grain_temp_c: recette.mash?.grain_temperature ? toCelsius(recette.mash.grain_temperature) : 18,
+        thickness_l_per_kg: rapport,
+      }).strike_temp_c
+    : null;
+  // Paliers suivants montés par infusion : l'eau à ajouter, palier après palier.
+  const infusions: Infusion[] = [];
+  let dansLaCuve = eau.mash_water_l;
+  for (let k = 1; k < paliers.length && grainKg > 0; k++) {
+    const p = paliers[k]!, t1 = toCelsius(paliers[k - 1]!.step_temperature), t2 = toCelsius(p.step_temperature);
+    const tw = p.infuse_temperature ? toCelsius(p.infuse_temperature) : EAU_BOUILLANTE;
+    if (p.type !== "infusion" || t2 <= t1 || tw <= t2) continue;
+    const litres = ((t2 - t1) * (CHALEUR_GRAIN * grainKg + dansLaCuve)) / (tw - t2);
+    infusions.push({ indice: paliersDe(recette)[k]!.indice, litres, temperature: tw });
+    dansLaCuve += litres;
+  }
+  const eauInfusions = infusions.reduce((a, x) => a + x.litres, 0);
+  const maische = dansLaCuve + grainKg * VOLUME_GRAIN;
+  const depassements: Volumes["depassements"] = [];
+  if (materiel.volumeCuveEmpatage !== null && maische > materiel.volumeCuveEmpatage) depassements.push({ cuve: "empatage", volume: maische, contenance: materiel.volumeCuveEmpatage });
+  if (materiel.volumeChaudiere !== null && eau.pre_boil_volume_l > materiel.volumeChaudiere) depassements.push({ cuve: "chaudiere", volume: eau.pre_boil_volume_l, contenance: materiel.volumeChaudiere });
+  return {
+    grainKg,
+    rapport,
+    eauEmpatage: eau.mash_water_l,
+    temperatureEau,
+    eauRincage: Math.max(0, eau.sparge_water_l - eauInfusions),
+    infusions,
+    absorption: eau.grain_absorption_l,
+    evaporation: eau.boil_off_l,
+    avantEbullition: eau.pre_boil_volume_l,
+    maische,
+    depassements,
+  };
+}

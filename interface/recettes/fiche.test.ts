@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { exemple, CONTEXTE_ESSAI, EAU_ESSAI, MATERIELS_ESSAI, PILOTE } from "./essais.ts";
+import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
+import { choisirMateriel } from "./reference.ts";
+import { REGLAGES_PAR_DEFAUT, contexteDesReglages } from "./reglages.ts";
+import { EAUX_DE_DEPART } from "./traitement.ts";
+
+const NOMS = ["brewdog-punk-ipa-2007", "cascade-pale-ale", "double-ipa-mandarina", "mosaic-smash-neipa", "oatmeal-stout", "west-coast-ipa"];
+// Les notes sont le texte libre de l’auteur de la recette : elles ne passent pas par nos formats.
+const textes = (o: unknown): string => JSON.stringify(o, (k, v) => (k === "calcul" || k === "notes" ? undefined : v));
+
+test("chaque fiche d'exemple se prépare sans valeur manquante ni nombre à l'anglaise", () => {
+  for (const nom of NOMS) {
+    const f = preparerFiche(exemple(nom), CONTEXTE_ESSAI);
+    const t = textes(f);
+    assert.ok(!/NaN|undefined|Infinity/.test(t), `${nom} : ${t.match(/.{40}(NaN|undefined|Infinity).{20}/)?.[0]}`);
+    assert.ok(!/\d\.\d+[ \u00a0](°P|%|L|kg|g|mL|EBC|IBU)/.test(t), `${nom} : un nombre écrit avec un point`);
+    // Le nom du matériel est, comme les notes, un texte libre.
+    const nosFormats = MATERIELS_ESSAI.reduce((x, m) => x.replaceAll(m.name, ""), t);
+    assert.ok(!/\d (°P|°C|%|L|kg|g|mL|min|EBC|IBU|mg\/L)\b/.test(nosFormats), `${nom} : une unité séparée de son nombre par une espace sécable`);
+    assert.equal(f.tuiles.length, 5);
+  }
+});
+
+test("la fiche de l'Oatmeal Stout : en-tête, chiffres en °P, parts des grains, houblons et leur amertume", () => {
+  const f = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI);
+  assert.match(f.meta, /BJCP 16B/);
+  assert.match(f.meta, /Pilote 25 L/);
+  assert.match(f.tuiles[0]!.valeur, /^\d+,\d\u00a0°P$/);
+  const parts = f.recette.fermentescibles.reduce((s, l) => s + Number(l.part!.replace("\u00a0%", "").replace(",", ".")), 0);
+  assert.ok(Math.abs(parts - 100) <= 3, `parts : ${parts}`);
+  assert.match(f.recette.houblons[0]!.detail, /^Ébullition, 60\u00a0min · \d+\u00a0IBU$/);
+  assert.ok(f.empatage.volumes.length === 6 && f.empatage.cuves.length === 1 && !f.empatage.cuves[0]!.includes("déborde"));
+  assert.ok(f.eau && f.eau.verification.length === 6 && f.eau.aAjouter.length === 2);
+  assert.equal(f.eau.verification.find((v) => v.ion === "Bicarbonates")!.plage, "selon le pH");
+  // Eau d'exemple dure (calcium 92 mg/L, au-dessus du style) : sulfates et chlorures montent à 50 sans sel de calcium,
+  // par le sel d'Epsom et le sel de table (décidé le 3 décembre 2026).
+  for (const ion of ["Sulfates", "Chlorures"]) assert.equal(f.eau.verification.find((v) => v.ion === ion)!.etat, "ok", ion);
+  assert.ok(!f.eau.aAjouter[0]!.lignes.some((l) => /Gypse|Chlorure de calcium/.test(l.nom)));
+  assert.equal(f.eau.style.rangee, "Ale moyenne et foncée");
+});
+
+test("le matériel est le plus petit dont le fermenteur contient le lot", () => {
+  const petite = exemple("oatmeal-stout"), grande = exemple("west-coast-ipa");
+  grande.batch_size = { unit: "l", value: 1000 };
+  assert.equal(choisirMateriel(petite, MATERIELS_ESSAI)!.name, "Pilote 25 L");
+  assert.equal(choisirMateriel(grande, MATERIELS_ESSAI)!.name, "Salle de brassage 10 hL");
+  // trop grand pour tout : le plus grand, et la fiche dit que les cuves débordent
+  grande.batch_size = { unit: "l", value: 5000 };
+  assert.ok(preparerFiche(grande, CONTEXTE_ESSAI).empatage.cuves.every((c) => c.includes("déborde")));
+});
+
+test("chaque moment d'ajout se dit en mots", () => {
+  assert.equal(libelleMoment({ etape: "ebullition", minutesAvantFin: 60 }), "Ébullition, 60\u00a0min");
+  assert.equal(libelleMoment({ etape: "ebullition", minutesAvantFin: 0 }), "Fin d’ébullition");
+  assert.equal(libelleMoment({ etape: "hopstand", minutes: 20, temperature: 80 }), "Hopstand, 20\u00a0min à 80\u00a0°C");
+  assert.equal(libelleMoment({ etape: "premier-mout" }), "Premier moût");
+  assert.equal(libelleMoment({ etape: "fermentation", jours: 4, declencheur: { type: "densite", plato: 4.6 } }), "À cru, 4\u00a0jours, à 4,6\u00a0°P");
+  assert.equal(libelleMoment({ etape: "fermentation", declencheur: { type: "jour", jour: 3 } }, "fermentescible"), "Fermentation, jour 3");
+  assert.equal(libelleMoment({ etape: "infusion", minutes: 30 }, "fermentescible"), "Infusé 30\u00a0min avant l’ébullition");
+  assert.equal(formaterPlato(13.66), "13,7\u00a0°P");
+  assert.equal(formaterGrammes(0.4), "0,4\u00a0g");
+  // une recette vide : le moteur rend -0,00003 °P ; l'écran dit « 0,0 », pas « -0,0 »
+  assert.equal(formaterPlato(-0.00003), "0,0\u00a0°P");
+  assert.equal(formaterNombre(-0, 0), "0");
+  assert.equal(formaterNombre(-1.26, 1), "-1,3");
+});
+
+test("la liste se cherche par nom, style ou ingrédient, sans accents, et se trie par nom ou par style", () => {
+  const liste = NOMS.map((fichier) => ({ fichier, recette: exemple(fichier) }));
+  const noms = (l: typeof liste) => l.map((x) => x.fichier);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "OATMEAL", "nom")), ["oatmeal-stout"]);
+  assert.ok(filtrerEtTrier(liste, "mosaic", "nom").length >= 1);
+  const parStyle = filtrerEtTrier(liste, "", "style").map((x) => x.recette.style?.name ?? "");
+  assert.deepEqual(parStyle, [...parStyle].sort((a, b) => a.localeCompare(b, "fr")));
+  const c = preparerCarte(exemple("west-coast-ipa"));
+  assert.match(c.chiffres, /^\d+,\d\u00a0°P · \d+,\d\u00a0% · \d+\u00a0IBU$/);
+  assert.match(c.teinte, /^#[0-9a-f]{6}$/i);
+});
+
+test("sans matériel ni eau choisis, rien n'est inventé : la fiche dit ce qui manque (décidé le 3 décembre 2026)", () => {
+  const r = exemple("oatmeal-stout");
+  delete r.ingredients.water_additions;
+  const vide = contexteDesReglages(REGLAGES_PAR_DEFAUT, []);
+  const sans = preparerFiche(r, vide);
+  assert.equal(sans.empatage.sansMateriel, true);
+  assert.deepEqual(sans.empatage.volumes, []);
+  assert.deepEqual(sans.empatage.cuves, []);
+  assert.equal(sans.eau, null);
+  assert.equal(sans.sansEau, MESSAGES_SANS_EAU.materiel);
+  assert.doesNotMatch(sans.meta, /Pilote|Salle de brassage/);
+  // Avec votre matériel mais sans eau : les volumes se calculent, l'eau non, et l'écran dit où la choisir.
+  const sansEau = preparerFiche(r, contexteDesReglages(REGLAGES_PAR_DEFAUT, [PILOTE]));
+  assert.equal(sansEau.empatage.sansMateriel, false);
+  assert.equal(sansEau.eau, null);
+  assert.equal(sansEau.sansEau, MESSAGES_SANS_EAU.eau);
+  assert.match(sansEau.sansEau!, /Réglages › Votre eau/);
+  // Avec votre eau : tout se calcule, et plus aucun message.
+  const complet = preparerFiche(r, contexteDesReglages({ ...REGLAGES_PAR_DEFAUT, eau: EAU_ESSAI }, [PILOTE]));
+  assert.notEqual(complet.eau, null);
+  assert.equal(complet.sansEau, null);
+});
+
+test("les eaux toujours proposées n'ont plus d'eau d'exemple : l'osmosée seule, générique", () => {
+  assert.deepEqual(EAUX_DE_DEPART.map((e) => e.nom), ["Eau osmosée"]);
+  assert.equal(choisirMateriel(exemple("oatmeal-stout")), null, "sans matériel passé, aucun n'est choisi");
+});
+
+test("eau : les sels écrits dans la recette se disent comme tels, et Densitron propose les siens quand ils ne vont pas à votre eau", () => {
+  // La West Coast IPA d'exemple écrit 4 g de gypse et 2 g de chlorure de calcium, prévus pour une autre eau.
+  const r = exemple("west-coast-ipa");
+  const f = preparerFiche(r, CONTEXTE_ESSAI);
+  assert.equal(f.eau!.origine, "recette");
+  assert.deepEqual(f.eau!.aAjouter[0]!.lignes.map((l) => l.nom), ["Gypse", "Chlorure de calcium"]);
+  assert.ok(f.eau!.verification.some((x) => x.etat === "hors") || !f.eau!.phJuste, "avec l'eau d'essai, ces sels ne conviennent pas");
+  const p = f.eau!.proposition!;
+  assert.ok(p, "une proposition calculée pour votre eau");
+  assert.ok(p.aAjouter[0]!.lignes.some((l) => /Acide/.test(l.nom)), "l'acide coché dans les produits est proposé");
+  const ph = Number(p.ph.replace(",", "."));
+  assert.ok(ph >= 5.2 && ph <= 5.6, `pH proposé ${p.ph}`);
+  // Une recette sans sels écrits : c'est le calcul, sans proposition à côté.
+  const calcule = preparerFiche(exemple("cascade-pale-ale"), CONTEXTE_ESSAI);
+  assert.equal(calcule.eau!.origine, "calcul");
+  assert.equal(calcule.eau!.proposition, null);
+});
+
+test("eau : un ion déjà trop haut dans votre eau se signale, aucun sel ne le faisant baisser ; le tableau écrit les symboles", () => {
+  const f = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI);
+  assert.equal(f.eau!.remarques.length, 1);
+  assert.match(f.eau!.remarques[0]!, /^Calcium : votre eau en contient déjà 92 mg\/L.*eau osmosée/);
+  assert.deepEqual(f.eau!.verification.map((v) => v.symbole), ["Ca", "Mg", "Na", "SO₄", "Cl", "HCO₃"]);
+  assert.deepEqual(preparerFiche(exemple("cascade-pale-ale"), CONTEXTE_ESSAI).eau!.remarques, []);
+});
+
+test("eau : le curseur du goût se place au rapport visé ; un autre goût change les sels proposés", () => {
+  const r = exemple("cascade-pale-ale");
+  const style = preparerFiche(r, CONTEXTE_ESSAI).eau!;
+  assert.equal(style.rapport.suitLeStyle, true);
+  const amer = preparerFiche(r, { ...CONTEXTE_ESSAI, eauAuto: true, rapport: 4 }).eau!;
+  assert.equal(amer.rapport.vise, 4);
+  assert.equal(amer.rapport.libelle, "Très amer");
+  assert.equal(amer.rapport.suitLeStyle, false);
+  assert.ok(amer.rapport.position > style.rapport.position);
+  assert.notDeepEqual(amer.aAjouter, style.aAjouter, "les sels suivent le goût");
+});
+
+test("fiche : sous chaque chiffre, la plage du style, pour que la couleur ne porte pas seule l'information (décidé le 3 décembre 2026)", () => {
+  const t = Object.fromEntries(preparerFiche(exemple("west-coast-ipa"), CONTEXTE_ESSAI).tuiles.map((x) => [x.titre, x]));
+  assert.deepEqual(t.Amertume, { titre: "Amertume", valeur: "34 IBU", hors: true, style: "40 à 70 IBU" });
+  assert.equal(t.DI!.style, "13,8 à 17,1 °P");
+  assert.equal(t.Alcool!.style, "5,5 à 7,5 %");
+  // La couleur suit l'unité choisie.
+  const srm = Object.fromEntries(preparerFiche(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" }).tuiles.map((x) => [x.titre, x]));
+  assert.match(srm.Couleur!.style!, /SRM$/);
+  // Sans style reconnu, pas de plage à écrire.
+  const sansStyle = exemple("west-coast-ipa");
+  delete (sansStyle as { style?: unknown }).style;
+  assert.ok(preparerFiche(sansStyle, CONTEXTE_ESSAI).tuiles.every((x) => x.style === undefined && !x.hors));
+});
+
+test("fiche : les houblons dans l'ordre du brassage (double IPA : 30 min avant 10 min, cru du jour 3 avant le jour 13)", () => {
+  const h = preparerFiche(exemple("double-ipa-mandarina"), CONTEXTE_ESSAI).recette.houblons.map((x) => x.detail.split(" · ")[0]);
+  assert.deepEqual(h, ["Ébullition, 30 min", "Ébullition, 10 min", "À cru, jour 3", "À cru, jour 13"]);
+  const ordre = [
+    { etape: "conditionnement" }, { etape: "fermentation", declencheur: { type: "densite", plato: 4 } }, { etape: "fermentation", declencheur: { type: "jour", jour: 2 } },
+    { etape: "hopstand", minutes: 20, temperature: 80 }, { etape: "ebullition", minutesAvantFin: 0 }, { etape: "ebullition", minutesAvantFin: 60 },
+    { etape: "premier-mout" }, { etape: "infusion", minutes: 10 }, { etape: "empatage" },
+  ] as const;
+  assert.deepEqual([...ordre].sort(comparerMoments).map((m) => m.etape), ["empatage", "infusion", "premier-mout", "ebullition", "ebullition", "hopstand", "fermentation", "fermentation", "conditionnement"]);
+  assert.deepEqual([...ordre].sort(comparerMoments).filter((m) => m.etape === "ebullition").map((m) => (m as { minutesAvantFin: number }).minutesAvantFin), [60, 0]);
+});
+
+test("fiche : chaque malt a sa pastille de couleur, la même teinte que celle de la liste", () => {
+  const ferm = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).recette.fermentescibles;
+  assert.ok(ferm.length > 1);
+  for (const l of ferm) assert.match(l.teinte ?? "", /^#[0-9a-f]{6}$/i, l.nom);
+  assert.notEqual(ferm[0]!.teinte, ferm.at(-1)!.teinte, "un malt pâle et un malt torréfié n'ont pas la même teinte");
+});

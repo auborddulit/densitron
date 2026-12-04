@@ -1,0 +1,125 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Densitron — animation de chargement</title>
+<style>
+:root{--bg:#F7F7F7;--card:#FFFFFF;--ink:#1A1A1A;--ink2:#5A5A5A;--line:#DCDCDC;--sym:#6B5A4C;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B0B0B;--card:#161616;--ink:#EDEDED;--ink2:#A8A8A8;--line:#2E2E2E;--sym:#CBB8A7}}
+:root[data-theme="dark"]{--bg:#0B0B0B;--card:#161616;--ink:#EDEDED;--ink2:#A8A8A8;--line:#2E2E2E;--sym:#CBB8A7}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:'Schibsted Grotesk',system-ui,'Segoe UI',Roboto,sans-serif;line-height:1.45}
+main{max-width:860px;margin:0 auto;padding:32px 20px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.lead{color:var(--ink2);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;min-height:240px;display:flex;flex-direction:column}
+.card h2{font-size:14px;margin:0 0 4px}
+.card p{font-size:13px;color:var(--ink2);margin:0 0 12px}
+.stage{flex:1;display:flex;align-items:center;justify-content:center}
+.toolbar{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}
+button{font:inherit;font-size:13px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--sym);box-shadow:inset 0 0 0 1px var(--sym)}
+
+/* ---- Chargeur complet ---- */
+.dn-loader{display:flex;flex-direction:column;align-items:center;gap:14px}
+.dn-loader svg{height:var(--h,128px);width:auto;fill:var(--sym);overflow:visible}
+.dn-label{font-size:15px;color:var(--ink2);letter-spacing:.01em}
+.dn-label i{font-style:normal;display:inline-block;animation:dn-point 1.4s infinite}
+.dn-label i:nth-child(2){animation-delay:.2s}.dn-label i:nth-child(3){animation-delay:.4s}
+@keyframes dn-point{0%,60%,100%{opacity:.2}30%{opacity:1}}
+
+/* ---- Indicateur compact (version petite taille) ---- */
+.dn-mini{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.dn-mini svg{height:var(--h,24px);width:auto;fill:var(--sym);overflow:visible;shape-rendering:geometricPrecision}
+@keyframes dn-pulse{0%,100%{opacity:.25}40%{opacity:1}}
+.btnload{display:inline-flex;align-items:center;gap:8px;background:var(--sym);color:#fff;border:0;font-weight:600}
+:root[data-theme="dark"] .btnload{color:#0D0D0D}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btnload{color:#0D0D0D}}
+.btnload .dn-mini{color:inherit}
+.btnload .dn-mini svg{fill:currentColor}
+
+/* ---- Mouvement réduit : rien ne bouge, simple pulsation douce ---- */
+@media (prefers-reduced-motion:reduce){
+ .dn-loader circle,.dn-mini circle{animation:dn-pulse 2s ease-in-out infinite}
+ .dn-label i{animation:none;opacity:1}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Ça tourbillonne…</h1>
+<p class="lead">Animation de chargement de Densitron : les bulles arrivent en tournant et forment le tourbillon, le bras du haut lance ses trois bulles, puis elles montent pendant que le tourbillon est aspiré au centre. Deux formats, qui suivent le mode clair ou sombre, et une version sans mouvement pour les personnes qui l’ont demandé dans leur système.</p>
+<div class="toolbar" role="group" aria-label="Thème de l’aperçu">
+<button data-t="auto" aria-pressed="true">Auto</button><button data-t="light" aria-pressed="false">Clair</button><button data-t="dark" aria-pressed="false">Sombre</button>
+</div>
+<div class="grid">
+<section class="card"><h2>Chargement de l’application</h2><p>À l’ouverture, pendant la lecture des recettes sur le Nextcloud.</p>
+<div class="stage"><div class="dn-loader" role="status" aria-live="polite"><svg id="grand" viewBox="24 34 208 187" aria-hidden="true"></svg><span class="dn-label">Ça tourbillonne<i>.</i><i>.</i><i>.</i></span></div></div></section>
+<section class="card"><h2>Indicateur compact</h2><p>Dans une ligne, un bouton ou une zone qui se met à jour. Utilise la version petite taille du symbole.</p>
+<div class="stage" style="flex-direction:column;gap:18px">
+<span class="dn-mini" role="status"><svg class="mini" viewBox="28 24 200 208" aria-hidden="true"></svg>Calcul de l’amertume…</span>
+<button class="btnload" type="button"><span class="dn-mini"><svg class="mini" viewBox="28 24 200 208" aria-hidden="true" style="--h:18px"></svg></span>Enregistrement sur le Nextcloud…</button>
+</div></section>
+</div>
+</main>
+<script>
+const CORPS=[[127.8, 127.1, 12.5], [143.5, 149.0, 9.0], [127.0, 159.7, 8.2], [108.7, 159.7, 7.6], [93.3, 152.1, 7.1], [82.4, 140.1, 6.7], [76.2, 125.9, 6.3], [74.3, 111.3, 6.0], [76.0, 97.4, 5.7], [80.5, 84.7, 5.4], [87.1, 73.6, 5.1], [95.3, 64.3, 4.9], [104.6, 56.7, 4.6], [114.5, 50.9, 4.4], [124.8, 46.7, 4.2], [135.1, 43.9, 4.0], [145.3, 42.5, 3.8], [155.2, 42.2, 3.7], [164.7, 43.0, 3.5], [173.8, 44.6, 3.3], [182.3, 46.9, 3.1], [101.0, 129.7, 9.0], [100.0, 110.1, 8.2], [109.1, 94.2, 7.6], [123.4, 84.6, 7.1], [139.3, 81.2, 6.7], [154.6, 82.9, 6.3], [168.2, 88.5, 6.0], [179.5, 97.0, 5.7], [188.2, 107.2, 5.4], [194.5, 118.5, 5.1], [198.5, 130.3, 4.9], [200.4, 142.1, 4.6], [200.4, 153.6, 4.4], [199.0, 164.6, 4.2], [196.2, 174.9, 4.0], [192.3, 184.5, 3.8], [187.6, 193.2, 3.7], [182.2, 201.1, 3.5], [176.3, 208.1, 3.3], [170.0, 214.3, 3.1], [139.0, 102.5, 9.0], [156.5, 111.4, 8.2], [165.7, 127.3, 7.6], [166.8, 144.4, 7.1], [161.9, 159.9, 6.7], [152.7, 172.3, 6.3], [141.0, 181.3, 6.0], [128.0, 186.8, 5.7], [114.8, 189.3, 5.4], [101.9, 189.1, 5.1], [89.7, 186.6, 4.9], [78.6, 182.4, 4.6], [68.6, 176.7, 4.4], [59.8, 169.9, 4.2], [52.2, 162.3, 4.0], [45.9, 154.2, 3.8], [40.7, 145.7, 3.7], [36.6, 137.1, 3.5], [33.4, 128.5, 3.3], [31.2, 119.9, 3.1]];
+const ESC=[[202.1, 53.7, 4.6], [213.6, 60.3, 3.5], [225.3, 60.0, 2.6]];
+const PETIT=[[139.7, 122.0, 22.0], [168.8, 162.7, 18.0], [132.4, 183.6, 15.9], [94.3, 179.0, 14.4], [65.2, 158.5, 13.2], [47.7, 130.1, 12.1], [41.1, 99.4, 11.3], [89.9, 126.8, 18.0], [90.0, 84.9, 15.9], [113.0, 54.2, 14.4], [145.3, 39.2, 13.2], [178.6, 38.3, 12.1], [208.5, 47.9, 11.3], [160.4, 76.5, 18.0], [196.7, 97.5, 15.9], [211.8, 132.8, 14.4], [208.5, 168.2, 13.2], [192.7, 197.5, 12.1], [169.4, 218.6, 11.3]];
+const NS='http://www.w3.org/2000/svg';
+// Le tourbillon tourne dans le sens inverse des aiguilles d'une montre (spin négatif).
+// Chaque bulle tourne sur son propre cercle autour du noyau : elle arrive en tournant jusqu'à sa place,
+// du centre vers le bord, puis repart en tournant, aspirée vers le centre, dans le même ordre. À un rayon
+// donné, les trois bras sont à un tiers de tour l'un de l'autre et une bulle ne fait qu'un sixième de tour :
+// une bulle en mouvement ne croise jamais une bulle posée. Les trois bulles échappées sortent du bout du
+// bras du haut, puis montent tout droit à la fin du cycle. L'animation change directement la position et le rayon des
+// cercles (aucune transformation CSS) pour que le dessin reste net, même en tout petit.
+const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const easeOut=x=>1-Math.pow(1-x,3), easeIn=x=>x*x*x;
+const loops=[];
+function rond(svg,x,y,r){const c=document.createElementNS(NS,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',reduce?r:0);svg.appendChild(c);return c;}
+function tourbillon(svg,corps,esc,P){
+  const [cx,cy]=corps[0];
+  const polaires=corps.map(([x,y,r])=>({x,y,r,rho:Math.hypot(x-cx,y-cy),th:Math.atan2(y-cy,x-cx)})).sort((a,b)=>a.rho-b.rho);
+  const n=polaires.length;
+  polaires.forEach((b,i)=>{
+    b.c=rond(svg,b.x,b.y,b.r); if(reduce) return;
+    const k=n>1?i/(n-1):0;
+    Object.assign(b,{cx,cy,a:k*P.inSpread,b2:k*P.inSpread+P.inDur,o:P.holdAt+k*P.outSpread,e:P.holdAt+k*P.outSpread+P.outDur,P,type:'corps'});
+    loops.push(b);
+  });
+  if(!esc.length) return;
+  // le bout du bras qui lance : la bulle du corps la plus proche de la première bulle échappée
+  const bout=polaires.reduce((m,b)=>Math.hypot(b.x-esc[0][0],b.y-esc[0][1])<Math.hypot(m.x-esc[0][0],m.y-esc[0][1])?b:m);
+  esc.forEach(([x,y,r],i)=>{
+    const c=rond(svg,x,y,r); if(reduce) return;
+    const a=P.inSpread+P.inDur*0.4+i*110, o=P.holdAt-60+i*70;
+    const dx=x-bout.x, dy=y-bout.y, l=Math.hypot(dx,dy);
+    loops.push({c,x,y,r,a,b2:a+P.inDur,o,e:o+P.outDur,P,type:'esc',bx:bout.x,by:bout.y,ux:dx/l,uy:dy/l});
+  });
+}
+function frame(now){
+  for(const s of loops){
+    const P=s.P, t=now%P.cycle; let x=s.x, y=s.y, r=s.r;
+    if(t<s.a||t>=s.e){ r=0; }
+    else if(t<s.b2){ const p=easeOut((t-s.a)/(s.b2-s.a)); r=s.r*p;
+      if(s.type==='corps'){ const th=s.th-P.spin*(1-p); x=s.cx+s.rho*Math.cos(th); y=s.cy+s.rho*Math.sin(th); }
+      else { x=s.bx+(s.x-s.bx)*p; y=s.by+(s.y-s.by)*p; } }
+    else if(t<s.o){ /* forme complète : valeurs exactes */ }
+    else { const p=easeIn((t-s.o)/(s.e-s.o)); r=s.r*(1-p);
+      if(s.type==='corps'){ const th=s.th+P.spin*p, rho=s.rho*(1-P.suck*p); x=s.cx+rho*Math.cos(th); y=s.cy+rho*Math.sin(th); }
+      else { y=s.y-P.lift*p; } }  /* les bulles échappées montent tout droit */
+    s.c.setAttribute('cx',x.toFixed(2)); s.c.setAttribute('cy',y.toFixed(2)); s.c.setAttribute('r',Math.max(0,r).toFixed(2));
+  }
+  requestAnimationFrame(frame);
+}
+tourbillon(document.getElementById('grand'),CORPS,ESC,{cycle:3600,inSpread:1100,inDur:600,holdAt:2300,outSpread:650,outDur:520,spin:-1.05,suck:.45,lift:60});
+document.querySelectorAll('svg.mini').forEach(s=>tourbillon(s,PETIT,[],{cycle:2700,inSpread:600,inDur:380,holdAt:1700,outSpread:420,outDur:340,spin:-1.05,suck:.45,lift:0}));
+if(!reduce) requestAnimationFrame(frame);
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+</script>
+</body>
+</html>

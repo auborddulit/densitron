@@ -1,0 +1,474 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// La synchronisation avec le Nextcloud, jouée contre un faux Nextcloud en mémoire (essais-nextcloud.ts), qui tient les
+// règles d'ETag de WebDAV. Chaque essai suit une ligne du tableau du cahier (« Stockage sur Nextcloud »).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { changerNom } from "../recettes/edition.ts";
+import { exemple } from "../recettes/essais.ts";
+import { changerStatut, texteDuFichier, type FichierRecette } from "../recettes/fichiers.ts";
+import { FauxNextcloud } from "./essais-nextcloud.ts";
+import { attendEnvoi, renommerDansLEtat, resoudreConflit, retraitEnMasse, supprimerDansLEtat, synchroniser, type EtatSynchro, type Magasin, type OptionsSynchro } from "./synchro.ts";
+import { ErreurNextcloud, type Transport } from "./transport.ts";
+
+const O: OptionsSynchro = { dossier: "Brassage", appareil: "téléphone", aujourdhui: "2026-12-03" };
+const R = "Brassage/recettes";
+
+function magasin(fichiers: FichierRecette[]): Magasin & { etat: EtatSynchro } {
+  const m = {
+    etat: { fichiers, suivis: {}, conflits: [] } as EtatSynchro,
+    lire: () => m.etat,
+    modifier: (f: (e: EtatSynchro) => EtatSynchro) => { m.etat = f(m.etat); },
+  };
+  return m;
+}
+const stout = (): FichierRecette => ({ fichier: "oatmeal-stout-91bc-v2.beerjson", statut: "test", recette: exemple("oatmeal-stout") });
+const ipa = (): FichierRecette => ({ fichier: "west-coast-ipa-4f20-v3.beerjson", statut: "production", recette: exemple("west-coast-ipa") });
+const modifierIci = (m: Magasin, nom: string, nouveauNom: string) => m.modifier((e) => ({
+  ...e,
+  fichiers: e.fichiers.map((f) => (f.fichier === nom ? { ...f, recette: changerNom(nouveauNom)(f.recette) } : f)),
+  suivis: { ...e.suivis, [nom]: { ...e.suivis[nom]!, aEnvoyer: true } },
+}));
+const nomSurLeServeur = (nc: FauxNextcloud, chemin: string) => (JSON.parse(nc.fichiers.get(chemin)!.contenu) as { beerjson: { recipes: { name: string }[] } }).beerjson.recipes[0]!.name;
+
+test("première synchronisation : les dossiers sont créés et chaque fichier part dans le dossier de son statut, sans rien écraser", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.envoyees, 2);
+  assert.ok(["Brassage", R, `${R}/brouillons`, `${R}/essais`, `${R}/production`, `${R}/archives`].every((d) => nc.dossiers.has(d)));
+  assert.equal(nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)?.contenu, texteDuFichier(exemple("oatmeal-stout")));
+  assert.ok(nc.fichiers.has(`${R}/production/west-coast-ipa-4f20-v3.beerjson`));
+  assert.ok(nc.journal.filter((l) => l.startsWith("PUT")).length === 2);
+  assert.deepEqual(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"], { distant: { statut: "test", etag: nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)!.etag }, aEnvoyer: false });
+  assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)), "plus rien à envoyer");
+  // La suivante ne fait que lister les quatre dossiers.
+  nc.journal = [];
+  const r2 = await synchroniser(nc, m, O);
+  assert.deepEqual([r2.envoyees, r2.recues], [0, 0]);
+  assert.deepEqual(nc.journal.map((l) => l.split(" ")[0]), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND"]);
+});
+
+test("modification, fichier inchangé ailleurs : PUT avec If-Match, nouvel ETag gardé", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout()]);
+  await synchroniser(nc, m, O);
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Stout du dimanche");
+  assert.ok(attendEnvoi(m.etat, m.etat.fichiers[0]!));
+  await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Stout du dimanche");
+  assert.equal(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"]?.distant?.etag, nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)!.etag);
+  assert.equal(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"]?.aEnvoyer, false);
+});
+
+test("changer de statut déplace le fichier d'un dossier à l'autre sur le Nextcloud (MOVE)", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(nc, m, O);
+  m.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, "west-coast-ipa-4f20-v3.beerjson", "archivee").tous }));
+  await synchroniser(nc, m, O);
+  assert.ok(nc.journal.some((l) => l.startsWith("MOVE Brassage/recettes/production/west-coast-ipa-4f20-v3.beerjson → Brassage/recettes/archives/")));
+  assert.ok(nc.fichiers.has(`${R}/archives/west-coast-ipa-4f20-v3.beerjson`));
+  assert.ok(!nc.fichiers.has(`${R}/production/west-coast-ipa-4f20-v3.beerjson`));
+  assert.equal(m.etat.suivis["west-coast-ipa-4f20-v3.beerjson"]?.distant?.statut, "archivee");
+});
+
+test("changé ailleurs, rien à envoyer ici : l'appareil prend la nouvelle version ; déplacé ailleurs : il suit", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.ecrireAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`, texteDuFichier(changerNom("Stout de l’ordinateur")(exemple("oatmeal-stout"))));
+  nc.deplacerAilleurs(`${R}/production/west-coast-ipa-4f20-v3.beerjson`, `${R}/archives/west-coast-ipa-4f20-v3.beerjson`);
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.recues, 2);
+  assert.equal(m.etat.fichiers.find((f) => f.fichier === "oatmeal-stout-91bc-v2.beerjson")?.recette.name, "Stout de l’ordinateur");
+  assert.equal(m.etat.fichiers.find((f) => f.fichier === "west-coast-ipa-4f20-v3.beerjson")?.statut, "archivee");
+  assert.equal(nc.journal.filter((l) => l.startsWith("PUT") || l.startsWith("MOVE")).length, 2, "rien d'autre n'est envoyé que la première fois");
+});
+
+test("une recette créée ailleurs arrive sur l'appareil ; un fichier illisible est laissé de côté et signalé", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([]);
+  nc.ecrireAilleurs(`${R}/brouillons/blonde-0a7d.beerjson`, texteDuFichier(changerNom("Blonde")(exemple("cascade-pale-ale"))));
+  nc.ecrireAilleurs(`${R}/brouillons/abime.beerjson`, "pas du json");
+  nc.ecrireAilleurs(`${R}/brouillons/notes.txt`, "autre chose");
+  const r = await synchroniser(nc, m, O);
+  assert.deepEqual(m.etat.fichiers.map((f) => [f.fichier, f.statut, f.recette.name]), [["blonde-0a7d.beerjson", "brouillon", "Blonde"]]);
+  assert.deepEqual(r.illisibles, ["abime.beerjson"]);
+});
+
+test("supprimé ailleurs : retiré de l'appareil, sauf s'il a des modifications à envoyer", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.supprimerAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`);
+  nc.supprimerAilleurs(`${R}/production/west-coast-ipa-4f20-v3.beerjson`);
+  modifierIci(m, "west-coast-ipa-4f20-v3.beerjson", "IPA gardée");
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.retirees, 1);
+  assert.deepEqual(m.etat.fichiers.map((f) => f.fichier), ["west-coast-ipa-4f20-v3.beerjson"]);
+  assert.equal(nomSurLeServeur(nc, `${R}/production/west-coast-ipa-4f20-v3.beerjson`), "IPA gardée");
+});
+
+test("modifiée ici et ailleurs : rien n'est écrasé, la version de l'appareil va à côté en copie de conflit, et le conflit attend un choix", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout()]);
+  await synchroniser(nc, m, O);
+  nc.ecrireAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`, texteDuFichier(changerNom("Version de l’ordinateur")(exemple("oatmeal-stout"))));
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Version du téléphone");
+  const r = await synchroniser(nc, m, O);
+  assert.equal(r.conflits, 1);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Version de l’ordinateur", "le Nextcloud n'est pas écrasé");
+  const copie = `${R}/essais/oatmeal-stout-91bc-v2 (conflit téléphone 2026-12-03).beerjson`;
+  assert.equal(nomSurLeServeur(nc, copie), "Version du téléphone");
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version de l’ordinateur");
+  assert.deepEqual(m.etat.conflits.map((c) => [c.fichier, c.copie, c.recette.name, c.appareil]), [["oatmeal-stout-91bc-v2.beerjson", "oatmeal-stout-91bc-v2 (conflit téléphone 2026-12-03).beerjson", "Version du téléphone", "téléphone"]]);
+  // La synchronisation suivante ne recrée pas le conflit.
+  const r2 = await synchroniser(nc, m, O);
+  assert.equal(r2.conflits, 0);
+  assert.equal(m.etat.conflits.length, 1);
+});
+
+async function enConflit() {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout()]);
+  await synchroniser(nc, m, O);
+  nc.ecrireAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`, texteDuFichier(changerNom("Version de l’ordinateur")(exemple("oatmeal-stout"))));
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Version du téléphone");
+  await synchroniser(nc, m, O);
+  return { nc, m, copie: m.etat.conflits[0]!.copie };
+}
+const CHEMIN_COPIE = `${R}/essais/oatmeal-stout-91bc-v2 (conflit téléphone 2026-12-03).beerjson`;
+
+test("régler un conflit : garder celle du Nextcloud met la copie à la corbeille", async () => {
+  const { nc, m, copie } = await enConflit();
+  await resoudreConflit(nc, m, O, copie, "nextcloud");
+  assert.deepEqual(nc.corbeille, [CHEMIN_COPIE]);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Version de l’ordinateur");
+  assert.equal(m.etat.conflits.length, 0);
+});
+
+test("régler un conflit : garder la copie la met à la place du fichier, puis la copie part à la corbeille", async () => {
+  const { nc, m, copie } = await enConflit();
+  await resoudreConflit(nc, m, O, copie, "copie");
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Version du téléphone");
+  assert.equal(m.etat.fichiers[0]?.recette.name, "Version du téléphone");
+  assert.deepEqual(nc.corbeille, [CHEMIN_COPIE]);
+  assert.equal(m.etat.conflits.length, 0);
+  const r = await synchroniser(nc, m, O);
+  assert.deepEqual([r.envoyees, r.recues, r.conflits], [0, 0, 0], "tout est d'accord ensuite");
+});
+
+test("régler un conflit : garder les deux fait de la copie une recette à part, nommée d'après son appareil", async () => {
+  const { nc, m, copie } = await enConflit();
+  await resoudreConflit(nc, m, O, copie, "les-deux");
+  assert.equal(m.etat.fichiers.length, 2);
+  const seconde = m.etat.fichiers.find((f) => f.fichier !== "oatmeal-stout-91bc-v2.beerjson")!;
+  assert.equal(seconde.recette.name, "Version du téléphone (téléphone)");
+  assert.equal(seconde.fichier, "version-du-telephone-telephone.beerjson", "le fichier suit le nom de la recette");
+  assert.ok(nc.fichiers.has(`${R}/essais/${seconde.fichier}`));
+  assert.deepEqual(nc.corbeille, [CHEMIN_COPIE]);
+});
+
+test("une copie de conflit laissée par un autre appareil est relevée ; réglée ailleurs, elle disparaît", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout()]);
+  await synchroniser(nc, m, O);
+  const copie = `${R}/essais/oatmeal-stout-91bc-v2 (conflit ordinateur 2026-12-02).beerjson`;
+  nc.ecrireAilleurs(copie, texteDuFichier(changerNom("Version de l’ordinateur")(exemple("oatmeal-stout"))));
+  await synchroniser(nc, m, O);
+  assert.deepEqual(m.etat.conflits.map((c) => [c.appareil, c.date, c.recette.name]), [["ordinateur", "2026-12-02", "Version de l’ordinateur"]]);
+  nc.supprimerAilleurs(copie);
+  await synchroniser(nc, m, O);
+  assert.equal(m.etat.conflits.length, 0);
+});
+
+test("réseau coupé au milieu : ce qui est parti est noté, le reste attend, la synchronisation suivante termine", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), ipa()]);
+  nc.coupureA = 18; // 16 requêtes pour lister et créer les dossiers, le premier envoi passe, le second non
+  await assert.rejects(synchroniser(nc, m, O), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  const envoyes = m.etat.fichiers.filter((f) => !attendEnvoi(m.etat, f)).length;
+  assert.equal(envoyes, 1);
+  nc.horsLigne = false;
+  nc.coupureA = null;
+  await synchroniser(nc, m, O);
+  assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)));
+  assert.equal(nc.fichiers.size, 2);
+});
+
+test("mot de passe refusé : la synchronisation s'arrête net, rien ne change sur l'appareil", async () => {
+  const nc = new FauxNextcloud();
+  nc.motDePasseRefuse = true;
+  const m = magasin([stout()]);
+  const avant = structuredClone(m.etat);
+  await assert.rejects(synchroniser(nc, m, O), (e) => e instanceof ErreurNextcloud && e.code === "refuse");
+  assert.deepEqual(m.etat, avant);
+});
+
+test("une recette modifiée pendant son envoi reste à envoyer", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout()]);
+  await synchroniser(nc, m, O);
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Première retouche");
+  const requete = nc.requete.bind(nc);
+  nc.requete = async (r) => {
+    const rep = await requete(r);
+    if (r.methode === "PUT") modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Seconde retouche, pendant l’envoi");
+    return rep;
+  };
+  await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Première retouche");
+  assert.equal(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"]?.aEnvoyer, true);
+  nc.requete = requete;
+  await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Seconde retouche, pendant l’envoi");
+});
+
+test("à la racine du Nextcloud, recettes/ se range directement sous les fichiers du compte", async () => {
+  const nc = new FauxNextcloud();
+  await synchroniser(nc, magasin([stout()]), { ...O, dossier: "" });
+  assert.ok(nc.fichiers.has("recettes/essais/oatmeal-stout-91bc-v2.beerjson"));
+});
+
+test("deux appareils : ce que l'un envoie, l'autre le reçoit, statut compris", async () => {
+  const nc = new FauxNextcloud();
+  const tel = magasin([stout()]);
+  const ordi = magasin([]);
+  await synchroniser(nc, tel, O);
+  await synchroniser(nc, ordi, { ...O, appareil: "ordinateur" });
+  assert.deepEqual(ordi.etat.fichiers.map((f) => [f.fichier, f.statut]), [["oatmeal-stout-91bc-v2.beerjson", "test"]]);
+  ordi.modifier((e) => ({ ...e, fichiers: changerStatut(e.fichiers, "oatmeal-stout-91bc-v2.beerjson", "production").tous }));
+  await synchroniser(nc, ordi, { ...O, appareil: "ordinateur" });
+  await synchroniser(nc, tel, O);
+  assert.equal(tel.etat.fichiers[0]?.statut, "production");
+});
+
+test("renommer une recette ici la déplace sur le Nextcloud (MOVE), toutes versions comprises, sans la recréer", async () => {
+  const nc = new FauxNextcloud();
+  const v1: FichierRecette = { fichier: "stout.beerjson", statut: "archivee", recette: exemple("oatmeal-stout") };
+  const v2: FichierRecette = { fichier: "stout-v2.beerjson", statut: "test", recette: exemple("oatmeal-stout") };
+  const m = magasin([v1, v2]);
+  await synchroniser(nc, m, O);
+  m.modifier((e) => renommerDansLEtat(e, new Map([["stout.beerjson", "stout-du-dimanche.beerjson"], ["stout-v2.beerjson", "stout-du-dimanche-v2.beerjson"]])));
+  modifierIci(m, "stout-du-dimanche-v2.beerjson", "Stout du dimanche");
+  assert.equal(m.etat.fichiers.filter((f) => attendEnvoi(m.etat, f)).length, 2, "les deux attendent leur renommage");
+  nc.journal = [];
+  await synchroniser(nc, m, O);
+  assert.deepEqual(nc.journal.filter((l) => !l.startsWith("PROPFIND")), [
+    "MOVE Brassage/recettes/archives/stout.beerjson → Brassage/recettes/archives/stout-du-dimanche.beerjson",
+    "PUT Brassage/recettes/essais/stout-v2.beerjson",
+    "MOVE Brassage/recettes/essais/stout-v2.beerjson → Brassage/recettes/essais/stout-du-dimanche-v2.beerjson",
+  ]);
+  assert.deepEqual([...nc.fichiers.keys()].sort(), [`${R}/archives/stout-du-dimanche.beerjson`, `${R}/essais/stout-du-dimanche-v2.beerjson`]);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/stout-du-dimanche-v2.beerjson`), "Stout du dimanche");
+  assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)));
+  assert.deepEqual(m.etat.fichiers.map((f) => f.fichier), ["stout-du-dimanche.beerjson", "stout-du-dimanche-v2.beerjson"], "rien n'est reçu en double");
+});
+
+test("renommée ici pendant qu'elle changeait ailleurs : conflit à côté, puis renommage ; rien n'est perdu", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([{ fichier: "stout.beerjson", statut: "test", recette: exemple("oatmeal-stout") }]);
+  await synchroniser(nc, m, O);
+  nc.ecrireAilleurs(`${R}/essais/stout.beerjson`, texteDuFichier(changerNom("Stout de l’ordinateur")(exemple("oatmeal-stout"))));
+  m.modifier((e) => renommerDansLEtat(e, new Map([["stout.beerjson", "stout-du-telephone.beerjson"]])));
+  modifierIci(m, "stout-du-telephone.beerjson", "Stout du téléphone");
+  await synchroniser(nc, m, O);
+  assert.deepEqual(m.etat.conflits.map((c) => [c.fichier, c.recette.name]), [["stout-du-telephone.beerjson", "Stout du téléphone"]]);
+  assert.ok(nc.fichiers.has(`${R}/essais/stout-du-telephone.beerjson`), "le fichier est renommé là-bas");
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/stout-du-telephone.beerjson`), "Stout de l’ordinateur", "avec la version du Nextcloud");
+  assert.ok([...nc.fichiers.keys()].some((k) => k.includes("(conflit téléphone")), "la version de l'appareil attend à côté");
+});
+
+test("supprimer une recette : elle part à la corbeille du Nextcloud, et quitte l'autre appareil", async () => {
+  const nc = new FauxNextcloud();
+  const tel = magasin([stout(), ipa()]);
+  await synchroniser(nc, tel, O);
+  const pc = magasin([]);
+  await synchroniser(nc, pc, O);
+  tel.modifier((e) => supprimerDansLEtat(e, "oatmeal-stout-91bc-v2.beerjson"));
+  assert.deepEqual(tel.etat.fichiers.map((f) => f.fichier), ["west-coast-ipa-4f20-v3.beerjson"]);
+  const r = await synchroniser(nc, tel, O);
+  assert.equal(r.supprimees, 1);
+  assert.deepEqual(nc.corbeille, [`${R}/essais/oatmeal-stout-91bc-v2.beerjson`]);
+  assert.deepEqual(tel.etat.supprimes, []);
+  assert.deepEqual(tel.etat.fichiers.map((f) => f.fichier), ["west-coast-ipa-4f20-v3.beerjson"], "elle ne revient pas");
+  await synchroniser(nc, pc, O);
+  assert.deepEqual(pc.etat.fichiers.map((f) => f.fichier), ["west-coast-ipa-4f20-v3.beerjson"]);
+});
+
+test("supprimer une recette modifiée ailleurs entre-temps : elle n'est pas jetée, elle revient", async () => {
+  const nc = new FauxNextcloud();
+  const tel = magasin([stout()]);
+  await synchroniser(nc, tel, O);
+  tel.modifier((e) => supprimerDansLEtat(e, "oatmeal-stout-91bc-v2.beerjson"));
+  const c = `${R}/essais/oatmeal-stout-91bc-v2.beerjson`;
+  nc.ecrireAilleurs(c, texteDuFichier(changerNom("Stout de l’ordinateur")(exemple("oatmeal-stout"))));
+  await synchroniser(nc, tel, O);
+  assert.equal(nc.corbeille.length, 0);
+  assert.equal(tel.etat.fichiers[0]?.recette.name, "Stout de l’ordinateur");
+});
+
+test("supprimer une recette, puis en renommer une autre avant de synchroniser : la suppression part quand même", async () => {
+  const nc = new FauxNextcloud();
+  const tel = magasin([stout(), ipa()]);
+  await synchroniser(nc, tel, O);
+  // Hors connexion : une suppression, puis le renommage d'une autre recette.
+  tel.modifier((e) => supprimerDansLEtat(e, "oatmeal-stout-91bc-v2.beerjson"));
+  tel.modifier((e) => renommerDansLEtat(e, new Map([["west-coast-ipa-4f20-v3.beerjson", "ipa-de-la-cote-v3.beerjson"]])));
+  assert.deepEqual(tel.etat.supprimes?.map((x) => x.nom), ["oatmeal-stout-91bc-v2.beerjson"], "le renommage garde la suppression en attente");
+  const r = await synchroniser(nc, tel, O);
+  assert.equal(r.supprimees, 1);
+  assert.deepEqual(nc.corbeille, [`${R}/essais/oatmeal-stout-91bc-v2.beerjson`]);
+  assert.deepEqual([...nc.fichiers.keys()], [`${R}/production/ipa-de-la-cote-v3.beerjson`]);
+  assert.deepEqual(tel.etat.fichiers.map((f) => f.fichier), ["ipa-de-la-cote-v3.beerjson"], "la recette supprimée ne revient pas");
+});
+
+test("supprimer une recette jamais envoyée : rien ne part sur le Nextcloud", async () => {
+  const nc = new FauxNextcloud();
+  const tel = magasin([stout()]);
+  tel.modifier((e) => supprimerDansLEtat(e, "oatmeal-stout-91bc-v2.beerjson"));
+  assert.deepEqual(tel.etat.supprimes, []);
+  await synchroniser(nc, tel, O);
+  assert.equal(nc.journal.filter((l) => l.startsWith("DELETE") || l.startsWith("PUT")).length, 0);
+});
+
+// ── Garde-fous ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const pale = (): FichierRecette => ({ fichier: "cascade-pale-ale-77aa.beerjson", statut: "test", recette: exemple("cascade-pale-ale") });
+const noms = (m: { etat: EtatSynchro }) => m.etat.fichiers.map((f) => f.fichier).sort();
+
+test("retrait en masse : un dossier de statut disparu, ou au moins deux recettes et plus de la moitié", () => {
+  assert.equal(retraitEnMasse(0, 10, true), false, "rien n'a disparu");
+  assert.equal(retraitEnMasse(1, 10, false), false, "une recette supprimée ailleurs : le cas de tous les jours");
+  assert.equal(retraitEnMasse(1, 1, false), false, "la seule recette, supprimée ailleurs");
+  assert.equal(retraitEnMasse(1, 10, true), true, "son dossier a disparu");
+  assert.equal(retraitEnMasse(2, 4, false), false, "la moitié, pas plus");
+  assert.equal(retraitEnMasse(2, 3, false), true);
+  assert.equal(retraitEnMasse(5, 5, false), true, "toutes");
+});
+
+test("un dossier de statut disparu du Nextcloud : ses recettes restent sur l'appareil, et le rapport les nomme", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), pale(), ipa()]);
+  await synchroniser(nc, m, O);
+  // Ailleurs, le dossier des essais est supprimé (ou déplacé) avec ses deux recettes.
+  nc.supprimerAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`);
+  nc.supprimerAilleurs(`${R}/essais/cascade-pale-ale-77aa.beerjson`);
+  nc.dossiers.delete(`${R}/essais`);
+  const avant = structuredClone(m.etat.suivis);
+  const r = await synchroniser(nc, m, O);
+  assert.deepEqual(r.disparues.sort(), ["cascade-pale-ale-77aa.beerjson", "oatmeal-stout-91bc-v2.beerjson"]);
+  assert.equal(r.retirees, 0);
+  assert.equal(noms(m).length, 3, "rien n'a quitté l'appareil");
+  // Ce que l'appareil sait du Nextcloud n'a pas changé ; les deux recettes sont seulement marquées.
+  assert.deepEqual(m.etat.suivis, { ...avant, "oatmeal-stout-91bc-v2.beerjson": { ...avant["oatmeal-stout-91bc-v2.beerjson"]!, disparue: true }, "cascade-pale-ale-77aa.beerjson": { ...avant["cascade-pale-ale-77aa.beerjson"]!, disparue: true } });
+  assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)), "et rien n'est renvoyé sans qu'on le demande");
+  // La synchronisation suivante le redit, tant que l'utilisateur n'a pas choisi.
+  assert.equal((await synchroniser(nc, m, O)).disparues.length, 2);
+});
+
+test("recettes disparues en masse : « retirer » les retire de l'appareil", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), pale(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.supprimerAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`);
+  nc.supprimerAilleurs(`${R}/essais/cascade-pale-ale-77aa.beerjson`);
+  assert.equal((await synchroniser(nc, m, O)).disparues.length, 2, "deux sur trois : on demande");
+  const r = await synchroniser(nc, m, { ...O, disparues: "retirer" });
+  assert.deepEqual([r.retirees, r.disparues.length], [2, 0]);
+  assert.deepEqual(noms(m), ["west-coast-ipa-4f20-v3.beerjson"]);
+  assert.deepEqual(Object.keys(m.etat.suivis), ["west-coast-ipa-4f20-v3.beerjson"]);
+});
+
+test("recettes disparues en masse : « renvoyer » les remet sur le Nextcloud, dans leur dossier recréé", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), pale(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.supprimerAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`);
+  nc.supprimerAilleurs(`${R}/essais/cascade-pale-ale-77aa.beerjson`);
+  nc.dossiers.delete(`${R}/essais`);
+  await synchroniser(nc, m, O);
+  const r = await synchroniser(nc, m, { ...O, disparues: "renvoyer" });
+  assert.deepEqual([r.envoyees, r.retirees, r.disparues.length], [2, 0, 0]);
+  assert.equal(nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)?.contenu, texteDuFichier(exemple("oatmeal-stout")));
+  assert.ok(nc.fichiers.has(`${R}/essais/cascade-pale-ale-77aa.beerjson`));
+  assert.equal(noms(m).length, 3);
+  assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)));
+  assert.equal((await synchroniser(nc, m, O)).disparues.length, 0, "tout est de nouveau en ordre");
+});
+
+test("une recette disparue en masse, puis modifiée ici, repart sur le Nextcloud ; l'autre attend toujours qu'on choisisse", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), pale(), ipa()]);
+  await synchroniser(nc, m, O);
+  nc.supprimerAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`);
+  nc.supprimerAilleurs(`${R}/essais/cascade-pale-ale-77aa.beerjson`);
+  await synchroniser(nc, m, O);
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Stout gardé");
+  const r = await synchroniser(nc, m, O);
+  assert.equal(nomSurLeServeur(nc, `${R}/essais/oatmeal-stout-91bc-v2.beerjson`), "Stout gardé");
+  // Il n'en reste qu'une de disparue sur trois, mais elle était déjà en attente : elle n'est pas retirée en silence.
+  assert.deepEqual([r.disparues, r.retirees], [["cascade-pale-ale-77aa.beerjson"], 0]);
+  assert.equal(noms(m).length, 3);
+  assert.equal(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"]?.disparue, undefined, "celle qui est repartie n'attend plus");
+});
+
+test("une recette disparue en masse qui reparaît sur le Nextcloud n'attend plus rien", async () => {
+  const nc = new FauxNextcloud();
+  const m = magasin([stout(), pale(), ipa()]);
+  await synchroniser(nc, m, O);
+  const texte = nc.fichiers.get(`${R}/essais/cascade-pale-ale-77aa.beerjson`)!.contenu;
+  nc.supprimerAilleurs(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`);
+  nc.supprimerAilleurs(`${R}/essais/cascade-pale-ale-77aa.beerjson`);
+  await synchroniser(nc, m, O);
+  // Ailleurs, on la récupère de la corbeille.
+  nc.ecrireAilleurs(`${R}/essais/cascade-pale-ale-77aa.beerjson`, texte);
+  const r = await synchroniser(nc, m, O);
+  assert.deepEqual(r.disparues, ["oatmeal-stout-91bc-v2.beerjson"]);
+  assert.equal(m.etat.suivis["cascade-pale-ale-77aa.beerjson"]?.disparue, undefined);
+  assert.ok(!attendEnvoi(m.etat, m.etat.fichiers.find((f) => f.fichier === "cascade-pale-ale-77aa.beerjson")!));
+});
+
+/** Un Nextcloud qui ne donne aucun ETag : ni dans ses listes, ni dans ses réponses. */
+const sansEtag = (nc: FauxNextcloud): Transport => ({
+  requete: async (r) => {
+    const x = await nc.requete({ ...r, enTetes: (r.enTetes ?? []).filter(([n]) => n.toLowerCase() !== "if-match") });
+    return { ...x, enTetes: x.enTetes.filter(([n]) => !/etag/i.test(n)), corps: r.methode === "PROPFIND" ? x.corps.replace(/<d:getetag>[^<]*<\/d:getetag>/g, "") : x.corps };
+  },
+});
+
+test("sans ETag, une recette changée ici et ailleurs n'est pas écrasée : la version de l'appareil va à côté", async () => {
+  const nc = new FauxNextcloud();
+  const t = sansEtag(nc);
+  const m = magasin([stout()]);
+  await synchroniser(t, m, O);
+  const c = `${R}/essais/oatmeal-stout-91bc-v2.beerjson`;
+  assert.equal(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"]?.distant?.etag, null, "l'appareil ne connaît aucun ETag");
+  nc.ecrireAilleurs(c, texteDuFichier(changerNom("Stout de l’ordinateur")(exemple("oatmeal-stout"))));
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Stout du téléphone");
+  nc.journal = [];
+  const r = await synchroniser(t, m, O);
+  assert.equal(nomSurLeServeur(nc, c), "Stout de l’ordinateur", "la version du Nextcloud est intacte");
+  assert.ok(!nc.journal.includes(`PUT ${c}`), "aucun envoi par-dessus");
+  assert.equal(r.conflits, 1);
+  assert.deepEqual(m.etat.conflits.map((x) => x.recette.name), ["Stout du téléphone"]);
+  assert.ok([...nc.fichiers.keys()].some((k) => k.includes("(conflit téléphone")), "la version de l'appareil attend à côté");
+});
+
+test("sans ETag, le même changement fait ici et ailleurs ne s'envoie pas, et ne fait pas de conflit", async () => {
+  const nc = new FauxNextcloud();
+  const t = sansEtag(nc);
+  const m = magasin([stout(), ipa()]);
+  await synchroniser(t, m, O);
+  // Le même changement fait des deux côtés : rien à envoyer.
+  const c = `${R}/essais/oatmeal-stout-91bc-v2.beerjson`;
+  modifierIci(m, "oatmeal-stout-91bc-v2.beerjson", "Stout du dimanche");
+  nc.ecrireAilleurs(c, texteDuFichier(changerNom("Stout du dimanche")(exemple("oatmeal-stout"))));
+  nc.journal = [];
+  await synchroniser(t, m, O);
+  assert.ok(!nc.journal.some((l) => l.startsWith("PUT")), "aucun envoi");
+  assert.equal(m.etat.conflits.length, 0);
+  assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)));
+});

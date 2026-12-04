@@ -1,0 +1,161 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later --><html lang="fr"><head><meta charset="utf-8"><title>Densitron — design tokens</title><style>
+/* Densitron — design tokens (CSS)
+   Source unique des couleurs, typographies, espacements et arrondis de l'interface.
+   Préfixe --dn- pour éviter les collisions. Mode sombre automatique (préférence système),
+   forçable avec <html data-theme="light"> ou <html data-theme="dark">. */
+
+:root {
+  color-scheme: light dark;
+  /* Marque : couleurs du logo, à ne pas modifier */
+  --dn-brand-taupe: #CBB8A7;
+  --dn-brand-taupe-deep: #6B5A4C;
+  --dn-brand-black: #000000;
+  --dn-brand-white: #FFFFFF;
+
+  /* Interface — mode clair */
+  --dn-bg: #F7F7F7;
+  --dn-card: #FFFFFF;
+  --dn-soft: #ECECEC;
+  --dn-line: #DCDCDC;
+  --dn-ink: #1A1A1A;
+  --dn-ink-2: #5A5A5A;
+  --dn-accent: #6B5A4C;
+  --dn-on-accent: #FFFFFF;
+  --dn-brand-symbol: #6B5A4C;
+  --dn-good: #245A2F;
+  --dn-good-bg: #DCEFE0;
+  --dn-warn: #8F3F08;
+  --dn-warn-bg: #FBE6D8;
+  --dn-bad: #A02A25;
+  --dn-bad-bg: #F8DCDA;
+  --dn-accent-bg: #EEE7E1;
+  --dn-chart-1: #6B5A4C;
+  --dn-chart-2: #4A4A4A;
+  --dn-chart-3: #52605A;
+  --dn-chart-4: #7C4A9C;
+  --dn-chart-5: #B0413E;
+  --dn-chart-6: #B86E08;
+
+  /* Typographie */
+  --dn-font-ui: 'Schibsted Grotesk', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --dn-font-display: 'Zilla Slab', Georgia, 'Times New Roman', serif;
+  --dn-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --dn-text-xs: 11px;
+  --dn-text-sm: 12px;
+  --dn-text-md: 13px;
+  --dn-text-base: 15px;
+  --dn-text-lg: 18px;
+  --dn-text-xl: 24px;
+  --dn-weight-regular: 400;
+  --dn-weight-medium: 500;
+  --dn-weight-semibold: 600;
+  --dn-weight-bold: 700;
+  --dn-leading-tight: 1.2;
+  --dn-leading-base: 1.45;
+
+  /* Espacements (échelle) */
+  --dn-space-1: 2px;
+  --dn-space-2: 4px;
+  --dn-space-3: 6px;
+  --dn-space-4: 8px;
+  --dn-space-5: 10px;
+  --dn-space-6: 12px;
+  --dn-space-7: 16px;
+  --dn-space-8: 20px;
+  --dn-space-9: 24px;
+  --dn-space-10: 32px;
+
+  /* Arrondis */
+  --dn-radius-xs: 4px;
+  --dn-radius-sm: 8px;
+  --dn-radius-md: 10px;
+  --dn-radius-lg: 12px;
+  --dn-radius-pill: 999px;
+
+  /* Divers */
+  --dn-touch-min: 44px;
+  --dn-focus-ring: 0 0 0 2px var(--dn-accent);
+  --dn-nav-indicator: inset 3px 0 0 var(--dn-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --dn-bg: #0B0B0B;
+    --dn-card: #161616;
+    --dn-soft: #1F1F1F;
+    --dn-line: #2E2E2E;
+    --dn-ink: #EDEDED;
+    --dn-ink-2: #A8A8A8;
+    --dn-accent: #CBB8A7;
+    --dn-on-accent: #0D0D0D;
+    --dn-brand-symbol: #CBB8A7;
+    --dn-good: #8FD39B;
+    --dn-good-bg: #1C3324;
+    --dn-warn: #F0A066;
+    --dn-warn-bg: #3B2210;
+    --dn-bad: #F28D87;
+    --dn-bad-bg: #3D1B19;
+    --dn-accent-bg: #2B241E;
+    --dn-chart-1: #CBB8A7;
+    --dn-chart-2: #B9B9B9;
+    --dn-chart-3: #A2B0A8;
+    --dn-chart-4: #C7A0E3;
+    --dn-chart-5: #E8847F;
+    --dn-chart-6: #F2A31B;
+  }
+}
+
+:root[data-theme="dark"] {
+  --dn-bg: #0B0B0B;
+  --dn-card: #161616;
+  --dn-soft: #1F1F1F;
+  --dn-line: #2E2E2E;
+  --dn-ink: #EDEDED;
+  --dn-ink-2: #A8A8A8;
+  --dn-accent: #CBB8A7;
+  --dn-on-accent: #0D0D0D;
+  --dn-brand-symbol: #CBB8A7;
+  --dn-good: #8FD39B;
+  --dn-good-bg: #1C3324;
+  --dn-warn: #F0A066;
+  --dn-warn-bg: #3B2210;
+  --dn-bad: #F28D87;
+  --dn-bad-bg: #3D1B19;
+  --dn-accent-bg: #2B241E;
+  --dn-chart-1: #CBB8A7;
+  --dn-chart-2: #B9B9B9;
+  --dn-chart-3: #A2B0A8;
+  --dn-chart-4: #C7A0E3;
+  --dn-chart-5: #E8847F;
+  --dn-chart-6: #F2A31B;
+}
+
+.dark{--dn-bg:#0B0B0B;--dn-card:#161616;--dn-soft:#1F1F1F;--dn-line:#2E2E2E;--dn-ink:#EDEDED;--dn-ink-2:#A8A8A8;--dn-accent:#CBB8A7;--dn-on-accent:#0D0D0D;--dn-brand-symbol:#CBB8A7;--dn-good:#8FD39B;--dn-good-bg:#1C3324;--dn-warn:#F0A066;--dn-warn-bg:#3B2210;--dn-bad:#F28D87;--dn-bad-bg:#3D1B19;--dn-accent-bg:#2B241E;--dn-chart-1:#CBB8A7;--dn-chart-2:#B9B9B9;--dn-chart-3:#A2B0A8;--dn-chart-4:#C7A0E3;--dn-chart-5:#E8847F;--dn-chart-6:#F2A31B;}
+body{margin:0;font-family:var(--dn-font-ui);background:#e9e9e6;color:#111;padding:24px}
+h1{font-family:var(--dn-font-display);font-size:28px;margin:0 0 4px} .sub{color:#555;margin:0 0 20px}
+.row{display:flex;gap:20px} .p{flex:1;background:var(--dn-bg);color:var(--dn-ink);border-radius:var(--dn-radius-lg);padding:var(--dn-space-8)}
+.p h2{margin:0 0 12px;font-size:var(--dn-text-lg)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--dn-space-4)}
+.sw{display:flex;align-items:center;gap:8px;font-size:var(--dn-text-sm)} .sw i{width:26px;height:26px;border-radius:var(--dn-radius-sm);border:1px solid var(--dn-line);flex:none}
+.sw b{font-weight:600} .sw code{color:var(--dn-ink-2);font-size:var(--dn-text-xs)}
+.demo{margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{background:var(--dn-accent);color:var(--dn-on-accent);border:0;border-radius:var(--dn-radius-sm);padding:8px 14px;font:600 var(--dn-text-md) var(--dn-font-ui)}
+.btn2{background:var(--dn-card);color:var(--dn-ink);border:1px solid var(--dn-line);border-radius:var(--dn-radius-sm);padding:8px 14px;font:600 var(--dn-text-md) var(--dn-font-ui)}
+.tag{border-radius:var(--dn-radius-pill);padding:3px 10px;font-size:var(--dn-text-sm);font-weight:600}
+.good{background:var(--dn-good-bg);color:var(--dn-good)} .warn{background:var(--dn-warn-bg);color:var(--dn-warn)} .bad{background:var(--dn-bad-bg);color:var(--dn-bad)}
+.scale{margin-top:20px;background:#fff;border-radius:12px;padding:20px;display:flex;gap:40px;flex-wrap:wrap}
+.scale div{font-size:13px} .bar{background:#6B5A4C;height:12px;display:inline-block;vertical-align:middle;margin-right:8px}
+.rad{display:inline-block;width:40px;height:40px;background:#ECECEC;border:1px solid #ccc;margin-right:8px;vertical-align:middle}
+</style></head><body>
+<h1>Densitron — design tokens</h1><p class="sub">Couleurs d'interface en mode clair et sombre, avec les états. Les variables sont dans tokens.css (préfixe --dn-).</p>
+<div class="row"><section class="p "><h2>Mode clair</h2><div class="grid"><div class="sw"><i style="background:var(--dn-bg)"></i><b>bg</b><code>#F7F7F7</code></div><div class="sw"><i style="background:var(--dn-card)"></i><b>card</b><code>#FFFFFF</code></div><div class="sw"><i style="background:var(--dn-soft)"></i><b>soft</b><code>#ECECEC</code></div><div class="sw"><i style="background:var(--dn-line)"></i><b>line</b><code>#DCDCDC</code></div><div class="sw"><i style="background:var(--dn-ink)"></i><b>ink</b><code>#1A1A1A</code></div><div class="sw"><i style="background:var(--dn-ink-2)"></i><b>ink-2</b><code>#5A5A5A</code></div><div class="sw"><i style="background:var(--dn-accent)"></i><b>accent</b><code>#6B5A4C</code></div><div class="sw"><i style="background:var(--dn-on-accent)"></i><b>on-accent</b><code>#FFFFFF</code></div><div class="sw"><i style="background:var(--dn-brand-symbol)"></i><b>brand-symbol</b><code>#6B5A4C</code></div><div class="sw"><i style="background:var(--dn-good)"></i><b>good</b><code>#245A2F</code></div><div class="sw"><i style="background:var(--dn-good-bg)"></i><b>good-bg</b><code>#DCEFE0</code></div><div class="sw"><i style="background:var(--dn-warn)"></i><b>warn</b><code>#8F3F08</code></div><div class="sw"><i style="background:var(--dn-warn-bg)"></i><b>warn-bg</b><code>#FBE6D8</code></div><div class="sw"><i style="background:var(--dn-bad)"></i><b>bad</b><code>#A02A25</code></div><div class="sw"><i style="background:var(--dn-bad-bg)"></i><b>bad-bg</b><code>#F8DCDA</code></div><div class="sw"><i style="background:var(--dn-accent-bg)"></i><b>accent-bg</b><code>#EEE7E1</code></div><div class="sw"><i style="background:var(--dn-chart-1)"></i><b>chart-1</b><code>#6B5A4C</code></div><div class="sw"><i style="background:var(--dn-chart-2)"></i><b>chart-2</b><code>#4A4A4A</code></div><div class="sw"><i style="background:var(--dn-chart-3)"></i><b>chart-3</b><code>#52605A</code></div><div class="sw"><i style="background:var(--dn-chart-4)"></i><b>chart-4</b><code>#7C4A9C</code></div><div class="sw"><i style="background:var(--dn-chart-5)"></i><b>chart-5</b><code>#B0413E</code></div><div class="sw"><i style="background:var(--dn-chart-6)"></i><b>chart-6</b><code>#B86E08</code></div></div>
+<div class="demo"><button class="btn">Bouton principal</button><button class="btn2">Secondaire</button>
+<span class="tag good">Conforme</span><span class="tag warn">À surveiller</span><span class="tag bad">Bloquant</span></div></section><section class="p dark"><h2>Mode sombre</h2><div class="grid"><div class="sw"><i style="background:var(--dn-bg)"></i><b>bg</b><code>#0B0B0B</code></div><div class="sw"><i style="background:var(--dn-card)"></i><b>card</b><code>#161616</code></div><div class="sw"><i style="background:var(--dn-soft)"></i><b>soft</b><code>#1F1F1F</code></div><div class="sw"><i style="background:var(--dn-line)"></i><b>line</b><code>#2E2E2E</code></div><div class="sw"><i style="background:var(--dn-ink)"></i><b>ink</b><code>#EDEDED</code></div><div class="sw"><i style="background:var(--dn-ink-2)"></i><b>ink-2</b><code>#A8A8A8</code></div><div class="sw"><i style="background:var(--dn-accent)"></i><b>accent</b><code>#CBB8A7</code></div><div class="sw"><i style="background:var(--dn-on-accent)"></i><b>on-accent</b><code>#0D0D0D</code></div><div class="sw"><i style="background:var(--dn-brand-symbol)"></i><b>brand-symbol</b><code>#CBB8A7</code></div><div class="sw"><i style="background:var(--dn-good)"></i><b>good</b><code>#8FD39B</code></div><div class="sw"><i style="background:var(--dn-good-bg)"></i><b>good-bg</b><code>#1C3324</code></div><div class="sw"><i style="background:var(--dn-warn)"></i><b>warn</b><code>#F0A066</code></div><div class="sw"><i style="background:var(--dn-warn-bg)"></i><b>warn-bg</b><code>#3B2210</code></div><div class="sw"><i style="background:var(--dn-bad)"></i><b>bad</b><code>#F28D87</code></div><div class="sw"><i style="background:var(--dn-bad-bg)"></i><b>bad-bg</b><code>#3D1B19</code></div><div class="sw"><i style="background:var(--dn-accent-bg)"></i><b>accent-bg</b><code>#2B241E</code></div><div class="sw"><i style="background:var(--dn-chart-1)"></i><b>chart-1</b><code>#CBB8A7</code></div><div class="sw"><i style="background:var(--dn-chart-2)"></i><b>chart-2</b><code>#B9B9B9</code></div><div class="sw"><i style="background:var(--dn-chart-3)"></i><b>chart-3</b><code>#A2B0A8</code></div><div class="sw"><i style="background:var(--dn-chart-4)"></i><b>chart-4</b><code>#C7A0E3</code></div><div class="sw"><i style="background:var(--dn-chart-5)"></i><b>chart-5</b><code>#E8847F</code></div><div class="sw"><i style="background:var(--dn-chart-6)"></i><b>chart-6</b><code>#F2A31B</code></div></div>
+<div class="demo"><button class="btn">Bouton principal</button><button class="btn2">Secondaire</button>
+<span class="tag good">Conforme</span><span class="tag warn">À surveiller</span><span class="tag bad">Bloquant</span></div></section></div>
+<div class="scale">
+<div><b>Texte</b><br><div style="font-size:11px">xs · 11px — Recette du jour</div><div style="font-size:12px">sm · 12px — Recette du jour</div><div style="font-size:13px">md · 13px — Recette du jour</div><div style="font-size:15px">base · 15px — Recette du jour</div><div style="font-size:18px">lg · 18px — Recette du jour</div><div style="font-size:24px">xl · 24px — Recette du jour</div></div>
+<div><b>Espacements</b><br><div><span class="bar" style="width:2px"></span>space-1 · 2px</div><div><span class="bar" style="width:4px"></span>space-2 · 4px</div><div><span class="bar" style="width:6px"></span>space-3 · 6px</div><div><span class="bar" style="width:8px"></span>space-4 · 8px</div><div><span class="bar" style="width:10px"></span>space-5 · 10px</div><div><span class="bar" style="width:12px"></span>space-6 · 12px</div><div><span class="bar" style="width:16px"></span>space-7 · 16px</div><div><span class="bar" style="width:20px"></span>space-8 · 20px</div><div><span class="bar" style="width:24px"></span>space-9 · 24px</div><div><span class="bar" style="width:32px"></span>space-10 · 32px</div></div>
+<div><b>Arrondis</b><br><div style="margin:6px 0"><span class="rad" style="border-radius:4px"></span>xs · 4px</div><div style="margin:6px 0"><span class="rad" style="border-radius:8px"></span>sm · 8px</div><div style="margin:6px 0"><span class="rad" style="border-radius:10px"></span>md · 10px</div><div style="margin:6px 0"><span class="rad" style="border-radius:12px"></span>lg · 12px</div><div style="margin:6px 0"><span class="rad" style="border-radius:999px"></span>pill · 999px</div></div>
+</div></body></html>

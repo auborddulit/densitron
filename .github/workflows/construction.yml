@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Construit l'appli pour Linux (.deb et AppImage) et pour Android (APK de
+# développement), et les dépose en artefacts téléchargeables depuis l'onglet
+# « Actions » de GitHub. Se lance sur chaque demande de fusion, sur main, ou à
+# la main (« Run workflow »).
+
+name: Construction
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Le strict nécessaire : lire le dépôt.
+permissions:
+  contents: read
+
+# Un nouvel envoi sur une demande de fusion arrête la construction d'avant ; sur main, chacune va au bout.
+concurrency:
+  group: construction-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bibliothèques système de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      # Les bibliothèques Rust déjà téléchargées et compilées, tant que Cargo.lock ne change pas.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target
+          key: cargo-linux-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-linux-
+      - run: npm ci
+      # --locked : Cargo.lock tel qu'il est dans le dépôt, sans mise à jour silencieuse d'une bibliothèque.
+      - name: Relecture automatique du Rust (clippy)
+        run: cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - name: Tests de la passerelle Nextcloud (Rust)
+        run: cargo test --locked --lib --manifest-path src-tauri/Cargo.toml
+      - name: Construction Linux
+        run: npx tauri build --bundles deb,appimage -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: densitron-linux
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # Un seul processeur, l'ARM 64 bits des téléphones actuels : l'APK n'emporte pas les trois autres.
+          targets: aarch64-linux-android
+      # Les bibliothèques Rust déjà téléchargées et compilées, tant que Cargo.lock ne change pas.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target
+          key: cargo-android-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-android-
+      - run: npm ci
+      # Le projet Android (src-tauri/gen/android) n'est pas gardé dans le dépôt :
+      # il est recréé ici à chaque construction, à partir de tauri.conf.json,
+      # puis reçoit les icônes de l'appli (src-tauri/icone.json : fond noir, symbole
+      # et version monochrome des icônes à thème). Le NDK est celui que fournit la machine
+      # de GitHub (variable ANDROID_NDK_LATEST_HOME).
+      - name: Projet Android
+        run: |
+          echo "NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          test -d "$NDK_HOME" || { echo "NDK introuvable : $NDK_HOME"; exit 1; }
+          npx tauri android init --ci
+          npx tauri icon src-tauri/icone.json
+      # Version finale signée, si la clé de signature est dans les secrets du dépôt
+      # (ANDROID_CLE_BASE64, ANDROID_CLE_MOT_DE_PASSE, ANDROID_CLE_ALIAS : voir le README).
+      # Sans eux, l'APK de développement, pour ne pas bloquer la construction.
+      - name: Construction Android (ARM 64 bits)
+        env:
+          CLE_BASE64: ${{ secrets.ANDROID_CLE_BASE64 }}
+          CLE_MOT_DE_PASSE: ${{ secrets.ANDROID_CLE_MOT_DE_PASSE }}
+          CLE_ALIAS: ${{ secrets.ANDROID_CLE_ALIAS }}
+        run: |
+          mkdir -p apk
+          if [ -n "$CLE_BASE64" ] && [ -n "$CLE_MOT_DE_PASSE" ] && [ -n "$CLE_ALIAS" ]; then
+            npx tauri android build --apk --target aarch64
+            NON_SIGNE=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
+            test -n "$NON_SIGNE" || { echo "APK de version finale introuvable"; exit 1; }
+            OUTILS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            echo "$CLE_BASE64" | base64 -d > "$RUNNER_TEMP/densitron.jks"
+            "$OUTILS/zipalign" -f -p 4 "$NON_SIGNE" "$RUNNER_TEMP/aligne.apk"
+            "$OUTILS/apksigner" sign --ks "$RUNNER_TEMP/densitron.jks" --ks-key-alias "$CLE_ALIAS" \
+              --ks-pass env:CLE_MOT_DE_PASSE --key-pass env:CLE_MOT_DE_PASSE \
+              --out apk/densitron-arm64.apk "$RUNNER_TEMP/aligne.apk"
+            "$OUTILS/apksigner" verify --print-certs apk/densitron-arm64.apk | head -3
+            rm -f "$RUNNER_TEMP/densitron.jks"
+          else
+            echo "::warning::Pas de clé de signature dans les secrets : APK de développement (plus lourd, non signé pour la diffusion)."
+            npx tauri android build --debug --apk --target aarch64
+            cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)" apk/densitron-arm64-developpement.apk
+          fi
+          ls -l apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: densitron-android
+          path: apk/*.apk
+          if-no-files-found: error

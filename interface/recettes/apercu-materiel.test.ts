@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { apercuDuMateriel } from "./apercu-materiel.ts";
+import { MATERIEL_NEUF } from "./materiel.ts";
+
+test("matériel : l'aperçu en direct dit ce que donne une recette type au volume du fermenteur, et suit la saisie", () => {
+  const a = apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: 20 })!;
+  assert.match(a.titre, /^Pour 20,0 L en fermenteur, avec 4,40 kg de malt pâle/);
+  assert.equal(a.lignes.length, 5);
+  assert.match(a.lignes[0]!, /d’eau d’empâtage/);
+  // Plus de pertes à la chaudière : plus d’eau avant ébullition.
+  const avant = (x: typeof a) => Number(x.lignes[3]!.split(" ")[0]!.replace(",", "."));
+  const pertes = apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: 20, pertesChaudiere: (MATERIEL_NEUF.pertesChaudiere ?? 0) + 3 })!;
+  assert.ok(avant(pertes) > avant(a), `${pertes.lignes[3]} contre ${a.lignes[3]}`);
+  // Sans fermenteur, pas d'aperçu ; une cuve trop petite se dit.
+  assert.equal(apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: null }), null);
+  assert.match(apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: 20, volumeCuveEmpatage: 5 })!.alertes[0] ?? "", /^La cuve d’empâtage-filtration déborde/);
+});

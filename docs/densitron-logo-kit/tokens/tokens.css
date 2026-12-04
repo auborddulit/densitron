@@ -1,0 +1,177 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Densitron — design tokens (CSS)
+   Source unique des couleurs, typographies, espacements et arrondis de l'interface.
+   Préfixe --dn- pour éviter les collisions. Mode sombre automatique (préférence système),
+   forçable avec <html data-theme="light"> ou <html data-theme="dark">. */
+
+:root {
+  color-scheme: light dark;
+  /* Marque : couleurs du logo, à ne pas modifier */
+  --dn-brand-taupe: #CBB8A7;
+  --dn-brand-taupe-deep: #6B5A4C;
+  --dn-brand-black: #000000;
+  --dn-brand-white: #FFFFFF;
+
+  /* Interface — mode clair */
+  --dn-bg: #F7F7F7;
+  --dn-card: #FFFFFF;
+  --dn-soft: #ECECEC;
+  --dn-line: #DCDCDC;
+  --dn-ink: #1A1A1A;
+  --dn-ink-2: #5A5A5A;
+  --dn-accent: #6B5A4C;
+  --dn-on-accent: #FFFFFF;
+  --dn-brand-symbol: #6B5A4C;
+  --dn-good: #245A2F;
+  --dn-good-bg: #DCEFE0;
+  --dn-warn: #8F3F08;
+  --dn-warn-bg: #FBE6D8;
+  --dn-bad: #A02A25;
+  --dn-bad-bg: #F8DCDA;
+  --dn-accent-bg: #EEE7E1;
+  --dn-chart-1: #6B5A4C;
+  --dn-chart-2: #4A4A4A;
+  --dn-chart-3: #52605A;
+  --dn-chart-4: #7C4A9C;
+  --dn-chart-5: #B0413E;
+  --dn-chart-6: #B86E08;
+
+  /* Typographie */
+  --dn-font-ui: 'Schibsted Grotesk', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --dn-font-display: 'Zilla Slab', Georgia, 'Times New Roman', serif;
+  --dn-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --dn-text-xs: 13px; /* 13 px au minimum (liste de relecture, 3 décembre 2026) */
+  --dn-text-sm: 13px;
+  --dn-text-md: 14px;
+  --dn-text-base: 15px;
+  --dn-text-lg: 18px;
+  --dn-text-xl: 24px;
+  --dn-weight-regular: 400;
+  --dn-weight-medium: 500;
+  --dn-weight-semibold: 600;
+  --dn-weight-bold: 700;
+  --dn-leading-tight: 1.2;
+  --dn-leading-base: 1.45;
+
+  /* Espacements (échelle) */
+  --dn-space-1: 2px;
+  --dn-space-2: 4px;
+  --dn-space-3: 6px;
+  --dn-space-4: 8px;
+  --dn-space-5: 10px;
+  --dn-space-6: 12px;
+  --dn-space-7: 16px;
+  --dn-space-8: 20px;
+  --dn-space-9: 24px;
+  --dn-space-10: 32px;
+
+  /* Arrondis */
+  --dn-radius-xs: 4px;
+  --dn-radius-sm: 8px;
+  --dn-radius-md: 10px;
+  --dn-radius-lg: 12px;
+  --dn-radius-pill: 999px;
+
+  /* Divers */
+  --dn-touch-min: 44px;
+  --dn-focus-ring: 0 0 0 2px var(--dn-accent);
+  --dn-nav-indicator: inset 3px 0 0 var(--dn-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --dn-bg: #0B0B0B;
+    --dn-card: #161616;
+    --dn-soft: #1F1F1F;
+    --dn-line: #2E2E2E;
+    --dn-ink: #EDEDED;
+    --dn-ink-2: #A8A8A8;
+    --dn-accent: #CBB8A7;
+    --dn-on-accent: #0D0D0D;
+    --dn-brand-symbol: #CBB8A7;
+    --dn-good: #8FD39B;
+    --dn-good-bg: #1C3324;
+    --dn-warn: #F0A066;
+    --dn-warn-bg: #3B2210;
+    --dn-bad: #F28D87;
+    --dn-bad-bg: #3D1B19;
+    --dn-accent-bg: #2B241E;
+    --dn-chart-1: #CBB8A7;
+    --dn-chart-2: #B9B9B9;
+    --dn-chart-3: #A2B0A8;
+    --dn-chart-4: #C7A0E3;
+    --dn-chart-5: #E8847F;
+    --dn-chart-6: #F2A31B;
+  }
+}
+
+:root[data-theme="dark"] {
+  --dn-bg: #0B0B0B;
+  --dn-card: #161616;
+  --dn-soft: #1F1F1F;
+  --dn-line: #2E2E2E;
+  --dn-ink: #EDEDED;
+  --dn-ink-2: #A8A8A8;
+  --dn-accent: #CBB8A7;
+  --dn-on-accent: #0D0D0D;
+  --dn-brand-symbol: #CBB8A7;
+  --dn-good: #8FD39B;
+  --dn-good-bg: #1C3324;
+  --dn-warn: #F0A066;
+  --dn-warn-bg: #3B2210;
+  --dn-bad: #F28D87;
+  --dn-bad-bg: #3D1B19;
+  --dn-accent-bg: #2B241E;
+  --dn-chart-1: #CBB8A7;
+  --dn-chart-2: #B9B9B9;
+  --dn-chart-3: #A2B0A8;
+  --dn-chart-4: #C7A0E3;
+  --dn-chart-5: #E8847F;
+  --dn-chart-6: #F2A31B;
+}
+
+/* ── Couleurs d'accent réglables (Réglages › Apparence, étape 7) ─────────────────────────────────────────────────
+   Le taupe reste l'accent par défaut et la couleur du logo (--dn-brand-symbol ne change pas). Chaque teinte a sa
+   version claire et sombre ; un essai vérifie le contraste du texte sur l'accent. Ni ambre ni bleu. */
+
+/* Houblon */
+:root[data-accent="houblon"] { --dn-accent: #4E6B3A; --dn-on-accent: #FFFFFF; --dn-accent-bg: #E6EEDF; --dn-chart-1: #4E6B3A; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="houblon"]:not([data-theme="light"]) { --dn-accent: #B5CDA0; --dn-on-accent: #0D0D0D; --dn-accent-bg: #1F2A18; --dn-chart-1: #B5CDA0; }
+}
+:root[data-theme="dark"][data-accent="houblon"] { --dn-accent: #B5CDA0; --dn-on-accent: #0D0D0D; --dn-accent-bg: #1F2A18; --dn-chart-1: #B5CDA0; }
+
+/* Brique */
+:root[data-accent="brique"] { --dn-accent: #8A4B3A; --dn-on-accent: #FFFFFF; --dn-accent-bg: #F3E4DF; --dn-chart-1: #8A4B3A; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="brique"]:not([data-theme="light"]) { --dn-accent: #E0AC9C; --dn-on-accent: #0D0D0D; --dn-accent-bg: #33201A; --dn-chart-1: #E0AC9C; }
+}
+:root[data-theme="dark"][data-accent="brique"] { --dn-accent: #E0AC9C; --dn-on-accent: #0D0D0D; --dn-accent-bg: #33201A; --dn-chart-1: #E0AC9C; }
+
+/* Prune */
+:root[data-accent="prune"] { --dn-accent: #6E4A6B; --dn-on-accent: #FFFFFF; --dn-accent-bg: #F0E5EF; --dn-chart-1: #6E4A6B; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="prune"]:not([data-theme="light"]) { --dn-accent: #D3B2CF; --dn-on-accent: #0D0D0D; --dn-accent-bg: #2C1F2B; --dn-chart-1: #D3B2CF; }
+}
+:root[data-theme="dark"][data-accent="prune"] { --dn-accent: #D3B2CF; --dn-on-accent: #0D0D0D; --dn-accent-bg: #2C1F2B; --dn-chart-1: #D3B2CF; }
+
+/* Lie-de-vin */
+:root[data-accent="lie-de-vin"] { --dn-accent: #7A3445; --dn-on-accent: #FFFFFF; --dn-accent-bg: #F4E3E7; --dn-chart-1: #7A3445; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="lie-de-vin"]:not([data-theme="light"]) { --dn-accent: #E2A3B2; --dn-on-accent: #0D0D0D; --dn-accent-bg: #331820; --dn-chart-1: #E2A3B2; }
+}
+:root[data-theme="dark"][data-accent="lie-de-vin"] { --dn-accent: #E2A3B2; --dn-on-accent: #0D0D0D; --dn-accent-bg: #331820; --dn-chart-1: #E2A3B2; }
+
+/* Ardoise */
+:root[data-accent="ardoise"] { --dn-accent: #4F5658; --dn-on-accent: #FFFFFF; --dn-accent-bg: #E6E8E8; --dn-chart-1: #4F5658; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="ardoise"]:not([data-theme="light"]) { --dn-accent: #BAC1C3; --dn-on-accent: #0D0D0D; --dn-accent-bg: #222627; --dn-chart-1: #BAC1C3; }
+}
+:root[data-theme="dark"][data-accent="ardoise"] { --dn-accent: #BAC1C3; --dn-on-accent: #0D0D0D; --dn-accent-bg: #222627; --dn-chart-1: #BAC1C3; }
+
+/* Les teintes elles-mêmes, pour les pastilles du choix (Réglages › Apparence). */
+:root { --dn-teinte-taupe: #6B5A4C; --dn-teinte-houblon: #4E6B3A; --dn-teinte-brique: #8A4B3A; --dn-teinte-prune: #6E4A6B; --dn-teinte-lie-de-vin: #7A3445; --dn-teinte-ardoise: #4F5658; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --dn-teinte-taupe: #CBB8A7; --dn-teinte-houblon: #B5CDA0; --dn-teinte-brique: #E0AC9C; --dn-teinte-prune: #D3B2CF; --dn-teinte-lie-de-vin: #E2A3B2; --dn-teinte-ardoise: #BAC1C3; }
+}
+:root[data-theme="dark"] { --dn-teinte-taupe: #CBB8A7; --dn-teinte-houblon: #B5CDA0; --dn-teinte-brique: #E0AC9C; --dn-teinte-prune: #D3B2CF; --dn-teinte-lie-de-vin: #E2A3B2; --dn-teinte-ardoise: #BAC1C3; }

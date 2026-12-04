@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[package]
+name = "densitron"
+version = "0.1.0"
+description = "Densitron — générateur de BeerJSON"
+authors = ["auborddulit"]
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/auborddulit/densitron"
+edition = "2024"
+rust-version = "1.92"
+
+[lib]
+# Le nom de la bibliothèque diffère de celui du programme : c'est ce que
+# demande la construction pour Android et iOS, qui chargent la bibliothèque.
+name = "densitron_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+# tray-icon : l'icône de l'appli de bureau dans la barre du système (bureau.rs).
+tauri = { version = "2.13.0", features = ["tray-icon"] }
+# La passerelle WebDAV vers le Nextcloud (src/nextcloud.rs) : client HTTP, TLS en Rust pur avec la cryptographie
+# de ring et les autorités racines de Mozilla, adresses, et passage des données avec l'interface.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1.0.12"
+url = "2.5.9"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# Ouvrir la page de connexion de Nextcloud dans le navigateur du système (Login Flow v2), depuis Rust seulement.
+tauri-plugin-opener = "2.7.3"
+# Le coffre d'Android (Keystore), en Kotlin : coffre/.
+tauri-plugin-coffre = { path = "coffre" }
+
+# Le coffre du système pour le mot de passe d'application : Secret Service sur Linux, Trousseau sur macOS,
+# Gestionnaire d'identification sur Windows.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
+
+# Des paquets plus légers (.deb, AppImage, APK) : symboles retirés, optimisation
+# de tout le programme d'un bloc, taille préférée à la vitesse (les calculs de
+# recette se font dans la page, pas en Rust). La construction est plus lente.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"

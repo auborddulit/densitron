@@ -1,0 +1,302 @@
+{
+  "beerjson": {
+    "version": 2.06,
+    "recipes": [
+      {
+        "name": "PUNK IPA 2007 - 2010",
+        "type": "all grain",
+        "author": "(imported from BeerXML)",
+        "batch_size": {
+          "value": 20.0,
+          "unit": "l"
+        },
+        "efficiency": {
+          "brewhouse": {
+            "value": 82.14,
+            "unit": "%"
+          }
+        },
+        "style": {
+          "name": "American IPA",
+          "category": "India Pale Ale",
+          "style_guide": "BJCP 2021",
+          "type": "beer",
+          "category_number": 21,
+          "style_letter": "A",
+          "original_gravity": {
+            "minimum": {
+              "value": 1.056,
+              "unit": "sg"
+            },
+            "maximum": {
+              "value": 1.07,
+              "unit": "sg"
+            }
+          },
+          "final_gravity": {
+            "minimum": {
+              "value": 1.008,
+              "unit": "sg"
+            },
+            "maximum": {
+              "value": 1.014,
+              "unit": "sg"
+            }
+          },
+          "international_bitterness_units": {
+            "minimum": {
+              "value": 40,
+              "unit": "IBUs"
+            },
+            "maximum": {
+              "value": 70,
+              "unit": "IBUs"
+            }
+          },
+          "color": {
+            "minimum": {
+              "value": 6,
+              "unit": "SRM"
+            },
+            "maximum": {
+              "value": 14,
+              "unit": "SRM"
+            }
+          },
+          "alcohol_by_volume": {
+            "minimum": {
+              "value": 5.5,
+              "unit": "%"
+            },
+            "maximum": {
+              "value": 7.5,
+              "unit": "%"
+            }
+          }
+        },
+        "original_gravity": {
+          "value": 1.056,
+          "unit": "sg"
+        },
+        "final_gravity": {
+          "value": 1.01,
+          "unit": "sg"
+        },
+        "ingredients": {
+          "fermentable_additions": [
+            {
+              "name": "Extra Pale",
+              "type": "grain",
+              "yield": {
+                "fine_grind": {
+                  "value": 82.0,
+                  "unit": "%"
+                }
+              },
+              "color": {
+                "value": 2.0,
+                "unit": "SRM"
+              },
+              "amount": {
+                "value": 5.3,
+                "unit": "kg"
+              }
+            }
+          ],
+          "hop_additions": [
+            {
+              "name": "Ahtanum",
+              "alpha_acid": {
+                "value": 5.4,
+                "unit": "%"
+              },
+              "form": "pellet",
+              "amount": {
+                "value": 0.0175,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 60.0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Chinook",
+              "alpha_acid": {
+                "value": 12.6,
+                "unit": "%"
+              },
+              "form": "pellet",
+              "amount": {
+                "value": 0.015,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 60.0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Crystal",
+              "alpha_acid": {
+                "value": 4.0,
+                "unit": "%"
+              },
+              "form": "plug",
+              "amount": {
+                "value": 0.0175,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 30.0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Chinook",
+              "alpha_acid": {
+                "value": 12.6,
+                "unit": "%"
+              },
+              "form": "pellet",
+              "amount": {
+                "value": 0.0175,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 30.0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Ahtanum",
+              "alpha_acid": {
+                "value": 5.4,
+                "unit": "%"
+              },
+              "form": "pellet",
+              "amount": {
+                "value": 0.0175,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Chinook",
+              "alpha_acid": {
+                "value": 12.6,
+                "unit": "%"
+              },
+              "form": "pellet",
+              "amount": {
+                "value": 0.0275,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Crystal",
+              "alpha_acid": {
+                "value": 4.0,
+                "unit": "%"
+              },
+              "form": "plug",
+              "amount": {
+                "value": 0.0175,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 0,
+                  "unit": "min"
+                }
+              }
+            },
+            {
+              "name": "Motueka",
+              "alpha_acid": {
+                "value": 7.1,
+                "unit": "%"
+              },
+              "form": "pellet",
+              "amount": {
+                "value": 0.0175,
+                "unit": "kg"
+              },
+              "timing": {
+                "use": "add_to_boil",
+                "time": {
+                  "value": 0,
+                  "unit": "min"
+                }
+              }
+            }
+          ],
+          "culture_additions": [
+            {
+              "name": "Wyeast 1056 - American Ale",
+              "type": "ale",
+              "form": "liquid",
+              "amount": {
+                "value": 0.035,
+                "unit": "l"
+              }
+            }
+          ]
+        },
+        "mash": {
+          "name": "Mash",
+          "grain_temperature": {
+            "value": 20.0,
+            "unit": "C"
+          },
+          "mash_steps": [
+            {
+              "name": "Mash step",
+              "type": "temperature",
+              "step_temperature": {
+                "value": 65.0,
+                "unit": "C"
+              },
+              "step_time": {
+                "value": 75.0,
+                "unit": "min"
+              }
+            }
+          ]
+        },
+        "boil": {
+          "boil_time": {
+            "value": 60.0,
+            "unit": "min"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Cherche les failles connues dans les bibliothèques, telles que les figent package-lock.json et Cargo.lock : chaque
+# lundi matin, à la main (« Run workflow »), et sur toute demande de fusion qui change ces fichiers. Une faille
+# publiée entre deux envois se voit ainsi sans attendre le prochain changement du code.
+
+name: Audits
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - package-lock.json
+      - src-tauri/Cargo.lock
+      - .github/workflows/audits.yml
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # npm lit package-lock.json : rien à installer. Les failles « faibles » ne font pas échouer.
+      - run: npm audit --audit-level=moderate
+
+  cargo:
+    runs-on: ubuntu-24.04
+    env:
+      # La version de cargo-audit, figée comme les autres outils.
+      CARGO_AUDIT: 0.23.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        id: outil
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-${{ env.CARGO_AUDIT }}
+      - name: Installer cargo-audit
+        if: steps.outil.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --locked --version "$CARGO_AUDIT"
+      # Une faille fait échouer ; une bibliothèque seulement « non maintenue » est signalée sans faire échouer.
+      - run: cargo audit --file src-tauri/Cargo.lock

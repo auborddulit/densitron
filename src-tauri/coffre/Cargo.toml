@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Le coffre d'Android : le mot de passe d'application du Nextcloud, chiffré par une clé du Keystore d'Android, et
+# rangé dans l'espace privé de l'appli (demande 6b, décidé le 3 décembre 2026). Une extension Tauri à Densitron, en
+# Kotlin (android/) ; sur les autres systèmes, elle ne fait rien : le coffre y est celui du système (keyring).
+[package]
+name = "tauri-plugin-coffre"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+links = "tauri-plugin-coffre"
+
+[dependencies]
+tauri = { version = "2.13.0", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[build-dependencies]
+tauri-plugin = { version = "2.8.0", features = ["build"] }
