@@ -2,7 +2,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageDuCoffre, questionDisparues, resumeSynchro, type EtatConnexion } from "./affichage.ts";
+import { exemple } from "../recettes/essais.ts";
+import { changerReglage, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages } from "../recettes/reglages.ts";
+import { ceQuiAttend, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
+import { CHEMIN_REGLAGES, ecrireDocument, ETAT_DOCUMENTS_VIDE, supprimerDocument, synchroniserDocuments, type EtatDocuments } from "./documents.ts";
+import { FauxNextcloud } from "./essais-nextcloud.ts";
+import { supprimerDansLEtat, synchroniser, type EtatSynchro } from "./synchro.ts";
 
 const t = Date.UTC(2026, 11, 3, 12);
 const base: EtatConnexion = { adresse: "https://cloud.exemple.test", dansLAppli: true, pret: true, enCours: false, erreur: null, derniere: t, aEnvoyer: 0, conflits: 0, maintenant: t + 10_000 };
@@ -52,4 +57,75 @@ test("coffre : gardé, l'écran ne dit rien ; sans coffre, il le dit ; un coffre
     messageDuCoffre(false, "No command ecrire found for plugin x.AffichagePlugin"),
     "Le coffre de cet appareil n’a pas gardé le mot de passe : la connexion sera à refaire au prochain lancement. Sa réponse : « No command ecrire found for plugin x.AffichagePlugin »",
   );
+});
+
+// ── Ticket n° 49 : « À envoyer » compte tout ce qui attend ────────────────────────────────────────────────────────
+const O = { dossier: "Brassage", appareil: "téléphone", aujourdhui: "2026-12-04" };
+/** Un appareil synchronisé avec un faux Nextcloud : deux recettes, un matériel, les réglages ; plus rien n'attend. */
+const appareilSynchronise = async () => {
+  const nc = new FauxNextcloud();
+  const recettes = { etat: { fichiers: [
+    { fichier: "oatmeal-stout-91bc-v2.beerjson", statut: "test", recette: exemple("oatmeal-stout") },
+    { fichier: "west-coast-ipa-4f20-v3.beerjson", statut: "production", recette: exemple("west-coast-ipa") },
+  ], suivis: {}, conflits: [] } as EtatSynchro };
+  const docs = { e: ecrireDocument(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", "{}"), CHEMIN_REGLAGES, texteDesReglages(REGLAGES_PAR_DEFAUT)) };
+  const synchroniserTout = async () => {
+    await synchroniser(nc, { lire: () => recettes.etat, modifier: (f) => { recettes.etat = f(recettes.etat); } }, O);
+    await synchroniserDocuments(nc, { lire: () => docs.e, modifier: (f: (e: EtatDocuments) => EtatDocuments) => { docs.e = f(docs.e); } }, O);
+  };
+  await synchroniserTout();
+  return { nc, recettes, docs, synchroniserTout };
+};
+const ligneDe = (a: { recettes: number; autres: number; total: number }, x: Partial<EtatConnexion> = {}) => ligne({ aEnvoyer: a.total, autresAEnvoyer: a.autres, ...x });
+
+test("« À envoyer » : un réglage changé hors connexion est compté, et l'état n'est plus « Synchronisé »", async () => {
+  const { nc, recettes, docs, synchroniserTout } = await appareilSynchronise();
+  assert.deepEqual(ceQuiAttend(recettes.etat, docs.e), { recettes: 0, autres: 0, total: 0 });
+  assert.match(ligneDe(ceQuiAttend(recettes.etat, docs.e)).texte, /^Synchronisé avec/);
+  nc.horsLigne = true;
+  const a = changerReglage(lireReglagesDuTexte(docs.e.textes[CHEMIN_REGLAGES]!), "couleur", "SRM");
+  docs.e = ecrireDocument(docs.e, CHEMIN_REGLAGES, texteDesReglages(a.reglages), [a.cle]);
+  await assert.rejects(synchroniserTout());
+  const attente = ceQuiAttend(recettes.etat, docs.e);
+  // La déconnexion prévient dès que le total n'est pas nul (pages/Nextcloud.tsx).
+  assert.deepEqual(attente, { recettes: 0, autres: 1, total: 1 });
+  assert.equal(ligneDe(attente).texte, "1 changement à envoyer à cloud.exemple.test");
+  assert.equal(ligneDe(attente, { erreur: { code: "reseau", message: "" } }).texte, "Hors connexion · 1 changement à envoyer · les recettes restent lisibles");
+  nc.horsLigne = false;
+  await synchroniserTout();
+  assert.equal(ceQuiAttend(recettes.etat, docs.e).total, 0);
+});
+
+test("« À envoyer » : une recette supprimée hors connexion est comptée, un matériel supprimé aussi", async () => {
+  const { nc, recettes, docs, synchroniserTout } = await appareilSynchronise();
+  nc.horsLigne = true;
+  recettes.etat = supprimerDansLEtat(recettes.etat, "oatmeal-stout-91bc-v2.beerjson");
+  assert.deepEqual(ceQuiAttend(recettes.etat, docs.e), { recettes: 0, autres: 1, total: 1 });
+  docs.e = supprimerDocument(docs.e, "materiel/salle.beerjson");
+  recettes.etat = { ...recettes.etat, suivis: { ...recettes.etat.suivis, "west-coast-ipa-4f20-v3.beerjson": { ...recettes.etat.suivis["west-coast-ipa-4f20-v3.beerjson"]!, aEnvoyer: true } } };
+  const attente = ceQuiAttend(recettes.etat, docs.e);
+  assert.deepEqual(attente, { recettes: 1, autres: 2, total: 3 });
+  assert.equal(ligneDe(attente).texte, "3 changements à envoyer à cloud.exemple.test");
+  nc.horsLigne = false;
+  await synchroniserTout();
+  assert.equal(ceQuiAttend(recettes.etat, docs.e).total, 0);
+  assert.deepEqual(nc.corbeille.sort(), ["Brassage/materiel/salle.beerjson", "Brassage/recettes/essais/oatmeal-stout-91bc-v2.beerjson"]);
+});
+
+test("« À envoyer » se dit en recettes quand seules des recettes attendent, en changements sinon", () => {
+  assert.equal(texteAEnvoyer({ recettes: 1, autres: 0, total: 1 }), "1 recette");
+  assert.equal(texteAEnvoyer({ recettes: 2, autres: 0, total: 2 }), "2 recettes");
+  assert.equal(texteAEnvoyer({ recettes: 0, autres: 1, total: 1 }), "1 changement");
+  assert.equal(texteAEnvoyer({ recettes: 2, autres: 1, total: 3 }), "3 changements");
+});
+
+test("matériels disparus du Nextcloud en masse : la question les nomme, dit où, et que rien n'a été retiré", () => {
+  assert.deepEqual(questionMaterielsDisparus(["Salle", "Pilote"], "Brassage"), {
+    titre: "2 matériels ne sont plus sur le Nextcloud",
+    texte: "« Salle » et « Pilote » ne se trouvent plus dans le dossier Brassage. Ils ont pu y être supprimés ou déplacés, ou ce n’est pas le bon dossier. Rien n’a été retiré de cet appareil.",
+  });
+  assert.deepEqual(questionMaterielsDisparus(["Salle"], ""), {
+    titre: "Un matériel n’est plus sur le Nextcloud",
+    texte: "« Salle » ne se trouve plus dans la racine du Nextcloud. Il a pu y être supprimé ou déplacé, ou ce n’est pas le bon dossier. Rien n’a été retiré de cet appareil.",
+  });
 });
