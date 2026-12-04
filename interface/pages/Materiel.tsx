@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { apercuDuMateriel } from "../recettes/apercu-materiel.ts";
 import { ChampNombre, Fenetre } from "../composants.tsx";
-import { MATERIEL_NEUF, verifierMateriel, type ParametresMateriel } from "../recettes/materiel.ts";
+import { MATERIEL_NEUF, NOTE_EAU_CHAUDE, verifierMateriel, type ParametresMateriel } from "../recettes/materiel.ts";
 
 interface Proprietes {
   /** Le matériel à modifier ; null pour un nouveau. */
@@ -56,6 +56,7 @@ export function Materiel({ depart, chemin, surEnregistrer, surSupprimer, surReto
         <section key={nom} className="carte pad">
           <div className="entete-section"><h2 className="souligne">{nom}</h2><span className="petit">{role}</span></div>
           <div className="grille2">{champs}</div>
+          {nom === "Cuve d’eau chaude" && <p className="petit">{NOTE_EAU_CHAUDE}</p>}
         </section>
       ))}
       {apercu && (

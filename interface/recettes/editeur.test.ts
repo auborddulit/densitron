@@ -7,6 +7,7 @@ import { ajouterDivers, ajouterFermentescible, ajouterHoublon, changerMomentDive
 import { choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 import { contexteEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
+import { lireTraitement } from "./traitement.ts";
 
 test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", () => {
   const ed = preparerEditeur(exemple("oatmeal-stout"), CONTEXTE_ESSAI);
@@ -216,6 +217,25 @@ test("retirer un divers puis « Annuler » : il revient à sa place, avec sa qua
   assert.deepEqual(r2.annuler(r2.retirer(stout)), stout);
   // rien à retirer hors de la liste
   assert.equal(retrait(stout, "divers", 12), null);
+});
+
+test("à la main, retirer puis « Annuler » laisse les sels du rinçage au rinçage (ticket n° 45)", () => {
+  const brut = exemple("oatmeal-stout");
+  const main = passerALaMain(reglagesParDefaut(brut), CONTEXTE_ESSAI)(brut);
+  const eau = lireTraitement(main)!;
+  assert.ok(Object.values(eau.rincage).some((g) => g! > 0) && eau.acideRincage > 0, "des sels et de l'acide au rinçage");
+  const irish = main.ingredients.miscellaneous_additions!.findIndex((d) => d.name === "Irish Moss");
+  const selDuRincage = main.ingredients.miscellaneous_additions!.findIndex((d) => d.timing?.use === "add_to_mash" && d.timing.step !== undefined);
+  assert.ok(selDuRincage >= 0);
+  for (const [quoi, i, nom] of [["fermentescible", 2, "un malt"], ["houblon", 1, "un houblon"], ["divers", irish, "un divers"], ["divers", selDuRincage, "un sel du rinçage"]] as const) {
+    const r = retrait(main, quoi, i)!;
+    const sans = r.retirer(main);
+    if (i !== selDuRincage) assert.deepEqual(lireTraitement(sans), eau, `retirer ${nom} : les sels restent où ils étaient`);
+    const remis = r.annuler(sans);
+    assert.deepEqual(lireTraitement(remis), eau, `retirer ${nom} puis « Annuler » : les sels restent où ils étaient`);
+    const sels = (x: typeof main) => x.ingredients.miscellaneous_additions!.map((d) => (d.type === "water agent" ? d : d.name));
+    assert.deepEqual(sels(remis), sels(main), `retirer ${nom} puis « Annuler » : chaque sel revient à son rang, avec son renvoi`);
+  }
 });
 
 test("« Annuler » remet aussi un divers sans moment, et suit les sels écrits de l'eau, absents de la liste", () => {

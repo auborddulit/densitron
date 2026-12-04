@@ -604,7 +604,7 @@ export function Application() {
   };
   const nouvelle = (depuis: string | null) => {
     const source = depuis ? trouver(depuis) : undefined;
-    const recette = diversEnUnitesDeLAppli(source ? copierRecette(source) : recetteVide());
+    const recette = diversEnUnitesDeLAppli(source ? copierRecette(source) : recetteVide(undefined, { volume: reglages.volumeHabituel, rendement: reglages.rendementHabituel }));
     const fichier = nouveauFichier(recette.name, tousLesNoms());
     const g = reglagesParDefaut(recette);
     changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: true, statut: "brouillon", reglages: g, reglagesDepart: g } }));

@@ -6,6 +6,8 @@
 //
 // Les moments d'ajout passent par `ajouts.ts` : après chaque changement de moment, les étapes d'ébullition (montée en
 // température, ébullition, un hopstand par température) se recomposent, et chaque ajout y renvoie de nouveau.
+// Les renvois aux étapes de l'empâtage (sels et acide de l'eau de rinçage) ne dépendent pas de l'ébullition : ils
+// restent tels quels.
 
 import { isMass, isVolume, toCelsius, toLiters } from "#adapters";
 import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, EtapeFermentation, RecetteBeerJson } from "./beerjson.ts";
@@ -42,8 +44,13 @@ function avecMoments(r: RecetteBeerJson, changer: (m: Moments) => void = () => {
   if (ing.miscellaneous_additions) {
     ing.miscellaneous_additions = ing.miscellaneous_additions.map((d, i) => {
       const mo = m.divers[i];
-      const { timing: _ancien, ...reste } = d;
-      return mo ? { ...reste, timing: timingDe(mo, etapes) } : reste;
+      const { timing: ancien, ...reste } = d;
+      if (!mo) return reste;
+      const timing = timingDe(mo, etapes);
+      // Un divers de l'empâtage qui y reste garde son renvoi à une étape de l'empâtage : c'est lui qui met un sel ou
+      // l'acide dans l'eau de rinçage (étape « Rinçage », `traitement.ts`). Le moment lu n'en dit rien (ticket n° 45).
+      if (timing.use === "add_to_mash" && ancien?.use === "add_to_mash" && ancien.step !== undefined) timing.step = ancien.step;
+      return { ...reste, timing };
     });
   }
   return x;
@@ -361,14 +368,17 @@ export const retirerPalier = (indice: number): Modification => (r) => {
 };
 
 // ── Nouvelle recette ──────────────────────────────────────────────────────────────────────────────────────────────
-/** Une recette vide, valide au schéma : 20 L, 72 %, un palier de saccharification, une étape de fermentation. */
-export function recetteVide(nom = "Nouvelle recette"): RecetteBeerJson {
+/** Le volume (L) et le rendement (%) d'une recette nouvelle : ceux des réglages, 20 L et 72 % sans eux (ticket n° 57). */
+export interface Habitudes { volume: number; rendement: number }
+
+/** Une recette vide, valide au schéma : vos habitudes, un palier de saccharification, une étape de fermentation. */
+export function recetteVide(nom = "Nouvelle recette", habitudes: Habitudes = { volume: 20, rendement: 72 }): RecetteBeerJson {
   return {
     name: nom,
     type: "all grain",
     author: "Densitron",
-    batch_size: { unit: "l", value: 20 },
-    efficiency: { brewhouse: { unit: "%", value: 72 } },
+    batch_size: { unit: "l", value: arrondi(habitudes.volume, 1) },
+    efficiency: { brewhouse: { unit: "%", value: arrondi(habitudes.rendement, 1) } },
     ingredients: { fermentable_additions: [] },
     mash: {
       name: "Empâtage",
