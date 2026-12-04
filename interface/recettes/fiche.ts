@@ -47,6 +47,10 @@ export const formaterGrammes = (g: number): string => (g >= 1000 ? `${formaterNo
 export const formaterCouleur = (ebc: number, unite: "EBC" | "SRM" = "EBC"): string =>
   unite === "SRM" ? `${formaterNombre(ebc / 1.97, 0)}\u00a0SRM` : `${formaterNombre(ebc, 0)}\u00a0EBC`;
 
+/** La couleur d'un malt, telle que BeerJSON l'écrit (EBC, ou SRM), dans l'unité réglée. */
+export const formaterCouleurDuMalt = (couleur: { unit: string; value: number }, unite: "EBC" | "SRM" = "EBC"): string =>
+  formaterCouleur(couleur.unit === "EBC" ? couleur.value : couleur.value * 1.97, unite);
+
 /** Le moment d'un ajout, en mots : « Ébullition, 60 min », « Hopstand, 20 min à 80 °C », « À cru, jour 3 »… */
 export function libelleMoment(m: MomentAjout, quoi: "houblon" | "fermentescible" | "divers" = "houblon"): string {
   switch (m.etape) {
@@ -102,8 +106,9 @@ export interface FicheAffichee {
   nom: string;
   meta: string;
   tuiles: Tuile[];
-  /** Le nuancier : la teinte de chaque case, et la place de la recette (0 à 1). */
-  nuancier: { teintes: string[]; position: number; legende: string };
+  /** Le nuancier : la teinte de chaque case, la place de la recette (0 à 1), et sa légende (prototype) : la case la
+   * plus claire, la couleur de la recette, la plus foncée. */
+  nuancier: { teintes: string[]; position: number; legende: { debut: string; recette: string; fin: string } };
   recette: { fermentescibles: Ligne[]; totalGrain: string; houblons: Ligne[]; amertume: string; divers: Ligne[]; levures: Ligne[] };
   empatage: { depart: Ligne[]; paliers: Ligne[]; volumes: Ligne[]; cuves: string[]; sansMateriel: boolean };
   eau: EauAffichee | null;
@@ -155,7 +160,7 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
   const fermentescibles = ferm.map((f): Ligne => ({
     ...(f.ajout.color ? { teinte: srmToHex(f.ajout.color.unit === "EBC" ? f.ajout.color.value / 1.97 : f.ajout.color.value) } : {}),
     nom: f.ajout.name,
-    detail: [f.ajout.color ? `${formaterNombre(f.ajout.color.unit === "EBC" ? f.ajout.color.value : f.ajout.color.value * 1.97, 0)}\u00a0EBC` : "", f.empate && f.moment.etape === "empatage" ? "" : libelleMoment(f.moment, "fermentescible")].filter(Boolean).join(" · "),
+    detail: [f.ajout.color ? formaterCouleurDuMalt(f.ajout.color, contexte.uniteCouleur) : "", f.empate && f.moment.etape === "empatage" ? "" : libelleMoment(f.moment, "fermentescible")].filter(Boolean).join(" · "),
     valeur: formaterMasse(f.kg),
     part: `${formaterNombre(totalKg > 0 ? (100 * f.kg) / totalKg : 0, 0)}\u00a0%`,
   }));
@@ -200,7 +205,9 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     { nom: "Absorption du grain", detail: `${formaterNombre(materiel!.absorptionGrain, 1)}\u00a0L/kg, réglage du matériel`, valeur: formaterLitres(v.absorption) },
     { nom: "Pertes sous faux fond", detail: "réglage du matériel", valeur: formaterLitres(materiel!.pertesCuveEmpatage) },
     { nom: "Eau de rinçage", detail: "pour atteindre le volume avant ébullition", valeur: `${formaterLitres(v.eauRincage)} à 78\u00a0°C` },
-    { nom: "Avant ébullition", detail: `${formaterLitres(V)} + ${formaterLitres(v.evaporation)} évaporés + pertes et retrait`, valeur: `${formaterLitres(v.avantEbullition)} · ${formaterPlato(d.avantEbullition!)}` },
+    { nom: "Avant ébullition", detail: `${formaterLitres(V)} + ${formaterLitres(v.evaporation)} évaporés + pertes et retrait`, valeur: formaterLitres(v.avantEbullition) },
+    // La maische seule, à vérifier au densimètre avant d'ajouter quoi que ce soit ; sans maische (tout en extraits), pas de ligne.
+    ...(d.avantEbullition !== null ? [{ nom: "Densité à viser après filtration", detail: "Sans les sucres ajoutés à l’ébullition", valeur: formaterPlato(d.avantEbullition) }] : []),
     { nom: "Volume final", detail: "dans le fermenteur", valeur: `${formaterLitres(V)} · ${formaterPlato(d.di)}` },
   ] : [];
   const cuves = v ? (v.depassements.length
@@ -310,7 +317,11 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
       { titre: "Amertume", valeur: `${formaterNombre(a.ibu, 0)}\u00a0IBU`, hors: hors(a.ibu, pl?.ibu), style: plageDe(pl?.ibu, (x) => `${formaterNombre(x, 0)}\u00a0IBU`) },
       { titre: "Couleur", valeur: formaterCouleur(c.ebc, contexte.uniteCouleur), hors: hors(c.ebc, pl?.ebc), style: plageDe(pl?.ebc, (x) => formaterCouleur(x, contexte.uniteCouleur)) },
     ] as Tuile[]).map(({ style, ...t }) => (style ? { ...t, style } : t)),
-    nuancier: { teintes: EBC_NUANCIER.map((e) => srmToHex(e / 1.97)), position: ebcPos, legende: formaterCouleur(c.ebc, contexte.uniteCouleur) },
+    nuancier: { teintes: EBC_NUANCIER.map((e) => srmToHex(e / 1.97)), position: ebcPos, legende: {
+      debut: formaterCouleur(EBC_NUANCIER[0]!, contexte.uniteCouleur),
+      recette: formaterCouleur(c.ebc, contexte.uniteCouleur),
+      fin: `${formaterCouleur(EBC_NUANCIER.at(-1)!, contexte.uniteCouleur)}+`,
+    } },
     recette: { fermentescibles, totalGrain: formaterMasse(totalKg), houblons, amertume: `${formaterNombre(a.ibu, 0)}\u00a0IBU`, divers, levures },
     empatage: {
       depart: [
@@ -356,7 +367,7 @@ export const sansAccents = (texte: string): string => texte.normalize("NFD").rep
 
 export function filtrerEtTrier<T extends { recette: RecetteBeerJson }>(liste: T[], recherche: string, tri: "nom" | "style"): T[] {
   const q = sansAccents(recherche.trim());
-  const textes = (r: RecetteBeerJson) => sansAccents([r.name, r.style?.name ?? "", ...r.ingredients.fermentable_additions.map((f) => f.name), ...(r.ingredients.hop_additions ?? []).map((h) => h.name)].join(" "));
+  const textes = (r: RecetteBeerJson) => sansAccents([r.name, r.style?.name ?? "", ...r.ingredients.fermentable_additions.map((f) => f.name), ...(r.ingredients.hop_additions ?? []).map((h) => h.name), ...(r.ingredients.culture_additions ?? []).map((l) => l.name), ...(r.ingredients.miscellaneous_additions ?? []).map((d) => d.name)].join(" "));
   const gardes = q ? liste.filter((x) => textes(x.recette).includes(q)) : [...liste];
   const nom = (x: T) => x.recette.name, style = (x: T) => x.recette.style?.name ?? "~";
   return gardes.sort((a, b) => (tri === "style" ? style(a).localeCompare(style(b), "fr") || nom(a).localeCompare(nom(b), "fr") : nom(a).localeCompare(nom(b), "fr")));

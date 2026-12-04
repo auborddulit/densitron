@@ -35,7 +35,7 @@ test("la fiche de l'Oatmeal Stout : en-tête, chiffres en °P, parts des grains,
   const parts = f.recette.fermentescibles.reduce((s, l) => s + Number(l.part!.replace("\u00a0%", "").replace(",", ".")), 0);
   assert.ok(Math.abs(parts - 100) <= 3, `parts : ${parts}`);
   assert.match(f.recette.houblons[0]!.detail, /^Ébullition, 60\u00a0min · \d+\u00a0IBU$/);
-  assert.ok(f.empatage.volumes.length === 6 && f.empatage.cuves.length === 1 && !f.empatage.cuves[0]!.includes("déborde"));
+  assert.ok(f.empatage.volumes.length === 7 && f.empatage.cuves.length === 1 && !f.empatage.cuves[0]!.includes("déborde"));
   assert.ok(f.eau && f.eau.verification.length === 6 && f.eau.aAjouter.length === 2);
   assert.equal(f.eau.verification.find((v) => v.ion === "Bicarbonates")!.plage, "selon le pH");
   // Eau d'exemple dure (calcium 92 mg/L, au-dessus du style) : sulfates et chlorures montent à 50 sans sel de calcium,
@@ -147,6 +147,37 @@ test("eau : le curseur du goût se place au rapport visé ; un autre goût chang
   assert.equal(amer.rapport.suitLeStyle, false);
   assert.ok(amer.rapport.position > style.rapport.position);
   assert.notDeepEqual(amer.aAjouter, style.aAjouter, "les sels suivent le goût");
+});
+
+test("la recherche regarde aussi les levures et les divers (ticket n° 53)", () => {
+  const liste = NOMS.map((fichier) => ({ fichier, recette: exemple(fichier) }));
+  const noms = (l: typeof liste) => l.map((x) => x.fichier);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "US-05", "nom")), ["cascade-pale-ale", "west-coast-ipa"]);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "s-04", "nom")), ["oatmeal-stout"]);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "irish moss", "nom")), ["oatmeal-stout"]);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "Whirlfloc", "nom")), ["west-coast-ipa"]);
+  // une recette sans levure ni divers se cherche comme avant
+  const sans = exemple("oatmeal-stout");
+  delete (sans.ingredients as { culture_additions?: unknown }).culture_additions;
+  delete (sans.ingredients as { miscellaneous_additions?: unknown }).miscellaneous_additions;
+  assert.equal(filtrerEtTrier([{ fichier: "x", recette: sans }], "oatmeal", "nom").length, 1);
+});
+
+test("la couleur des malts suit l'unité réglée sur la fiche (ticket n° 53)", () => {
+  const ebc = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).recette.fermentescibles;
+  assert.match(ebc[0]!.detail, /^6\u00a0EBC/);
+  const srm = preparerFiche(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" }).recette.fermentescibles;
+  // 6 EBC = 3 SRM ; 1 300 EBC = 660 SRM
+  assert.match(srm[0]!.detail, /^3\u00a0SRM/);
+  assert.match(srm[4]!.detail, /^660\u00a0SRM/);
+  assert.ok(srm.every((l) => !l.detail.includes("EBC")), JSON.stringify(srm.map((l) => l.detail)));
+});
+
+test("le nuancier a sa légende, comme le prototype : le plus clair, la recette, le plus foncé (ticket n° 53)", () => {
+  const ebc = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).nuancier.legende;
+  assert.deepEqual(ebc, { debut: "4\u00a0EBC", recette: "68\u00a0EBC", fin: "110\u00a0EBC+" });
+  const srm = preparerFiche(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" }).nuancier.legende;
+  assert.deepEqual(srm, { debut: "2\u00a0SRM", recette: "34\u00a0SRM", fin: "56\u00a0SRM+" });
 });
 
 test("fiche : sous chaque chiffre, la plage du style, pour que la couleur ne porte pas seule l'information (décidé le 3 décembre 2026)", () => {
@@ -261,36 +292,38 @@ test("bière finie : sans pertes saisies, la ligne affiche le volume en fermente
 });
 
 // Relevé sur main avant le ticket n° 57 : le matériel des essais (pertes au fermenteur de 0,5 L), votre eau d'essai.
+// Depuis le ticket n° 38, la densité d'avant ébullition a sa propre ligne, avec les mêmes chiffres ; seule celle de la
+// West Coast IPA a changé (12,9 °P avec son dextrose, 11,9 °P sans), c'est ce que le ticket a décidé.
 const CHIFFRES_AVANT_57: Record<string, { meta: string; tuiles: string[]; volumes: string[] }> = {
   "brewdog-punk-ipa-2007": {
     meta: "American IPA (BJCP 21A) · 20,0 L · rendement 82 % · Pilote 25 L",
     tuiles: ["16,7 °P", "4,4 °P", "6,7 %", "49 IBU", "8 EBC"],
-    volumes: ["Eau d’empâtage : 15,9 L à 71,2 °C", "Absorption du grain : 5,3 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,5 L à 78 °C", "Avant ébullition : 25,1 L · 13,5 °P", "Volume final : 20,0 L · 16,7 °P"],
+    volumes: ["Eau d’empâtage : 15,9 L à 71,2 °C", "Absorption du grain : 5,3 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,5 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 13,5 °P", "Volume final : 20,0 L · 16,7 °P"],
   },
   "cascade-pale-ale": {
     meta: "American Pale Ale (BJCP 18B) · 20,0 L · rendement 72 % · Pilote 25 L",
     tuiles: ["13,3 °P", "2,6 °P", "5,7 %", "37 IBU", "15 EBC"],
-    volumes: ["Eau d’empâtage : 14,6 L à 72,3 °C", "Absorption du grain : 4,9 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 16,4 L à 78 °C", "Avant ébullition : 25,1 L · 10,7 °P", "Volume final : 20,0 L · 13,3 °P"],
+    volumes: ["Eau d’empâtage : 14,6 L à 72,3 °C", "Absorption du grain : 4,9 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 16,4 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 10,7 °P", "Volume final : 20,0 L · 13,3 °P"],
   },
   "double-ipa-mandarina": {
     meta: "Double IPA (BJCP 22A) · 22,0 L · rendement 75 % · Pilote 25 L",
     tuiles: ["19,0 °P", "4,4 °P", "8,0 %", "100 IBU", "14 EBC"],
-    volumes: ["Eau d’empâtage : 22,2 L à 73,4 °C", "Absorption du grain : 7,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 13,4 L à 78 °C", "Avant ébullition : 27,2 L · 15,6 °P", "Volume final : 22,0 L · 19,0 °P"],
+    volumes: ["Eau d’empâtage : 22,2 L à 73,4 °C", "Absorption du grain : 7,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 13,4 L à 78 °C", "Avant ébullition : 27,2 L", "Densité à viser après filtration : 15,6 °P", "Volume final : 22,0 L · 19,0 °P"],
   },
   "mosaic-smash-neipa": {
     meta: "New England IPA (BJCP 21C) · 21,0 L · rendement 65 % · Pilote 25 L",
     tuiles: ["13,5 °P", "2,8 °P", "5,7 %", "44 IBU", "11 EBC"],
-    volumes: ["Eau d’empâtage : 16,9 L à 73,4 °C", "Absorption du grain : 5,6 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,8 L à 78 °C", "Avant ébullition : 26,1 L · 10,9 °P", "Volume final : 21,0 L · 13,5 °P"],
+    volumes: ["Eau d’empâtage : 16,9 L à 73,4 °C", "Absorption du grain : 5,6 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,8 L à 78 °C", "Avant ébullition : 26,1 L", "Densité à viser après filtration : 10,9 °P", "Volume final : 21,0 L · 13,5 °P"],
   },
   "oatmeal-stout": {
     meta: "Oatmeal Stout (BJCP 16B) · 20,0 L · rendement 70 % · Pilote 25 L",
     tuiles: ["13,2 °P", "3,4 °P", "5,3 %", "28 IBU", "68 EBC"],
-    volumes: ["Eau d’empâtage : 15,3 L à 73,4 °C", "Absorption du grain : 5,1 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,9 L à 78 °C", "Avant ébullition : 25,1 L · 10,7 °P", "Volume final : 20,0 L · 13,2 °P"],
+    volumes: ["Eau d’empâtage : 15,3 L à 73,4 °C", "Absorption du grain : 5,1 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,9 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 10,7 °P", "Volume final : 20,0 L · 13,2 °P"],
   },
   "west-coast-ipa": {
     meta: "American IPA (BJCP 21A) · 20,0 L · rendement 72 % · Pilote 25 L",
     tuiles: ["15,9 °P", "3,2 °P", "6,9 %", "34 IBU", "16 EBC"],
-    volumes: ["Eau d’empâtage : 16,3 L à 68,9 °C", "Absorption du grain : 5,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,2 L à 78 °C", "Avant ébullition : 25,1 L · 12,9 °P", "Volume final : 20,0 L · 15,9 °P"],
+    volumes: ["Eau d’empâtage : 16,3 L à 68,9 °C", "Absorption du grain : 5,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,2 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 11,9 °P", "Volume final : 20,0 L · 15,9 °P"],
   },
 };
 
@@ -301,4 +334,65 @@ test("bière finie : les volumes, densités et amertumes des recettes existantes
     assert.deepEqual(f.tuiles.map((t) => t.valeur), avant.tuiles, `${nom} : densités, alcool, amertume, couleur`);
     assert.deepEqual(f.empatage.volumes.map((l) => `${l.nom} : ${l.valeur}`), avant.volumes, `${nom} : volumes`);
   }
+});
+
+// ── Densité à viser après filtration (ticket n° 38) ─────────────────────────────────────────────────────────────────
+const LIGNE_FILTRATION = "Densité à viser après filtration";
+const ligneFiltration = (f: ReturnType<typeof preparerFiche>) => f.empatage.volumes.find((l) => l.nom === LIGNE_FILTRATION);
+const ligneAvant = (f: ReturnType<typeof preparerFiche>) => f.empatage.volumes.find((l) => l.nom === "Avant ébullition");
+/** La West Coast IPA, son dextrose au début de l'ébullition, ou sans lui. */
+function ipa(sucre: boolean) {
+  const r = exemple("west-coast-ipa");
+  r.ingredients.fermentable_additions = r.ingredients.fermentable_additions.flatMap((f) => (f.type !== "sugar" ? [f] : sucre ? [{ ...f, timing: { use: "add_to_boil" as const, time: { unit: "min" as const, value: 60 } } }] : []));
+  return r;
+}
+
+test("empâtage : la densité à viser après filtration a sa ligne et sa phrase, le volume d'avant ébullition garde la sienne", () => {
+  const f = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI);
+  assert.deepEqual(ligneFiltration(f), { nom: LIGNE_FILTRATION, detail: "Sans les sucres ajoutés à l’ébullition", valeur: "10,7\u00a0°P" });
+  assert.equal(ligneAvant(f)?.valeur, "25,1\u00a0L");
+  assert.deepEqual(f.empatage.volumes.map((l) => l.nom).slice(-3), ["Avant ébullition", LIGNE_FILTRATION, "Volume final"]);
+});
+
+test("empâtage : avec un sucre au début de l'ébullition ou sans lui, la même densité après filtration ; la DI compte le sucre", () => {
+  const avec = preparerFiche(ipa(true), CONTEXTE_ESSAI), sans = preparerFiche(ipa(false), CONTEXTE_ESSAI);
+  assert.equal(ligneFiltration(avec)?.valeur, "11,9\u00a0°P");
+  assert.deepEqual(ligneFiltration(avec), ligneFiltration(sans));
+  assert.deepEqual(ligneAvant(avec), ligneAvant(sans));
+  assert.equal(avec.tuiles[0]!.valeur, "15,9\u00a0°P");
+  assert.notEqual(sans.tuiles[0]!.valeur, avec.tuiles[0]!.valeur);
+});
+
+test("empâtage : une recette tout en extraits, sans maische, n'affiche pas la densité à viser après filtration", () => {
+  const r = exemple("west-coast-ipa");
+  r.ingredients.fermentable_additions = r.ingredients.fermentable_additions.map((f) => (f.type === "grain" ? { ...f, type: "dry extract" as const, timing: { use: "add_to_boil" as const, time: { unit: "min" as const, value: 60 } } } : f));
+  const f = preparerFiche(r, CONTEXTE_ESSAI);
+  assert.equal(ligneFiltration(f), undefined);
+  assert.ok(ligneAvant(f), "le volume d'avant ébullition reste affiché");
+  assert.ok(!/NaN|undefined|Infinity/.test(textes(f.empatage)), textes(f.empatage));
+  assert.match(f.tuiles[0]!.valeur, /^\d+,\d\u00a0°P$/);
+});
+
+// Relevé sur main avant le ticket n° 38, avec le matériel des essais : densité d'avant ébullition, DI et DF, en °P.
+// La West Coast IPA est la seule qui porte un sucre (du dextrose, au début de l'ébullition) : sa densité d'avant
+// ébullition valait 12,857899 avec lui ; le ticket la veut sans lui, celle de la même recette sans son dextrose.
+const DENSITES_AVANT_38: Record<string, [avantEbullition: number, di: number, df: number]> = {
+  "brewdog-punk-ipa-2007": [13.487114, 16.720181, 4.363324],
+  "cascade-pale-ale": [10.721018, 13.323348, 2.624682],
+  "double-ipa-mandarina": [15.565954, 18.984630, 4.395375],
+  "mosaic-smash-neipa": [10.926793, 13.472082, 2.793741],
+  "oatmeal-stout": [10.651460, 13.237714, 3.421975],
+  "west-coast-ipa": [11.949500, 15.948960, 3.166381],
+};
+
+test("densité après filtration : les densités d'avant ébullition, DI et DF des recettes d'exemple ne changent pas", () => {
+  assert.deepEqual(Object.keys(DENSITES_AVANT_38), NOMS);
+  for (const [nom, [avant, di, df]] of Object.entries(DENSITES_AVANT_38)) {
+    const d = preparerFiche(exemple(nom), CONTEXTE_ESSAI).calcul.densites;
+    assert.ok(Math.abs(d.avantEbullition! - avant) < 1e-6, `${nom} : avant ébullition ${d.avantEbullition} contre ${avant}`);
+    assert.ok(Math.abs(d.di - di) < 1e-6, `${nom} : DI ${d.di} contre ${di}`);
+    assert.ok(Math.abs(d.df - df) < 1e-6, `${nom} : DF ${d.df} contre ${df}`);
+  }
+  // Sans son dextrose, la West Coast IPA donnait déjà cette densité d'avant ébullition sur main.
+  assert.ok(Math.abs(preparerFiche(ipa(false), CONTEXTE_ESSAI).calcul.densites.avantEbullition! - 11.949500) < 1e-6);
 });

@@ -161,7 +161,9 @@ Densité initiale (DI) :
 (DI - 1) \times 1000 = \frac{\sum m \cdot \frac{Y}{100} \cdot 384 \cdot \eta}{V}
 ```
 
-Les densités se comptent comme dans Brewtarget : avant ébullition, la maische et ce qui entre dès le début de l'ébullition ; la DI, tout ce qui passe par la chaudière ; l'alcool et la DF comptent en plus les ajouts de fermentation. Un grain infusé au lieu d'être empâté rend 60 % de son extrait.
+Les densités se comptent comme dans Brewtarget, sauf avant ébullition : la DI, tout ce qui passe par la chaudière ; l'alcool et la DF comptent en plus les ajouts de fermentation. Un grain infusé au lieu d'être empâté rend 60 % de son extrait.
+
+La densité d'avant ébullition est la densité à viser après filtration : celle qu'on vérifie au densimètre, le jour du brassage, sur le moût qui sort de la filtration, avant d'ajouter quoi que ce soit. Elle ne compte que la maische, grains empâtés et infusés, et se calcule au volume d'avant ébullition, donc avant évaporation : aucun sucre, extrait ou miel ajouté ensuite n'y entre, quel que soit son moment. Densitron s'écarte ici de Brewtarget, qui y compte aussi ce qui entre dès le début de l'ébullition (décidé le 4 décembre 2026). L'onglet Empâtage lui donne sa propre ligne, « Densité à viser après filtration », avec la phrase « Sans les sucres ajoutés à l'ébullition », à côté de celle du volume d'avant ébullition ; une recette tout en extraits, sans maische, ne l'affiche pas.
 
 Densité finale (DF), avec A = atténuation de la levure en % :
 

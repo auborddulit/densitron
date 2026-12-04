@@ -2,9 +2,10 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { exemple } from "../recettes/essais.ts";
 import { changerReglage, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages } from "../recettes/reglages.ts";
-import { ceQuiAttend, indicateurDeSynchro, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
+import { ceQuiAttend, indicateurDeSynchro, NEXTCLOUD_HORS_APPLI, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
 import { CHEMIN_REGLAGES, ecrireDocument, ETAT_DOCUMENTS_VIDE, supprimerDocument, synchroniserDocuments, type EtatDocuments } from "./documents.ts";
 import { FauxNextcloud } from "./essais-nextcloud.ts";
 import { supprimerDansLEtat, synchroniser, type EtatSynchro } from "./synchro.ts";
@@ -67,6 +68,16 @@ test("l'indicateur compact paraît pendant une synchronisation, et disparaît à
   assert.equal(indicateur({ enCours: false, derniere: t }), false, "réussie");
   assert.equal(indicateur({ enCours: false, erreur: { code: "reseau", message: "Le Nextcloud ne répond pas." } }), false, "échouée");
   assert.equal(indicateur({ enCours: true, adresse: null }), false, "sans Nextcloud, rien ne se synchronise");
+});
+
+test("dans un navigateur sans l'appli de bureau, l'écran dit que le Nextcloud n'est pas joignable, et où il l'est (ticket n° 53)", () => {
+  assert.match(NEXTCLOUD_HORS_APPLI, /navigateur ouvert sans l’appli de bureau, le Nextcloud n’est pas joignable/);
+  assert.match(NEXTCLOUD_HORS_APPLI, /l’onglet que l’appli de bureau ouvre/);
+  assert.doesNotMatch(NEXTCLOUD_HORS_APPLI, /viendra/);
+  // l'écran affiche ce texte, et plus l'ancien
+  const ecran = readFileSync(new URL("../pages/Nextcloud.tsx", import.meta.url), "utf8");
+  assert.match(ecran, /\{NEXTCLOUD_HORS_APPLI\}/);
+  assert.doesNotMatch(ecran, /viendra avec le/);
 });
 
 // ── Ticket n° 49 : « À envoyer » compte tout ce qui attend ────────────────────────────────────────────────────────

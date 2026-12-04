@@ -17,3 +17,12 @@ test("matériel : l'aperçu en direct dit ce que donne une recette type au volum
   assert.equal(apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: null }), null);
   assert.match(apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: 20, volumeCuveEmpatage: 5 })!.alertes[0] ?? "", /^La cuve d’empâtage-filtration déborde/);
 });
+
+test("matériel : l'aperçu ne lit que des volumes, ses lignes sont celles d'avant le ticket n° 38", () => {
+  // Relevé sur main avant le ticket n° 38 (la densité d'avant ébullition ne compte plus que la maische).
+  assert.deepEqual(apercuDuMateriel({ ...MATERIEL_NEUF, volumeFermenteur: 20 }), {
+    titre: "Pour 20,0\u00a0L en fermenteur, avec 4,40\u00a0kg de malt pâle (une bière vers 12\u00a0°P) :",
+    lignes: ["13,2\u00a0L d’eau d’empâtage, 3,0\u00a0L/kg", "17,3\u00a0L d’eau de rinçage", "4,4\u00a0L absorbés par le grain", "25,1\u00a0L avant ébullition", "3,0\u00a0L évaporés pendant l’ébullition"],
+    alertes: [],
+  });
+});
