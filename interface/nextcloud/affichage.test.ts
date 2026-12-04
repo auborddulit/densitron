@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageDuCoffre, questionDisparues, resumeSynchro, type EtatConnexion } from "./affichage.ts";
+import { readFileSync } from "node:fs";
+import { NEXTCLOUD_HORS_APPLI, messageDuCoffre, questionDisparues, resumeSynchro, type EtatConnexion } from "./affichage.ts";
 
 const t = Date.UTC(2026, 11, 3, 12);
 const base: EtatConnexion = { adresse: "https://cloud.exemple.test", dansLAppli: true, pret: true, enCours: false, erreur: null, derniere: t, aEnvoyer: 0, conflits: 0, maintenant: t + 10_000 };
@@ -52,4 +53,14 @@ test("coffre : gardé, l'écran ne dit rien ; sans coffre, il le dit ; un coffre
     messageDuCoffre(false, "No command ecrire found for plugin x.AffichagePlugin"),
     "Le coffre de cet appareil n’a pas gardé le mot de passe : la connexion sera à refaire au prochain lancement. Sa réponse : « No command ecrire found for plugin x.AffichagePlugin »",
   );
+});
+
+test("dans un navigateur sans l'appli de bureau, l'écran dit que le Nextcloud n'est pas joignable, et où il l'est (ticket n° 53)", () => {
+  assert.match(NEXTCLOUD_HORS_APPLI, /navigateur ouvert sans l’appli de bureau, le Nextcloud n’est pas joignable/);
+  assert.match(NEXTCLOUD_HORS_APPLI, /l’onglet que l’appli de bureau ouvre/);
+  assert.doesNotMatch(NEXTCLOUD_HORS_APPLI, /viendra/);
+  // l'écran affiche ce texte, et plus l'ancien
+  const ecran = readFileSync(new URL("../pages/Nextcloud.tsx", import.meta.url), "utf8");
+  assert.match(ecran, /\{NEXTCLOUD_HORS_APPLI\}/);
+  assert.doesNotMatch(ecran, /viendra avec le/);
 });

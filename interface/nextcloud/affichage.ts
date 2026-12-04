@@ -9,7 +9,7 @@ import type { CodeErreur } from "./transport.ts";
 export interface EtatConnexion {
   /** L'adresse du Nextcloud, si l'appareil y est relié. */
   adresse: string | null;
-  /** Vrai dans l'appli ; dans un navigateur, le Nextcloud viendra avec le relais local. */
+  /** Vrai dans l'appli ou dans l'onglet qu'ouvre l'appli de bureau ; dans un simple navigateur, pas de Nextcloud. */
   dansLAppli: boolean;
   /** Le mot de passe d'application a été saisi depuis le lancement. */
   pret: boolean;
@@ -22,6 +22,10 @@ export interface EtatConnexion {
 }
 
 export interface LigneSynchro { texte: string; niveau: "bon" | "attente" | "mauvais" | "info"; vers: "nextcloud" | "conflit" }
+
+/** L'écran du Nextcloud, dans un navigateur ouvert sans l'appli de bureau : le relais local n'y est pas. */
+export const NEXTCLOUD_HORS_APPLI =
+  "Le Nextcloud se branche dans l’appli, sur le téléphone et l’ordinateur. Dans un navigateur ouvert sans l’appli de bureau, le Nextcloud n’est pas joignable ; il l’est dans l’onglet que l’appli de bureau ouvre. Ici, les recettes restent dans ce navigateur, et chaque fiche télécharge son fichier.";
 
 export const hoteDe = (adresse: string): string => {
   try {

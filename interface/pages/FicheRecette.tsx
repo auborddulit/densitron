@@ -130,11 +130,12 @@ function OngletRecette({ f, statut, attention }: { f: FicheAffichee; statut: Rea
           </div>
         ))}
       </div>
-      <figure className="nuancier" aria-label={`Couleur : ${f.nuancier.legende}`}>
+      <figure className="nuancier" aria-label={`Couleur : ${f.nuancier.legende.recette}`}>
         <div className="cases">
           {f.nuancier.teintes.map((t, i) => <span key={i} style={{ background: t }} />)}
           <span className="repere" style={{ left: `${(f.nuancier.position * 100).toFixed(1)}%` }} />
         </div>
+        <figcaption aria-hidden="true"><span>{f.nuancier.legende.debut}</span><span>{f.nuancier.legende.recette}</span><span>{f.nuancier.legende.fin}</span></figcaption>
       </figure>
       {statut}
       {attention}

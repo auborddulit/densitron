@@ -14,7 +14,7 @@ import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import * as e from "../recettes/edition.ts";
 import {
   LIBELLES_DECLENCHEUR, choixMoments, declencheurChoisi, fleche, generalDeplieALOuverture, libelleChoix, momentChoisi, preparerEditeur, retrait,
-  type ChoixDeclencheur, type ChoixMoment, type Quoi,
+  type ChoixDeclencheur, type ChoixMoment, type EditeurAffiche, type Quoi,
 } from "../recettes/editeur.ts";
 import type { Contexte } from "../recettes/analyse.ts";
 import { contexteEau, type ReglagesEau } from "../recettes/reglages-eau.ts";
@@ -60,7 +60,7 @@ function ChampDeclencheur({ declencheur, optionnel, nom, surDeclencheur }: { dec
   );
 }
 
-function ChampsMoment({ moment, quoi, nom, choix, surMoment }: { moment: MomentAjout; quoi: Quoi; nom: string; choix: ChoixMoment[]; surMoment: (m: MomentAjout) => void }) {
+function ChampsMoment({ moment, quoi, nom, choix, explications, surMoment }: { moment: MomentAjout; quoi: Quoi; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; surMoment: (m: MomentAjout) => void }) {
   return (
     <div className="moment">
       {choix.length > 1 && (
@@ -87,8 +87,8 @@ function ChampsMoment({ moment, quoi, nom, choix, surMoment }: { moment: MomentA
           </div>
         </>
       )}
-      {moment.etape === "premier-mout" && <p className="petit explication">Dans la chaudière dès le rinçage : il bout toute l’ébullition, amertume majorée de 10&nbsp;%.</p>}
-      {moment.etape === "empatage" && quoi === "houblon" && <p className="petit explication">Dans la maische : amertume réduite à 20&nbsp;% de celle d’une ébullition entière.</p>}
+      {moment.etape === "premier-mout" && <p className="petit explication">{explications.premierMout}</p>}
+      {moment.etape === "empatage" && quoi === "houblon" && <p className="petit explication">{explications.houblonEmpatage}</p>}
     </div>
   );
 }
@@ -192,7 +192,7 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
                   </div>
                   {ouvert && (
                     <div id={`fermentescible-${i}`} className="sous-ligne">
-                      <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))} />
+                      <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))} />
                     </div>
                   )}
                 </li>
@@ -224,7 +224,7 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
                   {ouvert && (
                     <div id={`houblon-${i}`} className="sous-ligne">
                       <ChampNombre etiquette="Acides alpha (%)" valeur={h.alpha} decimales={2} min={0} max={30} surValeur={(v) => surModifier(e.changerAlphaHoublon(i, v))} />
-                      <ChampsMoment moment={h.moment} quoi="houblon" nom={h.nom} choix={choixMoments("houblon")} surMoment={(m) => surModifier(e.changerMomentHoublon(i, m))} />
+                      <ChampsMoment moment={h.moment} quoi="houblon" nom={h.nom} choix={choixMoments("houblon")} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentHoublon(i, m))} />
                     </div>
                   )}
                 </li>
@@ -256,7 +256,7 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
                   {ouvert && (
                     <div id={`divers-${d.indice}`} className="sous-ligne">
                       {d.moment
-                        ? <ChampsMoment moment={d.moment} quoi="divers" nom={d.nom} choix={choixMoments("divers")} surMoment={(m) => surModifier(e.changerMomentDivers(d.indice, m))} />
+                        ? <ChampsMoment moment={d.moment} quoi="divers" nom={d.nom} choix={choixMoments("divers")} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentDivers(d.indice, m))} />
                         : <button type="button" className="lien" onClick={() => surModifier(e.changerMomentDivers(d.indice, { etape: "ebullition", minutesAvantFin: 10 }))}>Donner un moment</button>}
                     </div>
                   )}

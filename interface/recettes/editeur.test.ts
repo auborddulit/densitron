@@ -55,6 +55,28 @@ test("le catalogue se décrit en une ligne", () => {
   assert.equal(decrireEntree({ quoi: "houblon", entree: HOUBLONS.find((h) => h.name === "Saaz")! }), "3,5 % d’acides alpha · Tchéquie");
 });
 
+test("la couleur des malts suit l'unité réglée dans l'éditeur et le catalogue (ticket n° 53)", () => {
+  const ed = preparerEditeur(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" });
+  assert.equal(ed.fermentescibles[0]!.detail, "3\u00a0SRM · 75\u00a0%");
+  assert.ok(ed.fermentescibles.every((f) => !f.texte.includes("EBC")));
+  const ble = { quoi: "fermentescible", entree: FERMENTESCIBLES.find((f) => f.name === "Malt de blé")! } as const;
+  assert.equal(decrireEntree(ble, "SRM"), "2\u00a0SRM · rendement 83\u00a0% · 70\u00a0% au plus");
+  assert.equal(decrireEntree(ble, "EBC"), "4\u00a0EBC · rendement 83\u00a0% · 70\u00a0% au plus");
+});
+
+test("premier moût et houblon à l'empâtage : l'explication donne les parts des réglages (ticket n° 53)", () => {
+  // les parts par défaut
+  assert.deepEqual(preparerEditeur(exemple("oatmeal-stout"), CONTEXTE_ESSAI).explications, {
+    premierMout: "Dans la chaudière dès le rinçage : il bout toute l’ébullition, amertume majorée de 10\u00a0%.",
+    houblonEmpatage: "Dans la maische : amertume réduite à 20\u00a0% de celle d’une ébullition entière.",
+  });
+  // des parts réglées autrement
+  const reglages = { methode: "Tinseth" as const, couleur: "Morey" as const, premierMout: 5, houblonEmpatage: 15 };
+  const ed = preparerEditeur(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, reglages });
+  assert.match(ed.explications.premierMout, /majorée de 5\u00a0%\.$/);
+  assert.match(ed.explications.houblonEmpatage, /réduite à 15\u00a0% de celle/);
+});
+
 test("l'éditeur prépare l'empâtage et l'eau à modifier ; les sels écrits ne s'affichent pas parmi les divers", () => {
   const r = exemple("oatmeal-stout");
   const ed = preparerEditeur(r, CONTEXTE_ESSAI);

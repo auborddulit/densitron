@@ -3,11 +3,11 @@
 // L'écran du Nextcloud. Se connecter (prototype) : la page de connexion de Nextcloud s'ouvre dans le navigateur, double
 // authentification comprise, et Densitron reçoit un mot de passe d'application, gardé dans le coffre du système
 // (Login Flow v2, demande 6b). En secours, un mot de passe d'application saisi à la main. Une fois relié :
-// synchroniser, se déconnecter. Dans un navigateur, le Nextcloud viendra avec le relais local.
+// synchroniser, se déconnecter. Dans un navigateur ouvert sans l'appli de bureau, le Nextcloud n'est pas joignable.
 
 import { useState } from "react";
 import { Fenetre } from "../composants.tsx";
-import { hoteDe, messageDuCoffre } from "../nextcloud/affichage.ts";
+import { NEXTCLOUD_HORS_APPLI, hoteDe, messageDuCoffre } from "../nextcloud/affichage.ts";
 import { DOSSIER_PAR_DEFAUT } from "../nextcloud/connexion.ts";
 import { morceauxDuChemin, type ContenuDossier } from "../nextcloud/dossiers.ts";
 import type { Connexion } from "../recettes/depot.ts";
@@ -88,10 +88,7 @@ export function Nextcloud(p: Proprietes) {
           {erreur && <p className="statut mauvais" role="alert">{erreur}</p>}
         </section>
       ) : !dansLAppli ? (
-        <p className="carte pad">
-          Le Nextcloud se branche dans l’appli, sur le téléphone et l’ordinateur. Dans un navigateur, il viendra avec le
-          relais local ; d’ici là, les recettes restent dans ce navigateur, et chaque fiche télécharge son fichier.
-        </p>
+        <p className="carte pad">{NEXTCLOUD_HORS_APPLI}</p>
       ) : connexion && pret ? (
         <>
           <ul className="lignes carte">
