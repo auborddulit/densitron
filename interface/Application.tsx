@@ -691,8 +691,11 @@ export function Application() {
     annoncer(connexionRef.current ? `« ${f.recette.name} » part dans la corbeille de Nextcloud, d’où elle se récupère pendant 30 jours.` : `« ${f.recette.name} » est supprimée de cet appareil.`);
     remplacer(LISTE);
   };
-  /** Importer : chaque recette devient un fichier, en brouillon, au nom de la recette. */
-  const importer = (lues: RecetteBeerJson[]) => {
+  /**
+   * Importer : chaque recette devient un fichier, en brouillon, au nom de la recette. `signalements` : ce que l'import
+   * a deviné ou corrigé (un genre inconnu, un sucre sorti de l'empâtage), que l'annonce répète (ticket n° 39).
+   */
+  const importer = (lues: RecetteBeerJson[], signalements = "") => {
     const noms = tousLesNoms();
     // Le profil visé d'un fichier partagé n'est pas une eau de départ : la recette prend votre eau.
     const nettes = lues.map(sansProfilVise);
@@ -707,7 +710,7 @@ export function Application() {
       return;
     }
     void synchroniserMaintenant();
-    annoncer(`${nouveaux.length} recette${nouveaux.length > 1 ? "s importées" : " importée"}, en brouillon.${profils ? ` Le « profil visé » du fichier partagé n’est pas repris comme eau de départ : ${nouveaux.length > 1 ? "elles prennent" : "elle prend"} votre eau.` : ""}`);
+    annoncer(`${nouveaux.length} recette${nouveaux.length > 1 ? "s importées" : " importée"}, en brouillon.${profils ? ` Le « profil visé » du fichier partagé n’est pas repris comme eau de départ : ${nouveaux.length > 1 ? "elles prennent" : "elle prend"} votre eau.` : ""}${signalements ? ` ${signalements}` : ""}`);
   };
 
   /** Change le statut, c'est-à-dire le dossier du fichier ; passer en production archive la version qui y était. */

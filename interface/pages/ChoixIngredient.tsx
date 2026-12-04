@@ -12,7 +12,7 @@ import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, NOMBRE_COURANTS, quantiteParDefaut, type TypeDivers } from "../recettes/catalogue.ts";
 import { sectionsDuChoix } from "../recettes/choix.ts";
 import * as e from "../recettes/edition.ts";
-import { decrireEntree, effetAjout, type EntreeCatalogue } from "../recettes/editeur.ts";
+import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, decrireEntree, effetAjout, type EntreeCatalogue } from "../recettes/editeur.ts";
 import { sansAccents } from "../recettes/fiche.ts";
 
 interface Proprietes {
@@ -37,7 +37,7 @@ function entrees(quoi: QuoiAjouter): EntreeCatalogue[] {
 }
 
 /** Un ingrédient saisi à la main : ce que BeerJSON garde de lui dans la recette. */
-interface Libre { nom: string; ebc: number; rendement: number; alpha: number; attenuation: number; typeDivers: TypeDivers }
+interface Libre { nom: string; genre: e.GenreFermentescible; ebc: number; rendement: number; alpha: number; attenuation: number; typeDivers: TypeDivers }
 
 function modification(quoi: QuoiAjouter, choix: EntreeCatalogue | Libre, quantite: number): e.Modification {
   if ("entree" in choix) {
@@ -49,7 +49,7 @@ function modification(quoi: QuoiAjouter, choix: EntreeCatalogue | Libre, quantit
     }
   }
   switch (quoi) {
-    case "fermentescible": return e.ajouterFermentescible({ name: choix.nom, type: "grain", color: { unit: "EBC", value: choix.ebc }, yield: { fine_grind: { unit: "%", value: choix.rendement } } }, quantite);
+    case "fermentescible": return e.ajouterFermentescible(e.fermentescibleSaisi(choix.nom, choix.genre, choix.ebc, choix.rendement), quantite);
     case "houblon": return e.ajouterHoublon({ name: choix.nom, alpha_acid: { unit: "%", value: choix.alpha } }, quantite);
     case "levure": return e.choisirLevure({ name: choix.nom, type: "ale", attenuation: { unit: "%", value: choix.attenuation } });
     case "divers": return e.ajouterDivers({ name: choix.nom, type: choix.typeDivers }, quantite);
@@ -99,7 +99,7 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
         </section>
       ))}
       {q && !existe && (
-        <button type="button" className="lien" onClick={() => setChoix({ nom: recherche.trim(), ebc: 10, rendement: 78, alpha: 8, attenuation: 78, typeDivers: "other" })}>
+        <button type="button" className="lien" onClick={() => setChoix({ nom: recherche.trim(), genre: e.GENRE_PAR_DEFAUT, ebc: 10, rendement: 78, alpha: 8, attenuation: 78, typeDivers: "other" })}>
           + Créer « {recherche.trim()} »
         </button>
       )}
@@ -115,6 +115,11 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
           {!("entree" in choix) && (
             <div className="grille2">
               {quoi === "fermentescible" && <>
+                <label className="champ">Genre
+                  <select value={choix.genre} onChange={(ev) => setChoix({ ...choix, genre: ev.target.value as e.GenreFermentescible })}>
+                    {GENRES_FERMENTESCIBLE.map((g) => <option key={g} value={g}>{LIBELLES_GENRE[g]}</option>)}
+                  </select>
+                </label>
                 <ChampNombre etiquette="Couleur (EBC)" valeur={choix.ebc} decimales={0} max={3000} surValeur={(v) => setChoix({ ...choix, ebc: v })} />
                 <ChampNombre etiquette="Rendement (%)" valeur={choix.rendement} decimales={0} max={100} surValeur={(v) => setChoix({ ...choix, rendement: v })} />
               </>}
