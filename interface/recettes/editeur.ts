@@ -16,7 +16,7 @@ import {
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
 import { remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type Modification } from "./edition.ts";
-import { formaterCouleur, formaterCouleurDuMalt, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
+import { formaterCouleur, formaterCouleurDuMalt, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, selsRecalcules, SELS_RECALCULES, type Courses, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
 import type { UniteCouleur } from "./reglages.ts";
@@ -124,6 +124,11 @@ export interface EauEditee {
   phVise: number;
   rapport: { vise: number; recommande: number; suitLeStyle: boolean; position: number; libelle: string };
   estimation: { phDistille: string; alcaliniteResiduelle: string; phSansAcide: string };
+  /**
+   * Le calcul automatique a donné, à l'ouverture, d'autres sels que ceux du fichier (votre eau, vos produits ou vos
+   * réglages ont changé) : la phrase, et les sels d'avant, jusqu'à l'enregistrement (ticket n° 52). Null sinon.
+   */
+  recalcul: { texte: string; avant: Courses[] } | null;
 }
 
 /** La flèche qui termine le petit texte d'une ligne qui s'ouvre, et la ligne de « Général ». */
@@ -141,7 +146,11 @@ function momentCourt(m: MomentAjout): string {
 
 const REGLES_EMPATAGE = new Set(["cuve-empatage", "chaudiere", "epaisseur", "rincage", "saccharification"]);
 
-export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {}): EditeurAffiche {
+/**
+ * `depart` : la recette telle qu'elle était à l'ouverture de l'éditeur (son fichier), et `contexteDepart` ses réglages
+ * d'alors (goût, calcul ou main), pour dire si le calcul du jour a changé ses sels.
+ */
+export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {}, depart?: RecetteBeerJson, contexteDepart: Contexte = contexte): EditeurAffiche {
   const analyse = analyserRecette(recette, contexte);
   const fiche = preparerFiche(recette, contexte, analyse);
   const alertes = alertesDe(recette, analyse);
@@ -248,7 +257,10 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
         alcaliniteResiduelle: `${formaterNombre(res.alcaliniteResiduelle * 50.04, 0)}\u00a0mg/L`,
         phSansAcide: res.phSansAcide !== null ? formaterNombre(res.phSansAcide, 2) : "—",
       },
+      recalcul: null,
     };
+    const avant = w.auto && depart ? selsRecalcules(depart, contexteDepart) : null;
+    if (avant) eau.recalcul = { texte: SELS_RECALCULES, avant };
   }
   const x = analyse.calcul;
   const litres = toLiters(recette.batch_size), rendement = recette.efficiency.brewhouse?.value ?? 75, ebullition = dureeEbullition(recette);

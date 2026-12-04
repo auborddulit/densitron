@@ -17,7 +17,7 @@ import { IONS, type Ion, type Ions, type TraitementEau } from "../recettes/eau.t
 import { modifierTraitement, passerALaMain, rapportDeLaPosition, revenirAuCalcul, type ReglagesEau } from "../recettes/reglages-eau.ts";
 import { changerEauDepart, changerPhVise, EAUX_DE_DEPART } from "../recettes/traitement.ts";
 import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU } from "../recettes/fiche.ts";
-import { Lignes, Section } from "./FicheRecette.tsx";
+import { Courses, Lignes, PhAttendu, PourquoiCeProfil, Section } from "./FicheRecette.tsx";
 
 type Modifier = (m: (r: RecetteBeerJson) => RecetteBeerJson) => void;
 
@@ -143,6 +143,12 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
                 </div>
               ))}
             </div>
+            {w.recalcul && (
+              <div>
+                <p className="statut info">{w.recalcul.texte}</p>
+                <Courses groupes={w.recalcul.avant} />
+              </div>
+            )}
             <button type="button" className="lien" onClick={() => { surModifier(passerALaMain(reglages, contexte)); surReglages({ ...reglages, auto: false }); }}>Ajuster à la main</button>
           </>
         ) : (
@@ -173,7 +179,8 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
             ))}
           </>
         )}
-        <p className={`statut ${f.phJuste ? "bon" : "attente"}`} role="status">pH d’empâtage attendu : <b>{f.ph}</b> {f.phJuste ? "✓ entre 5,2 et 5,6" : "— hors de 5,2 à 5,6"}</p>
+        <PhAttendu w={f} />
+        {f.aucunProduit && <p className="discret">{f.aucunProduit}</p>}
       </section>
       {f.remarques.map((r) => <p key={r} className="statut attente">{r}</p>)}
 
@@ -207,7 +214,7 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
         <li>
           <section className="carte pad">
             <h2>Ce que demande le style</h2>
-            <p><b>{f.style.rangee}</b>.</p>
+            <PourquoiCeProfil w={f} />
             <Lignes lignes={[...f.style.plages, { nom: "Acidifier", detail: "", valeur: f.style.acidifier }]} />
             <p className="petit">{f.style.source}</p>
             <div className="equilibre">
@@ -225,6 +232,7 @@ export function OngletEauEdition({ ed, reglages, surModifier, surReglages, conte
           <section className="carte pad">
             <h2>Vérifier l’eau obtenue</h2>
             <p className="petit">Eau d’empâtage après traitement, comparée aux plages du style. Les bicarbonates ne se visent pas : l’acide les ajuste pour tenir le pH.</p>
+            {f.bilan && <p>{f.bilan}</p>}
             <RoueEau roue={f.roue} verification={f.verification} />
             <table className="eau">
               <thead><tr><th scope="col">mg/L</th><th scope="col">Votre eau</th><th scope="col">Traitée</th><th scope="col">Style</th></tr></thead>

@@ -15,7 +15,7 @@ import { pointsDAttention, type Alerte } from "../recettes/alertes.ts";
 import { ListeAlertes } from "../composants.tsx";
 import { HistoriqueEau } from "./Hubeau.tsx";
 import { RoueEau } from "./RoueEau.tsx";
-import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
+import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, pourEcrireLaProposition, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
 import type { ActionStatut, CarteStatut } from "../recettes/fichiers.ts";
 import type { EtatEnvoi } from "../nextcloud/envoi.ts";
 
@@ -175,8 +175,27 @@ export function OngletEmpatage({ f }: { f: FicheAffichee }) {
   );
 }
 
+/** Le pH d'empâtage attendu, et l'eau de rinçage encore trop alcaline (prototype). */
+export function PhAttendu({ w }: { w: NonNullable<FicheAffichee["eau"]> }) {
+  return (
+    <p className={`statut ${w.phJuste ? "bon" : "attente"}`} role="status">
+      pH d’empâtage attendu : <b>{w.ph}</b> {w.phJuste ? "✓ entre 5,2 et 5,6" : "— hors de 5,2 à 5,6"}{w.rincageAlcalin && ` · ${w.rincageAlcalin}`}
+    </p>
+  );
+}
+
+/** Pourquoi le style reçoit ce profil d'eau (prototype), et la phrase des styles que le livre range dans deux rangées. */
+export function PourquoiCeProfil({ w }: { w: NonNullable<FicheAffichee["eau"]> }) {
+  return (
+    <>
+      <p>{w.style.pour} : <b>{w.style.rangee}</b>{w.style.raison}.</p>
+      {w.style.deuxRangees && <p className="petit">{w.style.deuxRangees}</p>}
+    </>
+  );
+}
+
 /** Ce qu'il faut ajouter, eau d'empâtage et eau de rinçage, comme une liste de courses. */
-function Courses({ groupes }: { groupes: { titre: string; lignes: Ligne[] }[] }) {
+export function Courses({ groupes }: { groupes: { titre: string; lignes: Ligne[] }[] }) {
   return (
     <div className="grille-courses">
       {groupes.map((a) => (
@@ -191,7 +210,8 @@ function Courses({ groupes }: { groupes: { titre: string; lignes: Ligne[] }[] })
   );
 }
 
-export function OngletEau({ f, gout }: { f: FicheAffichee; gout?: React.ReactNode }) {
+/** `pourEcrire` : comment écrire la proposition du jour dans la recette (`pourEcrireLaProposition`) ; absent pour une recette archivée. */
+export function OngletEau({ f, gout, pourEcrire }: { f: FicheAffichee; gout?: React.ReactNode; pourEcrire?: string | undefined }) {
   const w = f.eau;
   if (!w) return <p className="vide carte">{f.sansEau ?? MESSAGES_SANS_EAU.grain}</p>;
   return (
@@ -202,14 +222,15 @@ export function OngletEau({ f, gout }: { f: FicheAffichee; gout?: React.ReactNod
       <section className="carte pad reponse" aria-labelledby="titre-ajouter">
         <h2 id="titre-ajouter" className="souligne">À ajouter</h2>
         <Courses groupes={w.aAjouter} />
-        <p className={`statut ${w.phJuste ? "bon" : "attente"}`} role="status">pH d’empâtage attendu : <b>{w.ph}</b> {w.phJuste ? "✓ entre 5,2 et 5,6" : "— hors de 5,2 à 5,6"}</p>
+        <PhAttendu w={w} />
+        {w.aucunProduit && <p className="discret">{w.aucunProduit}</p>}
       </section>
       {w.proposition && (
         <section className="carte pad" aria-labelledby="titre-proposition">
           <h2 id="titre-proposition" className="souligne">Pour votre eau, Densitron proposerait</h2>
-          <p className="petit">Avec votre eau, les sels de la recette sortent des plages du style{w.phJuste ? "" : " et du bon pH"}. Calculé pour elle :</p>
+          <p className={w.proposition.appuyee ? "statut attente" : "petit"}>{w.proposition.texte}</p>
           <Courses groupes={w.proposition.aAjouter} />
-          <p className="petit">pH d’empâtage attendu : <b>{w.proposition.ph}</b>. Pour l’écrire dans la recette : Modifier › Eau › « Revenir au calcul automatique ».</p>
+          <p className="petit">pH d’empâtage attendu : <b>{w.proposition.ph}</b>.{pourEcrire && ` ${pourEcrire}`}</p>
         </section>
       )}
       {w.remarques.map((r) => <p key={r} className="statut attente">{r}</p>)}
@@ -230,7 +251,7 @@ export function OngletEau({ f, gout }: { f: FicheAffichee; gout?: React.ReactNod
         <li>
           <section className="carte pad">
             <h2>Ce que demande le style</h2>
-            <p><b>{w.style.rangee}</b>.</p>
+            <PourquoiCeProfil w={w} />
             <Lignes lignes={[...w.style.plages, { nom: "Acidifier", detail: "", valeur: w.style.acidifier }]} />
             <p className="petit">{w.style.source}</p>
             {gout}
@@ -240,6 +261,7 @@ export function OngletEau({ f, gout }: { f: FicheAffichee; gout?: React.ReactNod
           <section className="carte pad">
             <h2>Vérifier l’eau obtenue</h2>
             <p className="petit">Eau d’empâtage après traitement, comparée aux plages du style. Les bicarbonates ne se visent pas : l’acide les ajuste pour tenir le pH.</p>
+            {w.bilan && <p>{w.bilan}</p>}
             <RoueEau roue={w.roue} verification={w.verification} />
             <table className="eau">
               <thead><tr><th scope="col">mg/L</th><th scope="col">Votre eau</th><th scope="col">Traitée</th><th scope="col">Style</th></tr></thead>
@@ -309,7 +331,8 @@ export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifie
       </nav>
       {onglet === "recette" && <OngletRecette f={f} statut={<CarteDuStatut c={statut} surStatut={surStatut} surTelecharger={surTelecharger} />} attention={<PointsDAttention alertes={alertes} surAlertes={surAlertes} />} />}
       {onglet === "empatage" && <OngletEmpatage f={f} />}
-      {onglet === "eau" && <OngletEau f={f} gout={f.eau ? <GoutVise w={f.eau} pourChanger={statut.statut === "archivee" ? undefined : statut.modifier.libelle} /> : undefined} />}
+      {onglet === "eau" && <OngletEau f={f} gout={f.eau ? <GoutVise w={f.eau} pourChanger={statut.statut === "archivee" ? undefined : statut.modifier.libelle} /> : undefined}
+        pourEcrire={statut.statut === "archivee" ? undefined : pourEcrireLaProposition(statut.modifier)} />}
       {onglet === "fermentation" && (
         <OngletFermentation f={f} ajout={statut.statut === "archivee" ? undefined : statut.modifier.action === "version"
           ? { libelle: `${statut.modifier.libelle} pour en ajouter une`, surAppui: () => surStatut("version") }

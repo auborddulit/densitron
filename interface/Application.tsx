@@ -962,6 +962,7 @@ export function Application() {
         nouvelle={edite.nouvelle && !edite.origine}
         generalDeplie={general?.fichier === adresse.fichier ? general.deplie : undefined}
         surGeneral={(deplie) => setGeneral({ fichier: adresse.fichier, deplie })}
+        depart={{ recette: edite.depart, reglages: edite.reglagesDepart }}
       />
     );
   } else if (edite && adresse.ecran === "ajouter") {
