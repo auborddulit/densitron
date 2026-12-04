@@ -242,6 +242,7 @@ function OngletFermentation({ f, ajout }: { f: FicheAffichee; ajout?: { libelle:
         {/* Un onglet vide propose d'en ajouter une (liste de relecture, 3 décembre 2026) : l'éditeur s'ouvre sur cet onglet. */}
         {f.fermentation.etapes.length === 0 && ajout && <div className="actions debut"><button type="button" className="bouton compact secondaire" onClick={ajout.surAppui}>{ajout.libelle}</button></div>}
       </Section>
+      <Section titre="Volume"><Lignes lignes={f.fermentation.volumes} /></Section>
       {f.fermentation.carbonatation && <Section titre="Carbonatation"><Lignes lignes={[{ nom: "Gaz carbonique", detail: "", valeur: f.fermentation.carbonatation }]} /></Section>}
     </>
   );

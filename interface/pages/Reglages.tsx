@@ -12,7 +12,7 @@ import { VERSION } from "../a-propos.ts";
 import { ACIDES, CALCIUM_MINIMUM, IONS, SELS, forceDeLAcide, type Acide, type Ion, type Ions, type Produits } from "../recettes/eau.ts";
 import { formaterNombre } from "../recettes/fiche.ts";
 import type { EauDepart } from "../recettes/reference.ts";
-import { LICENCES, type Licence, type Reglages as LesReglages } from "../recettes/reglages.ts";
+import { LICENCES, PLAGES_RECETTE_NOUVELLE, type Licence, type Reglages as LesReglages } from "../recettes/reglages.ts";
 import { FenetreHubeau, HistoriqueEau } from "./Hubeau.tsx";
 import { changerBase } from "../hubeau/hubeau.ts";
 
@@ -191,6 +191,23 @@ export function Reglages(p: Proprietes) {
           <span className="grand"><b>{p.totalRegles} règles</b><span className="petit">{p.reglesDesactivees ? `${p.reglesDesactivees} désactivée${p.reglesDesactivees > 1 ? "s" : ""} · ` : ""}malts torréfiés, crystal, style, cuves, empâtage, houblonnage, levure…</span></span>
           <span aria-hidden="true">›</span>
         </button>
+      </section>
+
+      <section>
+        <h2 className="souligne">Recette nouvelle</h2>
+        <p className="discret">Une recette nouvelle part de ces chiffres. Les recettes existantes ne changent pas.</p>
+        <div className="carte">
+          <div className="sel">
+            <span className="grand"><span>Volume habituel d’un brassin</span><span className="petit">En fermenteur, en litres</span></span>
+            <ChampNombre compact etiquette="Volume habituel d’un brassin, en litres" valeur={r.volumeHabituel} decimales={1}
+              min={PLAGES_RECETTE_NOUVELLE.volumeHabituel[0]} max={PLAGES_RECETTE_NOUVELLE.volumeHabituel[1]} unite="L" surValeur={(x) => surReglage("volumeHabituel", x)} />
+          </div>
+          <div className="sel">
+            <span className="grand"><span>Rendement habituel</span><span className="petit">Rendement de la salle de brassage</span></span>
+            <ChampNombre compact etiquette="Rendement habituel, en pour cent" valeur={r.rendementHabituel} decimales={1}
+              min={PLAGES_RECETTE_NOUVELLE.rendementHabituel[0]} max={PLAGES_RECETTE_NOUVELLE.rendementHabituel[1]} unite="%" surValeur={(x) => surReglage("rendementHabituel", x)} />
+          </div>
+        </div>
       </section>
 
       <section>
