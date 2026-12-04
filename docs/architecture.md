@@ -53,7 +53,7 @@ Trois règles tiennent ce découpage :
 | `interface/nextcloud/` | La synchronisation WebDAV, la connexion, le choix du dossier, le transport vers la coquille, le faux Nextcloud des essais |
 | `interface/hubeau/` | L'eau de la commune, lue dans les réponses de Hub'eau |
 | `src-tauri/src/` | La coquille : passerelles, coffre, relais local, lancement sur l'ordinateur |
-| `src-tauri/coffre/` | Les trois extensions Android, en Kotlin, une par module : coffre (Keystore), enregistrement dans Téléchargements, taille du texte |
+| `src-tauri/coffre/` | Les trois extensions Android, en Kotlin, une par module : coffre (Keystore), enregistrement dans Téléchargements, affichage (taille du texte, icônes des barres du système) |
 | `src-tauri/essais/` | La table des chemins permis par la passerelle, lue par les essais Rust et par ceux de la page |
 | `docs/` | Le cahier des charges, ce document, le prototype cliquable (`prototype.html`) et l'identité (`densitron-logo-kit/`) |
 | `outils/` | Les scripts qui refont le validateur compilé d'avance et le catalogue des ingrédients |
@@ -88,6 +88,7 @@ La synchronisation ne connaît que l'interface `Transport` (une méthode `requet
 | `coffre.rs` | Le mot de passe d'application, dans le coffre du système | La page n'y a pas accès : elle n'apprend que l'adresse, le compte et si le coffre l'a gardé |
 | `hubeau.rs` | L'eau de la commune | Tout serveur autre que Hub'eau, tout service hors de deux, tout paramètre imprévu |
 | `fichiers.rs` | Enregistrer un fichier sur Android | Tout nom qui n'est pas court, sans dossier, en `.beerjson`, `.md` ou `.xml` |
+| `affichage.rs` | Les icônes des barres du système d'Android, foncées ou claires suivant le thème affiché | Tout autre réglage : un seul booléen ; hors d'Android, la commande ne fait rien |
 | `relais.rs` | Sert la page à un onglet du navigateur et transmet ses commandes | Un hôte autre que `127.0.0.1` ou `localhost`, une autre origine, une requête sans jeton, une commande hors de la liste `COMMANDES` ; il ne lit le corps que d'une commande déjà acceptée |
 | `bureau.rs` | Le lancement sur l'ordinateur : onglet ou fenêtre, icône de la barre, une seule appli à la fois | — |
 
