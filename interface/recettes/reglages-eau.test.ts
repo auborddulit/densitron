@@ -109,7 +109,7 @@ test("le pH visé laissé à 5,4 s'écrit quand même au premier palier", () => 
 });
 
 test("le fichier enregistré reste valide au schéma officiel, et au validateur compilé d'avance", () => {
-  for (const r of [exemple("oatmeal-stout"), exemple("west-coast-ipa"), exemple("double-ipa-mandarina"), deuxInfusions()]) {
+  for (const r of [exemple("oatmeal-stout"), exemple("west-coast-ipa"), exemple("double-ipa-mandarina"), exemple("brewdog-punk-ipa-2007"), deuxInfusions()]) {
     const finale = finaliserEau(r, AUTO, CONTEXTE_ESSAI);
     const v = validateBeerJson(fichier(finale));
     assert.ok(v.valid, v.valid ? "" : describeErrors(fichier(finale), v.errors));
@@ -118,7 +118,7 @@ test("le fichier enregistré reste valide au schéma officiel, et au validateur 
 });
 
 test("relire le fichier enregistré redonne les mêmes chiffres à l'écran", () => {
-  for (const r of [exemple("oatmeal-stout"), exemple("cascade-pale-ale"), exemple("double-ipa-mandarina"), deuxInfusions()]) {
+  for (const r of [exemple("oatmeal-stout"), exemple("cascade-pale-ale"), exemple("double-ipa-mandarina"), exemple("brewdog-punk-ipa-2007"), deuxInfusions()]) {
     const finale = finaliserEau(r, AUTO, CONTEXTE_ESSAI);
     const relue = structuredClone(JSON.parse(JSON.stringify(fichier(finale))).beerjson.recipes[0]);
     // l'empâtage et le pH : ce qu'affichait l'éditeur avant l'enregistrement
@@ -135,4 +135,27 @@ test("sans matériel, les volumes ne se calculent pas : les paliers ne reçoiven
   assert.equal(analyserRecette(r, sans).calcul.volumes, null);
   const finale = finaliserEau(r, AUTO, sans);
   assert.deepEqual(finale.mash!.mash_steps.map((p) => [p.amount, p.infuse_temperature]), r.mash!.mash_steps.map((p) => [p.amount, p.infuse_temperature]));
+});
+
+test("un premier palier en chauffe ou en décoction porte aussi l'eau d'empâtage et sa température (ticket n° 47, option 1)", () => {
+  const r = exemple("brewdog-punk-ipa-2007");
+  assert.equal(r.mash!.mash_steps[0]!.type, "temperature");
+  for (const type of ["temperature", "decoction"] as const) {
+    r.mash!.mash_steps[0]!.type = type;
+    const ecran = preparerFiche(r, contexteEau(AUTO, CONTEXTE_ESSAI)).empatage.paliers[0]!.detail;
+    const finale = finaliserEau(r, AUTO, CONTEXTE_ESSAI);
+    const p = finale.mash!.mash_steps[0]!;
+    assert.equal(ecran, `Empâter avec ${formaterLitres(p.amount!.value)} à ${formaterNombre(p.infuse_temperature!.value, 1)} °C`, type);
+    assert.deepEqual(verifierAvantEnregistrement(finale), { valide: true });
+  }
+});
+
+test("un premier palier passé d'infusion à chauffe est réécrit à l'enregistrement suivant, sans valeur périmée", () => {
+  const avant = finaliserEau(exemple("oatmeal-stout"), AUTO, CONTEXTE_ESSAI);
+  avant.mash!.mash_steps[0]!.type = "temperature";
+  avant.mash!.mash_steps[0]!.step_temperature = { unit: "C", value: 64 };
+  const v = analyserRecette(avant, contexteEau(AUTO, CONTEXTE_ESSAI)).calcul.volumes!;
+  const p = finaliserEau(avant, AUTO, CONTEXTE_ESSAI).mash!.mash_steps[0]!;
+  assert.equal(p.infuse_temperature!.value, Math.round(v.temperatureEau! * 10) / 10);
+  assert.notEqual(p.infuse_temperature!.value, avant.mash!.mash_steps[0]!.infuse_temperature!.value);
 });
