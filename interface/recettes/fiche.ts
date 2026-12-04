@@ -11,7 +11,7 @@ import { dureeEbullition, momentAjout } from "./ajouts.ts";
 import { analyserRecette, type Analyse, type Contexte } from "./analyse.ts";
 import { calculerRecette, REGLAGES_CALCUL, type CalculRecette } from "./calculs.ts";
 import { lireFermentescibles } from "./densites.ts";
-import { CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel } from "./eau.ts";
+import { CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, LIMITES, PRODUITS_PAR_DEFAUT, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel } from "./eau.ts";
 import type { PrelevementEau } from "./reference.ts";
 import { roueDeLEau, type Roue } from "./roue.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -115,7 +115,7 @@ export interface EauAffichee {
   proposition: { aAjouter: { titre: string; lignes: Ligne[] }[]; ph: string } | null;
   /**
    * Ce qu'aucun sel ne corrige : un ion déjà trop haut dans votre eau (seule une dilution le ferait baisser) ; et ce
-   * que le calcium minimum des réglages fait sortir de la plage du style.
+   * que le calcium minimum des réglages fait sortir de la plage du style, ou que les produits cochés n'atteignent pas.
    */
   remarques: string[];
   /** La roue des minéraux : plages du style, votre eau, l'eau corrigée. */
@@ -216,6 +216,14 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     const minimum = calciumMinimumPermis(contexte.calciumMinimum);
     const monte = analyse.eau.auto && minimum > rg.ca[0];
     const sansMinimum = monte ? analyserRecette(recette, { ...contexte, eauAuto: true, calciumMinimum: CALCIUM_MINIMUM.defaut }).eau?.resultat.empatageTraitee : undefined;
+    // Le minimum que les produits cochés n'atteignent pas (à plus que l'arrondi des pesées près) : sans sel de calcium,
+    // ou parce que le calcul s'arrête aux plafonds du livre.
+    const produits = contexte.produits ?? PRODUITS_PAR_DEFAUT;
+    const manque = monte && w.empatageTraitee.ca < minimum - 2.5
+      ? `Calcium : ${formaterNombre(w.empatageTraitee.ca, 0)}\u00a0mg/L après traitement, sous le minimum de vos réglages (${formaterNombre(minimum, 0)}\u00a0mg/L). ${produits.gypse || produits.chlorure
+        ? `Le calcul s’arrête aux plafonds de « Water » (sulfates ${formaterNombre(LIMITES.so4, 0)}\u00a0mg/L, chlorures ${formaterNombre(LIMITES.cl, 0)}\u00a0mg/L), qu’il ne dépasse jamais.`
+        : "Aucun sel de calcium n’est coché : cochez le gypse ou le chlorure de calcium dans Réglages › Produits pour l’eau."}`
+      : null;
     const sortis = (["ca", "so4", "cl"] as Ion[]).filter((k) => sansMinimum && w.empatageTraitee[k] > o.plages[k][1] + 0.5 && sansMinimum[k] <= o.plages[k][1] + 0.5);
     eau = {
       depart: { nom: depart.nom, source: depart.source, durete: dure, ions: depart.ions, ...(depart.historique?.length ? { historique: depart.historique } : {}) },
@@ -251,6 +259,7 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
           `${nom} : votre eau en contient déjà ${formaterNombre(depart.ions[k], 0)}\u00a0mg/L, plus que le style ne demande (${pl(o.plages[k])}). Aucun sel ne le fait baisser : seule une part d’eau osmosée le diluerait.`),
         ...IONS.filter(([k]) => sortis.includes(k)).map(([k, nom]) =>
           `${nom} : ${formaterNombre(w.empatageTraitee[k], 0)}\u00a0mg/L après traitement, plus que le style ne demande (${pl(o.plages[k])}). Le calcium minimum de vos réglages (${formaterNombre(minimum, 0)}\u00a0mg/L) l’y amène : il se change dans Réglages › Produits pour l’eau.`),
+        ...(manque ? [manque] : []),
       ],
     };
     // Les sels écrits dans la recette ne conviennent pas à votre eau : on montre aussi ce que Densitron calculerait.

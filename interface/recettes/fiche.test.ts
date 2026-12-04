@@ -218,3 +218,21 @@ test("eau : une recette en production garde ses quantités enregistrées, quel q
   assert.deepEqual(a100.remarques, [], "des sels écrits ne sont pas ceux du minimum : rien à lui reprocher");
   assert.deepEqual(lireTraitement(enregistree), analyserRecette(enregistree, { ...CONTEXTE_DOUX, calciumMinimum: 100 }).eau!.traitement);
 });
+
+test("eau : quand les produits cochés ne mènent pas au calcium minimum, l'onglet Eau le dit, et dit pourquoi", () => {
+  // Aucun sel de calcium coché : le calcium reste celui de votre eau.
+  const sans = preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, calciumMinimum: 100, produits: { epsom: true, sel: true, lactique: true } }).eau!;
+  assert.equal(sans.remarques.length, 1);
+  assert.match(sans.remarques[0]!, /^Calcium : 12\smg\/L après traitement, sous le minimum de vos réglages \(100\smg\/L\)\. Aucun sel de calcium n’est coché : cochez le gypse ou le chlorure de calcium dans Réglages › Produits pour l’eau\.$/);
+  // Un goût très malté et un minimum de 150 : les chlorures butent sur le plafond du livre avant.
+  const plafond = preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, calciumMinimum: 150, eauAuto: true, rapport: 0.25 }).eau!;
+  const dit = plafond.remarques.filter((r) => /sous le minimum/.test(r));
+  assert.equal(dit.length, 1, plafond.remarques.join(" | "));
+  assert.match(dit[0]!, /^Calcium : 1[34]\d\smg\/L après traitement, sous le minimum de vos réglages \(150\smg\/L\)\. Le calcul s’arrête aux plafonds de « Water » \(sulfates 500\smg\/L, chlorures 200\smg\/L\), qu’il ne dépasse jamais\.$/);
+  assert.ok(Number(plafond.verification[4]!.traitee) <= 201, "les chlorures restent sous le plafond");
+  // Atteint à l'arrondi des pesées près, à 50, ou avec des sels écrits dans la recette : rien de tel.
+  const rien = (f: ReturnType<typeof preparerFiche>) => assert.ok(!f.eau!.remarques.some((r) => /sous le minimum/.test(r)), f.eau!.remarques.join(" | "));
+  for (const nom of ["cascade-pale-ale", "oatmeal-stout", "mosaic-smash-neipa"]) for (const calciumMinimum of [100, 150]) rien(preparerFiche(exemple(nom), { ...CONTEXTE_DOUX, calciumMinimum }));
+  rien(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: { epsom: true, sel: true, lactique: true } }));
+  rien(preparerFiche(finaliserEau(exemple("oatmeal-stout"), { auto: true, rapport: null }, CONTEXTE_DOUX), { ...CONTEXTE_DOUX, calciumMinimum: 150 }));
+});
