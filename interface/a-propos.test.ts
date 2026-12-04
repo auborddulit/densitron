@@ -106,7 +106,12 @@ test("à propos : les bibliothèques de la coquille sont repliées, regroupées 
   const distinctes = new Set(MENTIONS_COQUILLE.flatMap((l) => l.bibliotheques.map((b) => `${b.nom} ${b.version}`)));
   assert.equal(nombreDeBibliotheques(), distinctes.size);
   assert.ok(distinctes.size < MENTIONS_COQUILLE.reduce((n, l) => n + l.bibliotheques.length, 0), "certaines portent deux licences");
-  assert.ok(SUITE_COQUILLE.includes(`${distinctes.size} bibliothèques`));
+  assert.ok(SUITE_COQUILLE.includes(`la liste figée de la coquille, ${distinctes.size}, sont ci-dessous`));
+  assert.match(SUITE_COQUILLE, /certaines ne servent que sur un autre système que le vôtre/);
+  // Où trouver le code source (la MPL-2.0 le demande) : toutes viennent de crates.io, sans exception.
+  assert.match(SUITE_COQUILLE, /Leur code source se trouve sur crates\.io, sous le même nom et la même version\./);
+  const sources = new Set([...lire("../src-tauri/Cargo.lock").matchAll(/^source = "(.*)"$/gm)].map((m) => m[1]));
+  assert.deepEqual([...sources], ["registry+https://github.com/rust-lang/crates.io-index"]);
   // Un texte de licence se lit en paragraphes, sans perdre un mot.
   for (const l of MENTIONS_COQUILLE) {
     const mots = (t: string) => t.split(/\s+/).filter(Boolean);

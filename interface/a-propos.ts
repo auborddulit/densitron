@@ -103,7 +103,11 @@ export function nombreDeBibliotheques(): number {
   return new Set(MENTIONS_COQUILLE.flatMap((l) => l.bibliotheques.map((b) => `${b.nom} ${b.version}`))).size;
 }
 
-export const SUITE_COQUILLE = `Ces bibliothèques en demandent d’autres. Les ${nombreDeBibliotheques()} bibliothèques de la coquille sont nommées ci-dessous, regroupées par licence, chacune avec ses auteurs. Quand une bibliothèque laisse le choix entre plusieurs licences, Densitron retient la première de cette liste qu’elle propose. Le texte de chaque licence n’est donné qu’une fois, en anglais.`;
+/**
+ * La liste couvre tous les systèmes à la fois, et la MPL-2.0 demande de dire où trouver le code source de ses fichiers :
+ * toutes ces bibliothèques viennent de crates.io, reprises sans modification (un essai le vérifie dans Cargo.lock).
+ */
+export const SUITE_COQUILLE = `Ces bibliothèques en demandent d’autres. Toutes celles que nomme la liste figée de la coquille, ${nombreDeBibliotheques()}, sont ci-dessous, regroupées par licence, chacune avec ses auteurs ; certaines ne servent que sur un autre système que le vôtre. Leur code source se trouve sur crates.io, sous le même nom et la même version. Quand une bibliothèque laisse le choix entre plusieurs licences, Densitron retient la première de cette liste qu’elle propose. Le texte de chaque licence n’est donné qu’une fois, en anglais.`;
 
 /** Le titre d'un groupe : « MIT License · 456 bibliothèques ». */
 export function titreDeLicence(l: LicenceCoquille): string {
