@@ -15,7 +15,7 @@ import {
   LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
-import { remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type GenreFermentescible, type Modification } from "./edition.ts";
+import { MINUTES_DU_SUCRE, remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type GenreFermentescible, type Modification } from "./edition.ts";
 import { formaterCouleur, formaterCouleurDuMalt, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -47,14 +47,18 @@ export function choixMoments(quoi: Quoi, ajout?: AjoutFermentescible): ChoixMome
   return ["ebullition", "fermentation", "conditionnement"];
 }
 
-/** Le moment qu'on obtient en choisissant `c` dans la liste : les valeurs du moment actuel se gardent quand elles valent encore. */
-export function momentChoisi(c: ChoixMoment, actuel: MomentAjout, quoi: Quoi): MomentAjout {
+/**
+ * Le moment qu'on obtient en choisissant `c` dans la liste : les valeurs du moment actuel se gardent quand elles valent
+ * encore. Ramené à l'ébullition, un sucre (`genre`) s'ajoute 15 minutes avant la fin, comme partout ailleurs ; tout autre
+ * ingrédient, 10 (ticket n° 82).
+ */
+export function momentChoisi(c: ChoixMoment, actuel: MomentAjout, quoi: Quoi, genre?: GenreFermentescible): MomentAjout {
   if (c === actuel.etape) return actuel;
   switch (c) {
     case "empatage": return { etape: "empatage" };
     case "infusion": return { etape: "infusion", minutes: 30 };
     case "premier-mout": return { etape: "premier-mout" };
-    case "ebullition": return { etape: "ebullition", minutesAvantFin: 10 };
+    case "ebullition": return { etape: "ebullition", minutesAvantFin: quoi === "fermentescible" && genre === "sugar" ? MINUTES_DU_SUCRE : 10 };
     case "hopstand": return { etape: "hopstand", minutes: 20, temperature: 80 };
     case "fermentation": return quoi === "houblon" ? { etape: "fermentation", jours: 4 } : { etape: "fermentation", declencheur: { type: "jour", jour: 3 } };
     case "conditionnement": return { etape: "conditionnement" };

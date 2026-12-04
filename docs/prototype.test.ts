@@ -167,7 +167,7 @@ test('fermentescibles : chaque ajout compte à son moment, comme dans Brewtarget
   const avec = (sucre: Partial<F>) => essai({ ...r, fermentescibles: r.fermentescibles.map((f) => (f.ing === 'sucre' ? { ...f, ...sucre } : f)) } as unknown as Recette);
   const x = (sucre: Partial<F>) => avec(sucre).x as unknown as X;
   const sans = essai({ ...r, fermentescibles: r.fermentescibles.filter((f) => f.ing !== 'sucre') } as unknown as Recette).x as unknown as X;
-  // par défaut, le sucre va à l'ébullition 10 min avant la fin : pas dans la densité avant ébullition, mais dans la DI
+  // par défaut, le sucre va à l'ébullition 15 min avant la fin, comme dans l'appli (ticket n° 82) : pas dans la densité avant ébullition, mais dans la DI
   const defaut = x({});
   assert.ok(Math.abs(defaut.diAvant - sans.diAvant) < 1e-9, `avant ébullition : ${defaut.diAvant} / ${sans.diAvant}`);
   assert.ok(defaut.di > sans.di + 0.5, `DI : ${defaut.di} / ${sans.di}`);
@@ -183,7 +183,7 @@ test('fermentescibles : chaque ajout compte à son moment, comme dans Brewtarget
   type A = { name: string; type: string; timing: { use: string; time?: { unit: string; value: number }; duration?: { value: number } } };
   const ajout = (sucre: Partial<F>) => (recopie(avec(sucre).fichier) as { beerjson: { recipes: { ingredients: { fermentable_additions: A[] } }[] } }).beerjson.recipes[0]!.ingredients.fermentable_additions.find((f) => f.name === 'Sucre blanc')!;
   assert.deepEqual(ajout({ moment: 'fermentation', jour: 3 }).timing, { use: 'add_to_fermentation', time: { unit: 'day', value: 3 } });
-  assert.deepEqual(ajout({}).timing, { use: 'add_to_boil', duration: { unit: 'min', value: 10 } });
+  assert.deepEqual(ajout({}).timing, { use: 'add_to_boil', duration: { unit: 'min', value: 15 } });
   assert.equal(ajout({ moment: 'conditionnement' }).timing.use, 'add_to_package');
   assert.equal(ajout({}).type, 'sugar');
 });
