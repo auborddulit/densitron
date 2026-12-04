@@ -2,9 +2,10 @@
 //
 // Le coffre d'Android, vu de Rust : lire, écrire et effacer un secret par sa clé. La page n'y a pas accès ; la
 // passerelle Nextcloud (src-tauri/src/coffre.rs) l'appelle. Le même module Kotlin enregistre aussi un fichier dans
-// Téléchargements (FichiersPlugin.kt), pour la passerelle des fichiers (src-tauri/src/fichiers.rs). Sur les autres
-// systèmes, les extensions s'installent sans rien faire : le coffre y est celui du système, et la page télécharge
-// elle-même.
+// Téléchargements (FichiersPlugin.kt), pour la passerelle des fichiers (src-tauri/src/fichiers.rs), et règle les
+// icônes des barres du système (AffichagePlugin.kt), pour la commande de l'affichage (src-tauri/src/affichage.rs). Sur
+// les autres systèmes, les extensions s'installent sans rien faire : le coffre y est celui du système, la page
+// télécharge elle-même, et il n'y a pas de barres à régler.
 //
 // Trois modules Kotlin, donc trois extensions Tauri : Tauri ne garde qu'un module par nom d'extension (dans son
 // PluginManager.kt, `plugins[name] = handle`). Enregistrés tous les trois sous le seul nom « coffre », le dernier
@@ -38,6 +39,11 @@ mod android {
     struct Fichier<'a> {
         nom: &'a str,
         texte: &'a str,
+    }
+
+    #[derive(Serialize)]
+    struct Barres {
+        foncees: bool,
     }
 
     #[derive(Deserialize)]
@@ -77,10 +83,20 @@ mod android {
             self.0.run_mobile_plugin::<Enregistre>("telecharger", Fichier { nom, texte }).map(|e| e.dossier).map_err(|e| e.to_string())
         }
     }
+
+    /// Les barres du système, rangées dans l'état de l'appli par l'extension.
+    pub struct Affichage<R: Runtime>(pub PluginHandle<R>);
+
+    impl<R: Runtime> Affichage<R> {
+        /// Icônes foncées (fond clair) ou claires (fond sombre), pour la barre d'état et la barre de navigation.
+        pub fn barres(&self, foncees: bool) -> Result<(), String> {
+            self.0.run_mobile_plugin::<serde_json::Value>("barres", Barres { foncees }).map(|_| ()).map_err(|e| e.to_string())
+        }
+    }
 }
 
 #[cfg(target_os = "android")]
-pub use android::{Coffre, Fichiers};
+pub use android::{Affichage, Coffre, Fichiers};
 
 /// Les noms des trois extensions : un par module Kotlin, tous différents (un essai de la coquille le vérifie).
 pub const NOM_COFFRE: &str = "coffre";
@@ -116,12 +132,16 @@ pub fn fichiers<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// La taille du texte du téléphone, reprise par la WebView au chargement (AffichagePlugin.kt).
+/// La taille du texte du téléphone, reprise par la WebView au chargement, et les icônes des barres du système
+/// (AffichagePlugin.kt).
 pub fn affichage<R: Runtime>() -> TauriPlugin<R> {
     Builder::new(NOM_AFFICHAGE)
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin(android::MODULE, "AffichagePlugin")?;
+            {
+                use tauri::Manager;
+                _app.manage(android::Affichage(_api.register_android_plugin(android::MODULE, "AffichagePlugin")?));
+            }
             Ok(())
         })
         .build()

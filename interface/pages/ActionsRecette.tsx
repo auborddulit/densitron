@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Les autres actions d'une recette (prototype, bouton « ⋯ » de la fiche, étape 7) : dupliquer, mettre à l'échelle d'un
-// autre volume, partager (Markdown et BeerJSON), exporter en BeerXML, supprimer. Une recette en production ne se
+// autre volume, comparer avec une autre version (ticket n° 6, seulement s'il y en a une), partager (Markdown et
+// BeerJSON), exporter en BeerXML, supprimer. Une recette en production ne se
 // supprime pas : il faut d'abord l'archiver (décidé le 3 décembre 2026). Supprimer ne touche qu'une version.
 
 import { useMemo, useState } from "react";
@@ -25,6 +26,8 @@ interface Proprietes {
   surDupliquer: () => void;
   surEchelle: (volume: number) => void;
   surSupprimer: () => void;
+  /** « Comparer avec une autre version » ; absent pour une recette qui n'a qu'une version. */
+  surComparer?: (() => void) | undefined;
   annoncer: (texte: string, alerte?: boolean) => void;
 }
 
@@ -55,11 +58,12 @@ export function ActionsRecette(p: Proprietes) {
 
   return (
     <>
-      <button type="button" className="icone" aria-label="Autres actions : dupliquer, mettre à l’échelle, partager, exporter, supprimer" onClick={() => setOuverte("menu")}>⋯</button>
+      <button type="button" className="icone" aria-label={`Autres actions : dupliquer, mettre à l’échelle${p.surComparer ? ", comparer avec une autre version" : ""}, partager, exporter, supprimer`} onClick={() => setOuverte("menu")}>⋯</button>
       <Fenetre ouverte={ouverte === "menu"} titre={p.recette.name} surFermer={fermer}>
         <div className="actions colonne">
           <button type="button" className="bouton secondaire" onClick={() => { fermer(); p.surDupliquer(); }}>Dupliquer</button>
           <button type="button" className="bouton secondaire" onClick={() => setOuverte("echelle")}>Mettre à l’échelle d’un autre volume</button>
+          {p.surComparer && <button type="button" className="bouton secondaire" onClick={() => { fermer(); p.surComparer?.(); }}>Comparer avec une autre version</button>}
           <button type="button" className="bouton secondaire" onClick={() => { setLicence(p.licence); setNotes(false); setOuverte("partage"); }}>Partager la recette</button>
           <button type="button" className="bouton secondaire" onClick={() => { fermer(); telechargerFichier(nomBeerXml(p.fichier), beerxmlDe(p.recette), "application/xml"); }}>Exporter en BeerXML</button>
           <button type="button" className="bouton danger" onClick={() => setOuverte("suppression")}>Supprimer</button>

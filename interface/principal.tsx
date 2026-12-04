@@ -8,11 +8,14 @@ import { createRoot } from "react-dom/client";
 import { Application } from "./Application.tsx";
 import { accueillirRelais } from "./nextcloud/relais.ts";
 import { garderConnexion, lireConnexion, stockageLocal } from "./recettes/depot.ts";
-import { appliquerAccent, appliquerTheme, lireAccent, lireTheme } from "./apparence.ts";
+import { appliquerAccent, appliquerTheme, lireAccent, lireTheme, suivreLesBarres, themeDuTelephone } from "./apparence.ts";
+import { reglerLesBarres } from "./nextcloud/transport.ts";
 
 const s = stockageLocal();
 // L'apparence de l'appareil avant le premier affichage : pas d'éclair clair avant un thème sombre choisi.
 appliquerTheme(document.documentElement, lireTheme(s));
+// Sur Android, les icônes des barres du système aussi, dès le lancement ; l'application prend ensuite le relais.
+suivreLesBarres(lireTheme(s), themeDuTelephone(), (icones) => { void reglerLesBarres(icones); })();
 appliquerAccent(document.documentElement, lireAccent(s));
 if (accueillirRelais(s, window.location.hash, (c) => garderConnexion(s, c), lireConnexion(s))) {
   window.history.replaceState(null, "", window.location.pathname);

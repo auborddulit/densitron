@@ -9,6 +9,7 @@
 // Hub'eau (hubeau.rs), pour l'eau de la commune. Sur l'ordinateur, le relais local
 // (relais.rs) sert aussi l'interface à un onglet du navigateur.
 
+mod affichage;
 mod bureau;
 mod coffre;
 mod fichiers;
@@ -22,7 +23,7 @@ pub fn run() {
     let hubeau = hubeau::Hubeau::new().expect("Densitron n'a pas pu préparer la connexion à Hub'eau");
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
-        // Une extension par module Kotlin (coffre, fichiers, taille du texte) : voir src-tauri/coffre/src/lib.rs.
+        // Une extension par module Kotlin (coffre, fichiers, affichage : taille du texte et barres du système) : voir src-tauri/coffre/src/lib.rs.
         .plugin(tauri_plugin_coffre::init())
         .plugin(tauri_plugin_coffre::fichiers())
         .plugin(tauri_plugin_coffre::affichage())
@@ -50,6 +51,7 @@ pub fn run() {
             nextcloud::nextcloud_requete,
             hubeau::hubeau_demander,
             fichiers::fichier_telecharger,
+            affichage::affichage_barres,
             relais::relais_ouvrir,
             relais::relais_disponible,
             bureau::bureau_mode,

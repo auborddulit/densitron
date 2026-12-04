@@ -157,6 +157,18 @@ export async function enregistrerParLAppli(nom: string, texte: string): Promise<
 }
 
 /**
+ * Les icônes des barres du système d'Android (heure, batterie, boutons du bas) : foncées ou claires, suivant le thème
+ * affiché (apparence.ts, `iconesDesBarres`). L'appli seule est concernée ; sur l'ordinateur, la commande ne fait rien
+ * (src-tauri/src/affichage.rs). Dans un navigateur ou un onglet du relais, rien ne part. Un refus ne se montre pas :
+ * l'appli reste utilisable.
+ */
+export async function reglerLesBarres(icones: "claires" | "foncees"): Promise<void> {
+  const t = tauri();
+  if (!t?.core) return;
+  try { await t.core.invoke<void>("affichage_barres", { foncees: icones === "foncees" }); } catch { /* les barres gardent leurs icônes d'avant */ }
+}
+
+/**
  * La connexion commune à la fenêtre et à l'onglet de l'ordinateur (src-tauri/src/bureau.rs). Null hors de l'appli de
  * bureau ou si elle ne répond pas : la page fait alors comme avant, avec sa seule mémoire.
  */

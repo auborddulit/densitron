@@ -18,7 +18,7 @@
 // si on les abandonne.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme, type Accent, type Theme } from "./apparence.ts";
+import { appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme, suivreLesBarres, themeDuTelephone, type Accent, type Theme } from "./apparence.ts";
 import { CHEMIN_REGLAGES, DOSSIER_MATERIEL, ecrireDocument, supprimerDocument, synchroniserDocuments, type EtatDocuments, type MagasinDocuments } from "./nextcloud/documents.ts";
 import { ActionsRecette } from "./pages/ActionsRecette.tsx";
 import { Alertes } from "./pages/Alertes.tsx";
@@ -42,10 +42,12 @@ import { accorder } from "./nextcloud/connexion-commune.ts";
 import { attendEnvoi, renommerDansLEtat, resoudreConflit, supprimerDansLEtat, synchroniser, type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro } from "./nextcloud/synchro.ts";
 import {
   annulerConnexion, attendreConnexion, configurerPasserelle, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
-  transportAppli, type CodeErreur,
+  reglerLesBarres, transportAppli, type CodeErreur,
 } from "./nextcloud/transport.ts";
 import { ChoixIngredient } from "./pages/ChoixIngredient.tsx";
 import { Conflit } from "./pages/Conflit.tsx";
+import { ComparerVersions } from "./pages/ComparerVersions.tsx";
+import { peutComparer, versionsDeLaFamille, versionsParDefaut } from "./recettes/versions.ts";
 import { Nextcloud } from "./pages/Nextcloud.tsx";
 import { Editeur } from "./pages/Editeur.tsx";
 import { FicheRecette } from "./pages/FicheRecette.tsx";
@@ -195,6 +197,8 @@ export function Application() {
   };
   useEffect(() => { appliquerAccent(document.documentElement, accent); }, [accent]);
   useEffect(() => { appliquerTheme(document.documentElement, theme); }, [theme]);
+  // Sur Android, les icônes des barres du système suivent le thème affiché, tout de suite et quand le téléphone change.
+  useEffect(() => suivreLesBarres(theme, themeDuTelephone(), (icones) => { void reglerLesBarres(icones); }), [theme]);
   /** Les réglages changent souvent (un champ, une touche) : on attend un peu avant de synchroniser. */
   const minuteurReglages = useRef<ReturnType<typeof setTimeout> | null>(null);
   const synchroniserBientot = () => {
@@ -866,6 +870,22 @@ export function Application() {
         surChoisir={(choix) => { void choisirVersion(conflitOuvert.copie, choix); }}
       />
     );
+  } else if (adresse.ecran === "comparer" && fichierDe(adresse.fichier) && versionsParDefaut(adresse.fichier, fichiers)) {
+    const ouverteIci = fichierDe(adresse.fichier)!;
+    ecran = (
+      <ComparerVersions
+        key={adresse.fichier}
+        nom={ouverteIci.recette.name}
+        versions={versionsDeLaFamille(adresse.fichier, fichiers)}
+        depart={versionsParDefaut(adresse.fichier, fichiers)!}
+        versionDe={(f) => {
+          // Chaque version avec son contexte : les réglages, et son goût visé, gardé à côté du fichier.
+          const x = fichierDe(f);
+          return x ? { recette: x.recette, version: versionDe(x.fichier), contexte: contexteEau(reglagesDe(x.fichier, x.recette), contexte) } : null;
+        }}
+        surRetour={retourOuListe}
+      />
+    );
   } else if (edite && adresse.ecran === "editer") {
     ecran = (
       <Editeur
@@ -924,6 +944,7 @@ export function Application() {
             surDupliquer={() => nouvelle(ouverte.fichier)}
             surEchelle={(v) => echelle(ouverte.fichier, v)}
             surSupprimer={() => supprimer(ouverte.fichier)}
+            surComparer={peutComparer(ouverte.fichier, fichiers) ? () => aller({ ecran: "comparer", fichier: ouverte.fichier }) : undefined}
             annoncer={annoncer}
           />
         }
@@ -957,7 +978,7 @@ export function Application() {
       </>
     );
   }
-  const active = ouverte?.fichier ?? (edite && "fichier" in adresse ? adresse.fichier : undefined);
+  const active = ouverte?.fichier ?? (edite && "fichier" in adresse ? adresse.fichier : adresse.ecran === "comparer" ? adresse.fichier : undefined);
 
   return (
     <div className="appli">
