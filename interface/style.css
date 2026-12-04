@@ -350,6 +350,12 @@ table.comparaison th[scope="row"] { width: 24%; }
 .texte-licence > summary.lien::after { content: "▾"; margin-left: auto; padding-left: var(--dn-space-6); color: var(--dn-ink-2); }
 .texte-licence[open] > summary.lien::after { content: "▴"; }
 .texte-licence > p + p { margin-top: var(--dn-space-5); }
+/* Les bibliothèques de la coquille, repliées : un groupe par licence, le nom de chaque bibliothèque au-dessus de ses auteurs. */
+.groupe-licence { display: flex; flex-direction: column; gap: var(--dn-space-4); }
+.groupe-licence + .groupe-licence { border-top: 1px solid var(--dn-soft); padding-top: var(--dn-space-6); }
+.groupe-licence h3 { margin: 0; color: var(--dn-ink); }
+.groupe-licence ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dn-space-3); }
+.groupe-licence li { display: flex; flex-direction: column; gap: 1px; }
 .segment { flex: none; display: inline-flex; border: 1px solid var(--dn-line); border-radius: var(--dn-radius-md); }
 .segment button { min-height: 36px; padding: 0 var(--dn-space-6); border: 0; background: var(--dn-card); color: var(--dn-ink); cursor: pointer; font: inherit; font-size: var(--dn-text-md); position: relative; }
 .segment button:first-child { border-radius: 9px 0 0 9px; }

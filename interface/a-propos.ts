@@ -13,6 +13,7 @@
 // package.json et à src-tauri/Cargo.toml.
 
 import paquet from "../package.json" with { type: "json" };
+import mentions from "./mentions-coquille.genere.json" with { type: "json" };
 
 export const VERSION: string = paquet.version;
 
@@ -69,7 +70,55 @@ export const COQUILLE: Bibliotheque[] = [
   { nom: "keyring", role: "le coffre du système, pour le mot de passe d’application", licence: "MIT ou Apache-2.0" },
 ];
 
-export const SUITE_COQUILLE = "Ces bibliothèques en demandent d’autres, pour la plupart sous licence MIT ou Apache-2.0.";
+/**
+ * Toutes les bibliothèques Rust de la coquille, celles que les précédentes demandent comprises, regroupées par licence
+ * (ticket n° 20, décidé le 4 décembre 2026) : leurs licences veulent que le nom des auteurs et le texte de la licence
+ * accompagnent l'appli. Le fichier se refait par `npm run mentions` (outils/generer-mentions.ts, avec cargo-about) ;
+ * un essai vérifie qu'il suit src-tauri/Cargo.lock.
+ */
+export interface BibliothequeCoquille {
+  nom: string;
+  version: string;
+  /** La licence que la bibliothèque déclare, telle qu'elle l'écrit : « MIT OR Apache-2.0 ». */
+  licence: string;
+  /** Ses lignes de copyright, lues dans son fichier de licence ; à défaut, les auteurs qu'elle déclare. */
+  auteurs: string[];
+}
+
+export interface LicenceCoquille {
+  /** L'identifiant SPDX : « MIT », « Apache-2.0 ». */
+  id: string;
+  nom: string;
+  /** Le texte de la licence, une seule fois, sans les lignes de copyright : chaque bibliothèque porte les siennes. */
+  texte: string;
+  bibliotheques: BibliothequeCoquille[];
+}
+
+export const MENTIONS_COQUILLE: LicenceCoquille[] = mentions;
+
+export const TITRE_COQUILLE = "Bibliothèques de la coquille";
+
+/** Combien de bibliothèques la liste nomme : une bibliothèque sous deux licences compte une fois. */
+export function nombreDeBibliotheques(): number {
+  return new Set(MENTIONS_COQUILLE.flatMap((l) => l.bibliotheques.map((b) => `${b.nom} ${b.version}`))).size;
+}
+
+/**
+ * La liste couvre tous les systèmes à la fois, et la MPL-2.0 demande de dire où trouver le code source de ses fichiers :
+ * toutes ces bibliothèques viennent de crates.io, reprises sans modification (un essai le vérifie dans Cargo.lock).
+ */
+export const SUITE_COQUILLE = `Ces bibliothèques en demandent d’autres. Toutes celles que nomme la liste figée de la coquille, ${nombreDeBibliotheques()}, sont ci-dessous, regroupées par licence, chacune avec ses auteurs ; certaines ne servent que sur un autre système que le vôtre. Leur code source se trouve sur crates.io, sous le même nom et la même version. Quand une bibliothèque laisse le choix entre plusieurs licences, Densitron retient la première de cette liste qu’elle propose. Le texte de chaque licence n’est donné qu’une fois, en anglais.`;
+
+/** Le titre d'un groupe : « MIT License · 456 bibliothèques ». */
+export function titreDeLicence(l: LicenceCoquille): string {
+  const n = l.bibliotheques.length;
+  return `${l.nom} · ${n} bibliothèque${n > 1 ? "s" : ""}`;
+}
+
+/** Ce qui se dit sous le nom d'une bibliothèque : ses auteurs, et sa licence déclarée quand elle laisse un choix. */
+export function ligneDeBibliotheque(b: BibliothequeCoquille, id: string): string {
+  return [b.auteurs.join(" ; "), b.licence === id ? "" : `licence déclarée : ${b.licence}`].filter(Boolean).join(" · ");
+}
 
 /** Ce dont Densitron s'inspire sans en reprendre le code : chiffres des styles, tableaux, formules, données publiques. */
 export interface Source { quoi: string; texte: string }

@@ -10,6 +10,7 @@ Densitron conçoit des recettes de bière, enregistrées en BeerJSON sur un Next
 - **Le moteur (`moteur/`) vient de Werb.** Il garde son anglais et sa licence MIT. Toute modification y reste minimale et se note dans `moteur/LISEZMOI.md`, pour pouvoir comparer avec Werb et reprendre ses corrections.
 - **Tout le reste est neuf, en français** : code métier, commentaires, titres des tests, messages de commit, documentation. Chaque fichier neuf commence par `// SPDX-License-Identifier: AGPL-3.0-or-later`.
 - **Le moins de bibliothèques possible.** Chaque ajout se justifie dans le tableau du `README.md` (rôle, licence compatible avec l'AGPL), en version figée, et se nomme dans l'écran « À propos » (`interface/a-propos.ts`, avec tout ce qui est repris d'un autre projet : auteur et licence ; un essai compare la liste à `package.json` et à `Cargo.toml`).
+- **Les mentions des bibliothèques Rust** (Réglages › À propos, « Bibliothèques de la coquille », décidé le 4 décembre 2026) suivent `src-tauri/Cargo.lock` : après tout changement de ce fichier, `npm run mentions` refait `interface/mentions-coquille.genere.json` (un essai le vérifie). Il faut cargo-about, en version figée (`cargo install --locked cargo-about@0.9.3 --features cli`) : un outil de fabrication, que ni l'appli ni la construction sur GitHub n'emploient. Une licence absente de `src-tauri/about.toml` arrête la fabrication : elle ne s'y ajoute qu'avec l'accord de l'administrateur.
 - **Tests** : `node --test`, fichiers `*.test.ts` à côté du code, sans bibliothèque de test (`moteur/essais/attendre.ts` sert au moteur). Node exécute le TypeScript directement : imports en `.ts`, syntaxe effaçable (ni `enum`, ni propriétés déclarées dans un constructeur).
 - **Ne jamais désactiver ni affaiblir un test** pour obtenir le vert. Un test qui échoue se montre avec sa sortie.
 
@@ -21,6 +22,7 @@ npm test
 npm run types
 npm run construire                 # l'interface, dans dist/
 npm run validateur                 # refaire le validateur BeerJSON compilé d'avance
+npm run mentions                   # refaire les mentions des bibliothèques Rust (À propos), après tout changement de src-tauri/Cargo.lock
 cargo test --lib --manifest-path src-tauri/Cargo.toml   # les essais de la passerelle Nextcloud (Rust)
 cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings   # la relecture automatique du Rust : aucun avertissement (GitHub la rejoue)
 npx tauri build --debug --bundles deb   # l'appli Linux, pour vérifier que la coquille compile

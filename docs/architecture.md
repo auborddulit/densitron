@@ -141,6 +141,8 @@ L'ajouter à `REGLES` dans `recettes/alertes.ts`, avec ses seuils par défaut et
 
 La justifier dans le tableau du `README.md`, puis la nommer dans `interface/a-propos.ts`, avec son auteur et sa licence : c'est ce qu'affiche Réglages › À propos (`pages/APropos.tsx`). L'essai `a-propos.test.ts` compare la liste à `package.json` et à `src-tauri/Cargo.toml`, et chaque ligne de copyright au fichier de licence d'où elle vient. Le texte d'une licence nouvelle s'ajoute à `TEXTES`, dans `pages/APropos.tsx`, depuis son fichier du dépôt.
 
+Une bibliothèque Rust en amène d'autres : dès que `src-tauri/Cargo.lock` change, `npm run mentions` (`outils/generer-mentions.ts`, avec cargo-about en version figée) refait `interface/mentions-coquille.genere.json`, la liste repliée sous « Bibliothèques de la coquille ». L'essai `outils/generer-mentions.test.ts` échoue tant qu'elle ne suit pas `Cargo.lock`. Une licence absente de `src-tauri/about.toml` arrête la fabrication : la question revient à l'administrateur.
+
 ### Un genre de fichier sur le Nextcloud
 
 La passerelle ne laisse passer que les fichiers qu'elle connaît. Un genre nouveau s'ajoute à trois endroits : `verifier_chemin` (`src-tauri/src/nextcloud.rs`), le faux Nextcloud (`interface/nextcloud/essais-nextcloud.ts`) et la table commune (`src-tauri/essais/regles-des-chemins.json`).
