@@ -205,7 +205,9 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     { nom: "Absorption du grain", detail: `${formaterNombre(materiel!.absorptionGrain, 1)}\u00a0L/kg, réglage du matériel`, valeur: formaterLitres(v.absorption) },
     { nom: "Pertes sous faux fond", detail: "réglage du matériel", valeur: formaterLitres(materiel!.pertesCuveEmpatage) },
     { nom: "Eau de rinçage", detail: "pour atteindre le volume avant ébullition", valeur: `${formaterLitres(v.eauRincage)} à 78\u00a0°C` },
-    { nom: "Avant ébullition", detail: `${formaterLitres(V)} + ${formaterLitres(v.evaporation)} évaporés + pertes et retrait`, valeur: `${formaterLitres(v.avantEbullition)} · ${formaterPlato(d.avantEbullition!)}` },
+    { nom: "Avant ébullition", detail: `${formaterLitres(V)} + ${formaterLitres(v.evaporation)} évaporés + pertes et retrait`, valeur: formaterLitres(v.avantEbullition) },
+    // La maische seule, à vérifier au densimètre avant d'ajouter quoi que ce soit ; sans maische (tout en extraits), pas de ligne.
+    ...(d.avantEbullition !== null ? [{ nom: "Densité à viser après filtration", detail: "Sans les sucres ajoutés à l’ébullition", valeur: formaterPlato(d.avantEbullition) }] : []),
     { nom: "Volume final", detail: "dans le fermenteur", valeur: `${formaterLitres(V)} · ${formaterPlato(d.di)}` },
   ] : [];
   const cuves = v ? (v.depassements.length

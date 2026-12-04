@@ -167,3 +167,19 @@ test("le compte de la liste (« ⚠ 2 ») et la fiche disent le même nombre", (
   }
   assert.equal(signeDuBadge(badgesCarte({ fichier: "essai.beerjson", statut: "test", recette: deuxPoints() }, CONTEXTE_ESSAI)[1]!).nombre, "2");
 });
+
+// ── Ticket n° 38 : la densité d'avant ébullition ne compte plus que la maische ─────────────────────────────────────
+test("un sucre au début de l'ébullition ne change aucun point d'attention de l'empâtage ni de la chaudière, qui lisent des volumes", () => {
+  const sucre: e.Modification = (r) => e.changerMomentFermentescible(r.ingredients.fermentable_additions.length, { etape: "ebullition", minutesAvantFin: 60 })(e.ajouterFermentescible(cat(FERMENTESCIBLES, "Sucre blanc"), 0.3)(r));
+  const volumes = (a: Alerte[]) => a.filter((x) => /Avant ébullition|cuve|chaudière|rinçage|L\/kg/i.test(`${x.titre} ${x.detail}`));
+  // Une chaudière qui déborde, puis une recette sans défaut : les mêmes points, mot pour mot, avec et sans le sucre.
+  const sans = alertes(base(e.changerVolume(29.5))), avec = alertes(base(e.changerVolume(29.5), sucre));
+  assert.equal(de(sans, "chaudiere")[0]?.titre, "Avant ébullition : 35,0\u00a0L pour une chaudière de 30,0\u00a0L");
+  assert.ok(volumes(sans).length >= 1);
+  assert.deepEqual(volumes(avec), volumes(sans));
+  assert.deepEqual(volumes(alertes(base(sucre))), volumes(alertes(base())));
+  // La DI, elle, compte ce sucre : c'est elle que lit la règle du style.
+  const a = analyserRecette(base(), CONTEXTE_ESSAI), b = analyserRecette(base(sucre), CONTEXTE_ESSAI);
+  assert.ok(b.calcul.densites.di > a.calcul.densites.di + 0.3);
+  assert.ok(Math.abs(b.calcul.densites.avantEbullition! - a.calcul.densites.avantEbullition!) < 1e-9);
+});

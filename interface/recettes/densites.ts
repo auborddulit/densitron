@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Densités d'une recette, comme Brewtarget les compte (Recipe::kettleSugars) :
-//   - avant ébullition : la maische (grains empâtés et infusés) et ce qui entre dès le début de l'ébullition ;
-//   - DI, au fermenteur : tout ce qui passe par la chaudière, y compris en cours ou en fin d'ébullition ;
+// Densités d'une recette, comme Brewtarget les compte (Recipe::kettleSugars), sauf avant ébullition :
+//   - avant ébullition : la maische seule (grains empâtés et infusés), au volume d'avant ébullition. C'est la densité à
+//     viser après filtration, celle qu'on vérifie au densimètre avant d'ajouter quoi que ce soit : aucun sucre, extrait
+//     ou miel ajouté ensuite n'y compte, quel que soit son moment. Brewtarget y compte ce qui entre dès le début de
+//     l'ébullition ; Densitron s'en écarte (décidé le 4 décembre 2026, ticket n° 38) ;
+//   - DI, au fermenteur : tout ce qui passe par la chaudière, du début à la fin de l'ébullition ;
 //   - DI équivalente, pour l'alcool et la DF : la DI et ce qui est ajouté pendant la fermentation ;
 //   - un ajout au conditionnement (sucre de refermentation, lactose) ne compte pour aucune.
 // Les grains et les « autres » (flocons) passent par le rendement de l'empâtage ; sucre, extraits, miel, fruits et jus
@@ -13,7 +16,7 @@ import { isMass, recipeApparentAttenuationPct, toKilograms, toLiters } from "#ad
 import type { BeerJsonRecipe } from "#adapters";
 import { computeAbv, computeFg, computeGravity } from "#calc";
 import type { AjoutFermentescible, RecetteBeerJson } from "./beerjson.ts";
-import { dureeEbullition, momentAjout, type MomentAjout } from "./ajouts.ts";
+import { momentAjout, type MomentAjout } from "./ajouts.ts";
 import { platoDepuisSg } from "./unites.ts";
 
 const EMPATES = new Set<AjoutFermentescible["type"]>(["grain", "other"]);
@@ -40,7 +43,7 @@ export function lireFermentescibles(recette: RecetteBeerJson): FermentescibleLu[
 export const grainsEmpates = (f: FermentescibleLu[]): FermentescibleLu[] => f.filter((x) => x.empate && x.moment.etape === "empatage");
 
 export interface Densites {
-  /** Densité avant ébullition, en °P (null sans volume avant ébullition). */
+  /** Densité à viser après filtration : la maische seule, au volume d'avant ébullition, en °P (null sans ce volume, ou sans maische). */
   avantEbullition: number | null;
   /** DI, au fermenteur, en °P. */
   di: number;
@@ -71,16 +74,14 @@ function densiteSg(recette: RecetteBeerJson, choisis: FermentescibleLu[], volume
 
 export function calculerDensites(recette: RecetteBeerJson, volumeAvantEbullition: number | null = null): Densites {
   const ferm = lireFermentescibles(recette);
-  const duree = dureeEbullition(recette);
-  const auDebut = (f: FermentescibleLu) =>
-    f.moment.etape === "empatage" || f.moment.etape === "infusion" || (f.moment.etape === "ebullition" && f.moment.minutesAvantFin >= duree);
-  const chaudiere = (f: FermentescibleLu) => auDebut(f) || f.moment.etape === "ebullition";
+  const maische = ferm.filter((f) => f.moment.etape === "empatage" || f.moment.etape === "infusion");
+  const chaudiere = (f: FermentescibleLu) => f.moment.etape === "empatage" || f.moment.etape === "infusion" || f.moment.etape === "ebullition";
   const V = toLiters(recette.batch_size);
   const di = densiteSg(recette, ferm.filter(chaudiere), V);
   const diEquivalente = densiteSg(recette, ferm.filter((f) => chaudiere(f) || f.moment.etape === "fermentation"), V);
   const df = computeFg(diEquivalente, recipeApparentAttenuationPct(recette as unknown as BeerJsonRecipe));
   return {
-    avantEbullition: volumeAvantEbullition ? platoDepuisSg(densiteSg(recette, ferm.filter(auDebut), volumeAvantEbullition)) : null,
+    avantEbullition: volumeAvantEbullition && maische.length ? platoDepuisSg(densiteSg(recette, maische, volumeAvantEbullition)) : null,
     di: platoDepuisSg(di),
     diEquivalente: platoDepuisSg(diEquivalente),
     df: platoDepuisSg(df),
