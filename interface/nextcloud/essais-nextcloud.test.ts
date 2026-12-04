@@ -56,3 +56,35 @@ test("le faux Nextcloud peut perdre une réponse : la requête est faite là-bas
   assert.deepEqual(nc.corbeille, [chemin]);
   assert.equal((await nc.requete({ methode: "GET", chemin })).statut, 404, "la suivante passe");
 });
+
+test("à la demande, le faux Nextcloud refuse tout DELETE et tout MOVE sans If-Match, et le note (ticket n° 50)", async () => {
+  const nc = new FauxNextcloud();
+  const a = "Brassage/recettes/essais/a.beerjson", b = "Brassage/recettes/brouillons/a.beerjson";
+  const etag = nc.ecrireAilleurs(a, "{}");
+  nc.dossiers.add("Brassage/recettes/brouillons");
+  // Sans la demande, il les laisse passer, mais les note.
+  assert.equal((await nc.requete({ methode: "MOVE", chemin: a, destination: b, enTetes: [["Overwrite", "F"]] })).statut, 201);
+  assert.equal(nc.sansIfMatch.length, 1);
+  nc.exigeIfMatch = true;
+  assert.equal((await nc.requete({ methode: "MOVE", chemin: b, destination: a, enTetes: [["Overwrite", "F"]] })).statut, 428);
+  assert.equal((await nc.requete({ methode: "DELETE", chemin: b })).statut, 428);
+  assert.ok(nc.fichiers.has(b), "rien n'a bougé");
+  assert.deepEqual(nc.corbeille, []);
+  assert.equal(nc.sansIfMatch.length, 3);
+  assert.equal((await nc.requete({ methode: "MOVE", chemin: b, destination: a, enTetes: [["Overwrite", "F"], ["If-Match", `"${etag}"`]] })).statut, 201);
+  assert.equal((await nc.requete({ methode: "DELETE", chemin: a, enTetes: [["If-Match", `"${etag}"`]] })).statut, 204);
+  assert.equal(nc.sansIfMatch.length, 3);
+});
+
+test("le faux Nextcloud peut taire ses ETags : dans la liste seulement, ou partout", async () => {
+  const nc = new FauxNextcloud();
+  const a = "Brassage/recettes/essais/a.beerjson";
+  nc.ecrireAilleurs(a, "{}");
+  const liste = () => nc.requete({ methode: "PROPFIND", chemin: "Brassage/recettes/essais/", enTetes: [["Depth", "1"]] });
+  assert.match((await liste()).corps, /getetag/);
+  nc.etagsTus = "liste";
+  assert.doesNotMatch((await liste()).corps, /getetag/);
+  assert.equal((await nc.requete({ methode: "GET", chemin: a })).enTetes.length, 1, "la lecture le donne encore");
+  nc.etagsTus = "partout";
+  assert.deepEqual((await nc.requete({ methode: "GET", chemin: a })).enTetes, []);
+});

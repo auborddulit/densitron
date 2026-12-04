@@ -9,6 +9,10 @@
 //   - un matériel garde la version du Nextcloud, et celle de l'appareil devient un second matériel, « (téléphone) »
 //     ou « (ordinateur) », à envoyer : rien n'est perdu, l'utilisateur supprime celui qu'il ne veut pas.
 //
+// Aucun DELETE ne part sans If-Match (ticket n° 50) : un document supprimé ici dont l'ETag n'est pas connu est d'abord
+// lu (GET) et comparé au texte gardé dans son suivi ; le même, il part avec l'ETag de la version lue ; un autre, il
+// n'est pas supprimé et revient sur l'appareil ; sans aucun ETag, rien ne part, la synchronisation suivante réessaie.
+//
 // Quand un document a disparu du Nextcloud sans rien avoir à envoyer (ticket n° 49) :
 //   - les réglages ne s'effacent jamais de l'appareil : ils sont renvoyés ;
 //   - les matériels suivent la règle des recettes (`retraitEnMasse`) : un matériel supprimé ailleurs se retire, mais
@@ -32,6 +36,11 @@ export interface SuiviDocument {
   aEnvoyer: boolean;
   /** Supprimé sur l'appareil : à mettre à la corbeille du Nextcloud. */
   supprime?: boolean;
+  /**
+   * Le texte du document supprimé, gardé à côté jusqu'à ce que la suppression soit partie (ticket n° 50), pour le
+   * comparer à la version du Nextcloud quand l'ETag n'est pas connu.
+   */
+  texte?: string;
   /** Pour les réglages : les clés changées ici depuis le dernier envoi. */
   changees?: CleReglage[];
   /**
@@ -89,7 +98,8 @@ export function supprimerDocument(e: EtatDocuments, chemin: string): EtatDocumen
     const { [chemin]: _s, ...suivis } = e.suivis;
     return { textes, suivis };
   }
-  return { textes, suivis: { ...e.suivis, [chemin]: { ...s, supprime: true, aEnvoyer: false } } };
+  const texte = e.textes[chemin];
+  return { textes, suivis: { ...e.suivis, [chemin]: { ...s, supprime: true, aEnvoyer: false, ...(texte !== undefined ? { texte } : {}) } } };
 }
 
 export const aEnvoyerDocuments = (e: EtatDocuments): number =>
@@ -210,15 +220,29 @@ export async function synchroniserDocuments(t: Transport, m: MagasinDocuments, o
     }
     if (s.supprime) {
       if (labas) {
-        const r = await t.requete({ methode: "DELETE", chemin: url(c), enTetes: s.etag ? [["If-Match", `"${s.etag}"`]] : [] });
-        if (r.statut === 412) {
+        let etag = s.etag;
+        if (!etag) {
+          // Sans ETag connu, la version du Nextcloud est lue et comparée au texte gardé avec la suppression.
+          const recu = await lire(c);
+          if (recu && (s.texte === undefined || recu.texte !== s.texte)) {
+            // Une autre version, ou rien à comparer : il n'est pas jeté, il revient sur l'appareil.
+            m.modifier((x) => avecSuivi(x, c, { etag: recu.etag, aEnvoyer: false }, recu.texte));
+            rapport.recus++;
+            continue;
+          }
+          // Le Nextcloud ne donne aucun ETag : rien ne part, la suppression attend la synchronisation suivante.
+          if (recu && !recu.etag) continue;
+          etag = recu?.etag ?? null;
+        }
+        const r = etag ? await t.requete({ methode: "DELETE", chemin: url(c), enTetes: [["If-Match", `"${etag}"`]] }) : null;
+        if (r?.statut === 412) {
           // Modifié ailleurs entre-temps : on ne le jette pas, il revient sur l'appareil.
           const recu = await lire(c);
           if (recu) m.modifier((x) => avecSuivi(x, c, { etag: recu.etag, aEnvoyer: false }, recu.texte));
           rapport.recus++;
           continue;
         }
-        if (r.statut !== 404) controler(r, [200, 204], "de mettre un document à la corbeille");
+        if (r && r.statut !== 404) controler(r, [200, 204], "de mettre un document à la corbeille");
       }
       m.modifier((x) => avecSuivi(x, c, null));
       distants.delete(c);

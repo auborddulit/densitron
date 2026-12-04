@@ -163,3 +163,11 @@ test("un conflit gardé porte la date de sa version ; une date illisible tombe, 
   assert.ok(garderSynchro(s, { suivis: {}, conflits: [{ ...conflit, modifie: 1_796_385_600_000 }, { ...conflit, copie: "a (conflit téléphone 2026-12-04 2).beerjson", modifie: "hier" as never }] }));
   assert.deepEqual(lireSynchro(s)?.conflits, [{ ...conflit, modifie: 1_796_385_600_000 }, { ...conflit, copie: "a (conflit téléphone 2026-12-04 2).beerjson" }]);
 });
+
+test("le texte gardé avec une suppression en attente se relit ; un texte illisible est laissé de côté (ticket n° 50)", () => {
+  const s = new Memoire();
+  assert.ok(garderSynchro(s, { suivis: {}, conflits: [], supprimes: [{ nom: "a.beerjson", statut: "test", etag: null, texte: "{}" }, { nom: "b.beerjson", statut: "test", etag: "e2", texte: 3 as never }] }));
+  assert.deepEqual(lireSynchro(s)?.supprimes, [{ nom: "a.beerjson", statut: "test", etag: null, texte: "{}" }, { nom: "b.beerjson", statut: "test", etag: "e2" }]);
+  assert.ok(garderDocuments(s, { textes: {}, suivis: { "materiel/a.beerjson": { etag: null, aEnvoyer: false, supprime: true, texte: "{}" }, "materiel/b.beerjson": { etag: "e2", aEnvoyer: false, supprime: true, texte: 3 as never } } }));
+  assert.deepEqual(lireDocuments(s).suivis, { "materiel/a.beerjson": { etag: null, aEnvoyer: false, supprime: true, texte: "{}" }, "materiel/b.beerjson": { etag: "e2", aEnvoyer: false, supprime: true } });
+});
