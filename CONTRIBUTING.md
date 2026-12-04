@@ -30,7 +30,7 @@ npm run dev            # l'interface seule, dans le navigateur : http://localhos
 npm run tauri dev      # l'appli de bureau, qui se recharge à chaque modification
 ```
 
-L'APK Android ne se construit pas sur un poste de développement : GitHub le construit sur chaque demande de fusion (workflow « Construction »), et le dépose en artefact.
+L'APK Android ne se construit pas sur un poste de développement : GitHub le construit sur chaque demande de fusion (workflow « Construction »), et le dépose en artefact. Une demande qui ne change que des textes (`docs/` sauf `docs/prototype.html` et `docs/densitron-logo-kit/`, les `*.md` de la racine et de `.github/`, `LICENSE`) ne construit rien : il n'y a alors ni paquet Linux ni APK, et les tests tournent quand même.
 
 ## Les règles du code
 
