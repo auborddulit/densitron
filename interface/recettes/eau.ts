@@ -11,6 +11,10 @@
 // supposé à 15 (30 pour les porters et stouts). Le calcul vise le bas des plages, comme monEauDeBrassage : le moins
 // de sels possible. La NEIPA, que le livre ignore, garde le rapport 1:2 de Brewfather.
 //
+// Calcium minimum (Réglages › Produits pour l'eau, décidé le 4 décembre 2026) : 50 mg/L par défaut, le bas des plages
+// du livre, que le calcul tient déjà ; jusqu'à 150 pour qui suit les sources qui en conseillent davantage. Aucun sel
+// n'apporte du calcium seul : pour l'atteindre, sulfates et chlorures montent ensemble, au rapport du goût choisi.
+//
 // pH d'empâtage : modèle simplifié de Troester (pH de chaque malt à l'eau distillée selon sa nature et sa couleur,
 // pondéré par sa masse, déplacé par l'alcalinité résiduelle de l'eau et par l'acide, pouvoir tampon de 35 mEq par kg
 // et par unité de pH). À contrôler contre des mesures.
@@ -86,6 +90,15 @@ export function concentrationDuNom(acide: Acide, nom: string): number | null {
   const p = Number(m[1]!.replace(",", "."));
   const [min, max] = ACIDES[acide].plage;
   return p >= min && p <= max ? p : null;
+}
+
+/** Le calcium minimum que le calcul des sels atteint, en mg/L : sa valeur par défaut et la plage qu'on peut régler. */
+export const CALCIUM_MINIMUM = { defaut: 50, plage: [50, 150] } as const;
+
+/** Un calcium minimum ramené dans sa plage ; ce qui n'est pas un nombre prend la valeur par défaut. */
+export function calciumMinimumPermis(x: unknown): number {
+  const [min, max] = CALCIUM_MINIMUM.plage;
+  return typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : CALCIUM_MINIMUM.defaut;
 }
 
 export type Produits = Partial<Record<Sel | Acide, boolean>>;
@@ -218,11 +231,11 @@ export function ionsApres(depart: Ions, grammes: Sels, litres: number): Ions {
 
 /**
  * Concentrations de sels (g/L) qui approchent l'objectif avec les seuls produits cochés : recherche coordonnée,
- * chaque sortie de plage coûtant 25 fois plus qu'un écart à la cible.
+ * chaque sortie de plage coûtant 25 fois plus qu'un écart à la cible. `depuis` : d'où part la recherche (de rien, sinon).
  */
-export function proposerSels(depart: Ions, o: Objectif, produits: Produits): Sels {
+function approcher(depart: Ions, o: Objectif, produits: Produits, depuis: Sels = {}): Sels {
   const sels = SELS_DU_GOUT.filter((k) => produits[k]);
-  const c: Sels = Object.fromEntries(sels.map((k) => [k, 0]));
+  const c: Sels = Object.fromEntries(sels.map((k) => [k, depuis[k] ?? 0]));
   const hors = (v: number, bas: number, haut: number) => (Math.max(0, bas - v, v - haut) / Math.max(bas, 1)) ** 2;
   const ecart = (cc: Sels) => {
     const i = ionsApres(depart, cc, 1);
@@ -240,6 +253,40 @@ export function proposerSels(depart: Ions, o: Objectif, produits: Produits): Sel
     c[k] = (a + b) / 2 < 1e-4 ? 0 : (a + b) / 2;
   }
   return c;
+}
+
+/**
+ * Les sels proposés (g/L), avec les seuls produits cochés : l'objectif du style, puis, si le calcium reste sous le
+ * minimum réglé, des sulfates et des chlorures visés plus haut, ensemble, juste assez pour qu'il l'atteigne. Le rapport
+ * du goût choisi ne change pas ; les plafonds du livre (`LIMITES`) tiennent toujours. Un minimum au bas de la plage du
+ * style (50, la valeur par défaut) ne change rien : le calcul tient déjà le calcium dans cette plage. Sans sel de
+ * calcium coché, rien ne s'ajoute pour lui.
+ */
+export function proposerSels(depart: Ions, o: Objectif, produits: Produits, calciumMinimum: number = CALCIUM_MINIMUM.defaut): Sels {
+  const base = approcher(depart, o, produits);
+  const minimum = calciumMinimumPermis(calciumMinimum);
+  // Atteint au demi-milligramme près : l'écran arrondit au milligramme.
+  if (minimum <= o.plages.ca[0] || ionsApres(depart, base, 1).ca >= minimum - 0.5) return base;
+  // Le calcium que donnent, au plus, des sulfates et des chlorures visés `f` fois plus haut : tout ce qui manque de
+  // sulfates en gypse, tout ce qui manque de chlorures en chlorure de calcium, si on les a.
+  if (!produits.gypse && !produits.chlorure) return base;
+  const gypse = (f: number) => (produits.gypse ? Math.max(0, o.so4 * f - depart.so4) / SELS.gypse.ions.so4 : 0);
+  const chlorure = (f: number) => (produits.chlorure ? Math.max(0, o.cl * f - depart.cl) / SELS.chlorure.ions.cl : 0);
+  const calcium = (f: number) => depart.ca + gypse(f) * SELS.gypse.ions.ca + chlorure(f) * SELS.chlorure.ions.ca;
+  // Le plus petit `f` qui y mène, de 1 (le goût du style suffit, en changeant de sels) aux plafonds du livre.
+  let f = 1, haut = Math.max(1, Math.min(LIMITES.so4 / o.so4, LIMITES.cl / o.cl));
+  if (calcium(haut) <= minimum) f = haut;
+  else if (calcium(1) < minimum) {
+    for (let n = 0; n < 40; n++) { const m = (f + haut) / 2; if (calcium(m) < minimum) f = m; else haut = m; }
+    f = haut;
+  }
+  // Le calcium se tient désormais au-dessus du minimum, et les plages s'ouvrent jusqu'aux nouvelles cibles, pour que
+  // le calcul n'y résiste pas. La recherche part de ces deux sels de calcium ; les autres complètent le goût.
+  const ouvert = (p: Plage, v: number): Plage => [p[0], Math.max(p[1], v)];
+  return approcher(depart, {
+    ...o, so4: o.so4 * f, cl: o.cl * f,
+    plages: { ...o.plages, ca: [minimum, Math.max(o.plages.ca[1], minimum)], so4: ouvert(o.plages.so4, o.so4 * f), cl: ouvert(o.plages.cl, o.cl * f) },
+  }, produits, { gypse: gypse(f), chlorure: chlorure(f) });
 }
 
 /** Grammes à peser : au gramme près dès 100 L d'eau, au dixième de gramme en dessous. */
@@ -318,12 +365,13 @@ export function calculerEau(recette: RecetteBeerJson, eauEmpatage: number, eauRi
 }
 
 /**
- * Le traitement automatique : sels du goût proposés avec les produits cochés, même concentration au rinçage,
+ * Le traitement automatique : sels du goût proposés avec les produits cochés, jusqu'au calcium minimum réglé, même
+ * concentration au rinçage (le minimum y vaut donc aussi),
  * bicarbonate (ou craie) si le pH reste trop bas sans acide, puis l'acide qui vise le pH choisi, à la concentration
  * du bidon (`acides`).
  */
-export function traitementAutomatique(recette: RecetteBeerJson, eauEmpatage: number, eauRincage: number, depart: Ions, o: Objectif, produits: Produits, phVise: number, acide: Acide = "lactique", acides: Concentrations = CONCENTRATIONS_PAR_DEFAUT): TraitementEau {
-  const c = proposerSels(depart, o, produits);
+export function traitementAutomatique(recette: RecetteBeerJson, eauEmpatage: number, eauRincage: number, depart: Ions, o: Objectif, produits: Produits, phVise: number, acide: Acide = "lactique", acides: Concentrations = CONCENTRATIONS_PAR_DEFAUT, calciumMinimum: number = CALCIUM_MINIMUM.defaut): TraitementEau {
+  const c = proposerSels(depart, o, produits, calciumMinimum);
   const grammes = (v: number): Sels => Object.fromEntries(Object.entries(c).map(([k, cc]) => [k, arrondiSel((cc ?? 0) * v, v)]).filter(([, g]) => (g as number) > 0));
   const choisi: Acide = produits[acide] ? acide : (Object.keys(ACIDES) as Acide[]).find((a) => produits[a]) ?? acide;
   const t: TraitementEau = { empatage: grammes(eauEmpatage), rincage: grammes(eauRincage), acide: choisi, concentration: concentrationPermise(choisi, acides[choisi]), acideEmpatage: 0, acideRincage: 0 };

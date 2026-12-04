@@ -11,7 +11,7 @@ import { dureeEbullition, momentAjout } from "./ajouts.ts";
 import { analyserRecette, type Analyse, type Contexte } from "./analyse.ts";
 import { calculerRecette, REGLAGES_CALCUL, type CalculRecette } from "./calculs.ts";
 import { lireFermentescibles } from "./densites.ts";
-import { CONCENTRATIONS_PAR_DEFAUT, IONS, SELS, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel } from "./eau.ts";
+import { CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel } from "./eau.ts";
 import type { PrelevementEau } from "./reference.ts";
 import { roueDeLEau, type Roue } from "./roue.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -113,7 +113,10 @@ export interface EauAffichee {
   origine: "calcul" | "recette";
   /** Quand les sels écrits dans la recette ne conviennent pas à votre eau : ce que Densitron calculerait. */
   proposition: { aAjouter: { titre: string; lignes: Ligne[] }[]; ph: string } | null;
-  /** Ce qu'aucun sel ne corrige : un ion déjà trop haut dans votre eau (seule une dilution le ferait baisser). */
+  /**
+   * Ce qu'aucun sel ne corrige : un ion déjà trop haut dans votre eau (seule une dilution le ferait baisser) ; et ce
+   * que le calcium minimum des réglages fait sortir de la plage du style.
+   */
   remarques: string[];
   /** La roue des minéraux : plages du style, votre eau, l'eau corrigée. */
   roue: Roue;
@@ -208,6 +211,12 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     const phJuste = w.ph !== null && w.ph >= 5.2 && w.ph <= 5.6;
     const dure = depart.ions.ca + depart.ions.mg > 100 || depart.ions.hco3 > 200 ? "dure et calcaire" : depart.ions.hco3 > 100 ? "moyennement calcaire" : "douce";
     const pl = (p: readonly [number, number]) => (p[0] === p[1] ? `${formaterNombre(p[0], 0)}\u00a0mg/L` : `${formaterNombre(p[0], 0)} à ${formaterNombre(p[1], 0)}\u00a0mg/L`);
+    // Le calcium minimum des réglages, quand il monte les sels calculés au-delà de ce que le style seul demandait :
+    // ce qu'il fait sortir de la plage se dit, en comparant au calcul sans lui.
+    const minimum = calciumMinimumPermis(contexte.calciumMinimum);
+    const monte = analyse.eau.auto && minimum > rg.ca[0];
+    const sansMinimum = monte ? analyserRecette(recette, { ...contexte, eauAuto: true, calciumMinimum: CALCIUM_MINIMUM.defaut }).eau?.resultat.empatageTraitee : undefined;
+    const sortis = (["ca", "so4", "cl"] as Ion[]).filter((k) => sansMinimum && w.empatageTraitee[k] > o.plages[k][1] + 0.5 && sansMinimum[k] <= o.plages[k][1] + 0.5);
     eau = {
       depart: { nom: depart.nom, source: depart.source, durete: dure, ions: depart.ions, ...(depart.historique?.length ? { historique: depart.historique } : {}) },
       aAjouter: aAjouterDe(t),
@@ -222,7 +231,8 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
           { nom: "Alcalinité", detail: "en CaCO₃", valeur: pl(rg.alc) },
         ],
         acidifier: rg.acidifier,
-        source: "Plages de « Water », Palmer et Kaminski (tableaux 18 et 19), données par les auteurs comme un point de départ. Densitron vise le bas : sulfates et chlorures à 50\u00a0mg/L au moins, le minimum qui se goûte.",
+        source: "Plages de « Water », Palmer et Kaminski (tableaux 18 et 19), données par les auteurs comme un point de départ. Densitron vise le bas : sulfates et chlorures à 50\u00a0mg/L au moins, le minimum qui se goûte."
+          + (monte ? ` Calcium minimum de ${formaterNombre(minimum, 0)}\u00a0mg/L, d’après vos réglages : sulfates et chlorures montent avec lui, au goût choisi.` : ""),
       },
       verification: IONS.map(([k, nom]) => {
         const val = w.empatageTraitee[k];
@@ -236,8 +246,12 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
       rapport: { vise: o.rapport, recommande: o.recommande, suitLeStyle: o.suitLeStyle, position: positionDuRapport(o.rapport), libelle: libelleRapport(o.rapport) },
       proposition: null,
       // Un sel ne fait que monter un ion : déjà trop haut dans votre eau, seule une dilution le ferait baisser.
-      remarques: IONS.filter(([k]) => k !== "hco3" && depart.ions[k] > o.plages[k][1] + 0.5).map(([k, nom]) =>
-        `${nom} : votre eau en contient déjà ${formaterNombre(depart.ions[k], 0)}\u00a0mg/L, plus que le style ne demande (${pl(o.plages[k])}). Aucun sel ne le fait baisser : seule une part d’eau osmosée le diluerait.`),
+      remarques: [
+        ...IONS.filter(([k]) => k !== "hco3" && depart.ions[k] > o.plages[k][1] + 0.5).map(([k, nom]) =>
+          `${nom} : votre eau en contient déjà ${formaterNombre(depart.ions[k], 0)}\u00a0mg/L, plus que le style ne demande (${pl(o.plages[k])}). Aucun sel ne le fait baisser : seule une part d’eau osmosée le diluerait.`),
+        ...IONS.filter(([k]) => sortis.includes(k)).map(([k, nom]) =>
+          `${nom} : ${formaterNombre(w.empatageTraitee[k], 0)}\u00a0mg/L après traitement, plus que le style ne demande (${pl(o.plages[k])}). Le calcium minimum de vos réglages (${formaterNombre(minimum, 0)}\u00a0mg/L) l’y amène : il se change dans Réglages › Produits pour l’eau.`),
+      ],
     };
     // Les sels écrits dans la recette ne conviennent pas à votre eau : on montre aussi ce que Densitron calculerait.
     if (!analyse.eau.auto && (!phJuste || eau.verification.some((x) => x.etat === "hors"))) {

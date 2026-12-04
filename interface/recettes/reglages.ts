@@ -12,7 +12,7 @@
 import type { Contexte } from "./analyse.ts";
 import type { MaterielBeerJson } from "./beerjson.ts";
 import type { ReglagesCalcul } from "./calculs.ts";
-import { ACIDES, CONCENTRATIONS_PAR_DEFAUT, IONS, PRODUITS_PAR_DEFAUT, SELS, concentrationPermise, type Acide, type Concentrations, type Ion, type Ions, type Produits } from "./eau.ts";
+import { ACIDES, CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, PRODUITS_PAR_DEFAUT, SELS, calciumMinimumPermis, concentrationPermise, type Acide, type Concentrations, type Ion, type Ions, type Produits } from "./eau.ts";
 import { PLAGES_REGLAGES } from "./amertume.ts";
 import type { EauDepart, PrelevementEau } from "./reference.ts";
 
@@ -40,6 +40,8 @@ export interface Reglages {
   produits: Produits;
   /** La concentration de vos acides, en % de la masse, comme sur le bidon : leur force en découle. */
   acides: Concentrations;
+  /** Le calcium que le calcul des sels atteint au moins, en mg/L : 50 (le bas des plages de « Water ») à 150. */
+  calciumMinimum: number;
   /** Votre eau : l'analyse utilisée par les recettes qui n'en écrivent pas. Null : aucune, l'eau ne se calcule pas. */
   eau: EauDepart | null;
   alertes: ReglagesAlertes;
@@ -54,6 +56,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   premierMout: 10,
   produits: Object.fromEntries([...Object.keys(SELS), ...Object.keys(ACIDES)].map((k) => [k, !!PRODUITS_PAR_DEFAUT[k as keyof Produits]])) as Produits,
   acides: CONCENTRATIONS_PAR_DEFAUT,
+  calciumMinimum: CALCIUM_MINIMUM.defaut,
   eau: null,
   alertes: {},
   licence: "cc-by",
@@ -135,6 +138,7 @@ export function lireReglagesDuTexte(texte: string | null): Reglages {
     premierMout: nombre(o.premierMout, PLAGES_REGLAGES.premierMout, d.premierMout),
     produits: p ? produits : d.produits,
     acides,
+    calciumMinimum: calciumMinimumPermis(o.calciumMinimum),
     eau: lireEau(o.eau),
     alertes: lireAlertes(o.alertes),
     licence: typeof o.licence === "string" && o.licence in LICENCES ? (o.licence as Licence) : d.licence,
@@ -147,7 +151,7 @@ export function texteDesReglages(r: Reglages): string {
     format: "densitron-reglages", version: 1,
     couleur: r.couleur, amertume: r.amertume, couleurCalculee: r.couleurCalculee,
     houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout,
-    produits: r.produits, acides: r.acides, eau: r.eau, alertes: r.alertes, licence: r.licence,
+    produits: r.produits, acides: r.acides, calciumMinimum: r.calciumMinimum, eau: r.eau, alertes: r.alertes, licence: r.licence,
   }, null, 2)}\n`;
 }
 
@@ -185,14 +189,15 @@ export function fusionnerReglages(distant: Reglages, local: Reglages, changees: 
 export const reglagesDeCalcul = (r: Reglages): ReglagesCalcul => ({ methode: r.amertume, couleur: r.couleurCalculee, houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout });
 
 /**
- * Le contexte des calculs tiré des réglages et du matériel : méthodes, produits pour l'eau, votre eau, alertes, unité
- * de couleur. Sans matériel ni eau, rien n'est inventé : la fiche dit ce qui manque.
+ * Le contexte des calculs tiré des réglages et du matériel : méthodes, produits pour l'eau, calcium minimum, votre eau, alertes,
+ * unité de couleur. Sans matériel ni eau, rien n'est inventé : la fiche dit ce qui manque.
  */
 export function contexteDesReglages(r: Reglages, materiels: MaterielBeerJson[]): Contexte {
   return {
     reglages: reglagesDeCalcul(r),
     produits: r.produits,
     acides: r.acides,
+    calciumMinimum: r.calciumMinimum,
     eauParDefaut: r.eau,
     alertes: r.alertes,
     uniteCouleur: r.couleur,
