@@ -10,7 +10,8 @@ import { calculerRecette } from "./calculs.ts";
 import * as e from "./edition.ts";
 import { exemple, fichier, CONTEXTE_ESSAI } from "./essais.ts";
 import { verifierAvantEnregistrement } from "./fichiers.ts";
-import { passerALaMain } from "./reglages-eau.ts";
+import { passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
+import { lireTraitement, NOM_RINCAGE } from "./traitement.ts";
 
 const valide = (r: RecetteBeerJson, quoi: string) => {
   const v = validateBeerJson(fichier(r));
@@ -141,6 +142,82 @@ test("ajouter ou retirer un palier garde les sels de rinçage sur l'étape de ri
   const x = appliquer(r, e.ajouterPalier(), e.retirerPalier(0));
   assert.ok(rincage(x).length === rincage(r).length && rincage(x).every((t) => t === "sparge"));
   valide(x, "après ajout et retrait");
+});
+
+// ── Eau réglée à la main : les sels du rinçage restent au rinçage (ticket n° 45) ──────────────────────────────────
+const stoutALaMain = () => {
+  const brut = exemple("oatmeal-stout");
+  return passerALaMain(reglagesParDefaut(brut), CONTEXTE_ESSAI)(brut);
+};
+/** Les noms des étapes de l'empâtage auxquelles renvoient les sels et l'acide, dans l'ordre du fichier. */
+const renvois = (r: RecetteBeerJson) => (r.ingredients.miscellaneous_additions ?? []).flatMap((d) => (d.type === "water agent" ? [[d.name, d.timing?.step === undefined ? null : r.mash!.mash_steps[d.timing.step - 1]?.name ?? "étape absente"]] : []));
+const gardeLeRincage = (avant: RecetteBeerJson, apres: RecetteBeerJson, quoi: string) => {
+  assert.deepEqual(lireTraitement(apres), lireTraitement(avant), `${quoi} : les sels et l'acide restent où ils étaient`);
+  assert.deepEqual(renvois(apres), renvois(avant), `${quoi} : chaque renvoi désigne la même étape`);
+  valide(apres, quoi);
+};
+
+test("à la main, les sels et l'acide du rinçage renvoient à l'étape « Rinçage »", () => {
+  const r = stoutALaMain();
+  const t = lireTraitement(r)!;
+  assert.ok(Object.values(t.rincage).some((g) => g! > 0), "des sels au rinçage");
+  assert.ok(t.acideRincage > 0, "de l'acide au rinçage");
+  assert.ok(renvois(r).some(([, etape]) => etape === NOM_RINCAGE));
+  assert.ok(renvois(r).every(([, etape]) => etape === null || etape === NOM_RINCAGE));
+});
+
+test("à la main, changer le moment d'un houblon laisse les sels du rinçage au rinçage", () => {
+  const r = stoutALaMain();
+  gardeLeRincage(r, e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 20 })(r), "second East Kent Goldings de 15 à 20 min");
+  gardeLeRincage(r, e.changerMomentHoublon(1, { etape: "hopstand", minutes: 20, temperature: 80 })(r), "houblon en hopstand");
+  gardeLeRincage(r, e.changerMomentHoublon(0, { etape: "premier-mout" })(r), "houblon de premier moût");
+});
+
+test("à la main, ajouter un ingrédient, changer le moment d'un malt ou la durée d'ébullition laisse les sels du rinçage au rinçage", () => {
+  const r = stoutALaMain();
+  gardeLeRincage(r, e.ajouterHoublon(cat(HOUBLONS, "Citra"), 30)(r), "ajouter un houblon");
+  gardeLeRincage(r, e.ajouterFermentescible(cat(FERMENTESCIBLES, "Munich Malt"), 0.5)(r), "ajouter un malt");
+  gardeLeRincage(r, e.changerMomentFermentescible(4, { etape: "infusion", minutes: 20 })(r), "changer le moment d'un malt");
+  gardeLeRincage(r, e.changerEbullition(90)(r), "changer la durée d'ébullition");
+  // un divers ajouté se place après les sels : ceux-ci ne bougent pas
+  const x = e.ajouterDivers({ ...DIVERS.find((d) => d.type === "spice")!, moment: "ebullition" }, 5)(r);
+  gardeLeRincage(r, x, "ajouter un divers");
+  // et changer le moment d'un autre divers non plus
+  const irish = r.ingredients.miscellaneous_additions!.findIndex((d) => d.name === "Irish Moss");
+  gardeLeRincage(r, e.changerMomentDivers(irish, { etape: "ebullition", minutesAvantFin: 5 })(r), "changer le moment d'un divers");
+});
+
+test("à la main, retirer un malt, un houblon ou un divers laisse les sels du rinçage au rinçage", () => {
+  const r = stoutALaMain();
+  gardeLeRincage(r, e.retirerFermentescible(2)(r), "retirer un malt");
+  gardeLeRincage(r, e.retirerHoublon(0)(r), "retirer un houblon");
+  const irish = r.ingredients.miscellaneous_additions!.findIndex((d) => d.name === "Irish Moss");
+  gardeLeRincage(r, e.retirerDivers(irish)(r), "retirer un divers");
+});
+
+test("un sel du rinçage qu'on met ailleurs qu'à l'empâtage quitte le rinçage, sans renvoi orphelin", () => {
+  const r = stoutALaMain();
+  const i = r.ingredients.miscellaneous_additions!.findIndex((d) => d.timing?.use === "add_to_mash" && d.timing.step !== undefined);
+  const x = e.changerMomentDivers(i, { etape: "ebullition", minutesAvantFin: 10 })(r);
+  const t = x.ingredients.miscellaneous_additions![i]!.timing!;
+  assert.equal(t.use, "add_to_boil");
+  assert.equal(x.boil!.boil_steps![t.step! - 1]!.name, "Ébullition");
+  valide(x, "sel du rinçage passé à l'ébullition");
+});
+
+test("à la main, ajouter puis retirer un palier d'empâtage : les sels du rinçage désignent toujours l'étape « Rinçage »", () => {
+  const r = stoutALaMain();
+  const places = (x: RecetteBeerJson) => x.mash!.mash_steps.map((p) => p.name);
+  assert.deepEqual(places(r), ["Saccharification", "Mash-out", NOM_RINCAGE]);
+  const plus = e.ajouterPalier()(r);
+  assert.deepEqual(places(plus), ["Saccharification", "Palier 3", "Mash-out", NOM_RINCAGE]);
+  gardeLeRincage(r, plus, "un palier ajouté");
+  gardeLeRincage(r, e.retirerPalier(1)(plus), "le palier ajouté, retiré");
+  assert.deepEqual(e.retirerPalier(1)(plus), r, "ajouter puis retirer rend la recette de départ");
+  gardeLeRincage(r, e.retirerPalier(0)(plus), "le premier palier retiré");
+  gardeLeRincage(r, appliquer(plus, e.retirerPalier(2), e.retirerPalier(0)), "deux paliers retirés");
+  // et une modification d'ingrédient entre les deux ne défait rien
+  gardeLeRincage(r, appliquer(r, e.ajouterPalier(), e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 20 }), e.retirerPalier(1), e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 15 })), "palier ajouté, houblon déplacé, palier retiré");
 });
 
 test("chaque levure du catalogue, une fois choisie, donne un fichier qui passe le schéma (SafAle WB-06 comprise)", () => {

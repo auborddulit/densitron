@@ -6,6 +6,8 @@
 //
 // Les moments d'ajout passent par `ajouts.ts` : après chaque changement de moment, les étapes d'ébullition (montée en
 // température, ébullition, un hopstand par température) se recomposent, et chaque ajout y renvoie de nouveau.
+// Les renvois aux étapes de l'empâtage (sels et acide de l'eau de rinçage) ne dépendent pas de l'ébullition : ils
+// restent tels quels.
 
 import { isMass, toCelsius, toLiters } from "#adapters";
 import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, EtapeFermentation, RecetteBeerJson } from "./beerjson.ts";
@@ -42,8 +44,13 @@ function avecMoments(r: RecetteBeerJson, changer: (m: Moments) => void = () => {
   if (ing.miscellaneous_additions) {
     ing.miscellaneous_additions = ing.miscellaneous_additions.map((d, i) => {
       const mo = m.divers[i];
-      const { timing: _ancien, ...reste } = d;
-      return mo ? { ...reste, timing: timingDe(mo, etapes) } : reste;
+      const { timing: ancien, ...reste } = d;
+      if (!mo) return reste;
+      const timing = timingDe(mo, etapes);
+      // Un divers de l'empâtage qui y reste garde son renvoi à une étape de l'empâtage : c'est lui qui met un sel ou
+      // l'acide dans l'eau de rinçage (étape « Rinçage », `traitement.ts`). Le moment lu n'en dit rien (ticket n° 45).
+      if (timing.use === "add_to_mash" && ancien?.use === "add_to_mash" && ancien.step !== undefined) timing.step = ancien.step;
+      return { ...reste, timing };
     });
   }
   return x;
