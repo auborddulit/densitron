@@ -35,6 +35,8 @@ button { font: inherit; color: inherit; }
   .appli .seul-telephone { display: none; }
   .appli .seul-ordinateur { display: flex; }
   .invitation { flex-direction: column; min-height: 60vh; align-items: center; justify-content: center; text-align: center; gap: var(--dn-space-8); }
+  /* La grande animation de la première lecture : seule à l'écran, sans la liste (prototype). */
+  .appli.seule { display: block; }
 }
 
 /* ── Composants communs ── */
@@ -464,4 +466,33 @@ table.tableau-versions tr.differe td { background: var(--dn-accent-bg); box-shad
   table.tableau-versions th, table.tableau-versions td { display: block; border-top: 0; }
   table.tableau-versions th[scope="row"] { grid-column: 1 / -1; width: auto; font-weight: var(--dn-weight-semibold); padding-bottom: var(--dn-space-2); }
   table.tableau-versions td::before { content: attr(data-colonne); display: block; color: var(--dn-ink-2); font-size: var(--dn-text-xs); }
+}
+
+/* ── Le logo et l'animation de chargement (ticket n° 56) : les dessins du kit (Tourbillon.tsx). Le symbole est taupe par
+   les jetons de la marque, jamais l'accent ; le nom noir sur fond clair, blanc sur fond sombre (GUIDE-IDENTITE.md § 4).
+   Les bulles bougent par leurs attributs, sans transformation CSS, comme dans le kit. ── */
+.logo { --logo-nom: var(--dn-brand-black); display: block; flex: none; max-width: 100%; height: auto; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo { --logo-nom: var(--dn-brand-white); }
+}
+:root[data-theme="dark"] .logo { --logo-nom: var(--dn-brand-white); }
+.logo .logo-symbole { fill: var(--dn-brand-symbol); }
+.logo .logo-nom { fill: var(--logo-nom); }
+.tourbillon { display: block; flex: none; overflow: visible; fill: var(--dn-brand-symbol); }
+.logo-connexion { display: flex; justify-content: center; padding-top: var(--dn-space-6); }
+.a-propos .logo { margin-bottom: var(--dn-space-2); }
+.invitation .tourbillon { margin-top: var(--dn-space-6); }
+.chargement { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--dn-space-6); text-align: center; }
+.chargement .legende { font-size: var(--dn-text-base); color: var(--dn-ink-2); }
+.chargement .legende i { font-style: normal; display: inline-block; animation: dn-point 1.4s infinite; }
+.chargement .legende i:nth-child(2) { animation-delay: .2s; }
+.chargement .legende i:nth-child(3) { animation-delay: .4s; }
+.attente-compacte { display: flex; align-items: center; gap: var(--dn-space-4); min-height: var(--dn-touch-min); font-size: var(--dn-text-md); color: var(--dn-ink-2); }
+.etat-synchro .tourbillon { margin: 0 calc(-1 * var(--dn-space-2)); }
+@keyframes dn-point { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
+@keyframes dn-pulse { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
+/* Moins d'animations demandées dans le système : rien ne bouge, les bulles pulsent doucement. */
+@media (prefers-reduced-motion: reduce) {
+  .tourbillon.anime circle { animation: dn-pulse 2s ease-in-out infinite; }
+  .chargement .legende i { animation: none; opacity: 1; }
 }

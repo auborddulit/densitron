@@ -50,6 +50,12 @@ export function resumeSynchro(e: EtatConnexion): LigneSynchro {
 }
 
 /**
+ * L'indicateur compact de la synchronisation (ticket n° 56) : il paraît tant qu'elle tourne, et disparaît à la fin,
+ * réussie ou non, même quand la ligne d'état dit autre chose (un conflit à régler).
+ */
+export const indicateurDeSynchro = (e: EtatConnexion): boolean => !!e.adresse && e.enCours;
+
+/**
  * La question posée quand des recettes ont disparu du Nextcloud en masse (synchro.ts, `retraitEnMasse`) : rien n'est
  * retiré de l'appareil sans que l'utilisateur le demande. `noms` : les noms des recettes ; `dossier` : celui de
  * Densitron sur le Nextcloud ("" pour la racine).

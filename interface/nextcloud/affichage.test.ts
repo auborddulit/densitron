@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageDuCoffre, questionDisparues, resumeSynchro, type EtatConnexion } from "./affichage.ts";
+import { indicateurDeSynchro, messageDuCoffre, questionDisparues, resumeSynchro, type EtatConnexion } from "./affichage.ts";
 
 const t = Date.UTC(2026, 11, 3, 12);
 const base: EtatConnexion = { adresse: "https://cloud.exemple.test", dansLAppli: true, pret: true, enCours: false, erreur: null, derniere: t, aEnvoyer: 0, conflits: 0, maintenant: t + 10_000 };
@@ -52,4 +52,14 @@ test("coffre : gardé, l'écran ne dit rien ; sans coffre, il le dit ; un coffre
     messageDuCoffre(false, "No command ecrire found for plugin x.AffichagePlugin"),
     "Le coffre de cet appareil n’a pas gardé le mot de passe : la connexion sera à refaire au prochain lancement. Sa réponse : « No command ecrire found for plugin x.AffichagePlugin »",
   );
+});
+
+test("l'indicateur compact paraît pendant une synchronisation, et disparaît à la fin, réussie ou non (ticket n° 56)", () => {
+  const indicateur = (x: Partial<EtatConnexion>) => indicateurDeSynchro({ ...base, ...x });
+  assert.equal(indicateur({ enCours: true, derniere: null }), true);
+  // Pendant la synchronisation, même avec un conflit en cours de choix : l'attente se voit.
+  assert.equal(indicateur({ enCours: true, conflits: 1 }), true);
+  assert.equal(indicateur({ enCours: false, derniere: t }), false, "réussie");
+  assert.equal(indicateur({ enCours: false, erreur: { code: "reseau", message: "Le Nextcloud ne répond pas." } }), false, "échouée");
+  assert.equal(indicateur({ enCours: true, adresse: null }), false, "sans Nextcloud, rien ne se synchronise");
 });

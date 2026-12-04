@@ -11,6 +11,7 @@ import { hoteDe, messageDuCoffre } from "../nextcloud/affichage.ts";
 import { DOSSIER_PAR_DEFAUT } from "../nextcloud/connexion.ts";
 import { morceauxDuChemin, type ContenuDossier } from "../nextcloud/dossiers.ts";
 import type { Connexion } from "../recettes/depot.ts";
+import { Attente, Logo } from "../Tourbillon.tsx";
 import { ChoixDossier, nomDuDossier } from "./ChoixDossier.tsx";
 
 interface Proprietes {
@@ -69,6 +70,8 @@ export function Nextcloud(p: Proprietes) {
       <nav className="entete-section seul-telephone">
         <button type="button" className="lien" onClick={p.surRetour}>‹ Recettes</button>
       </nav>
+      {/* Rien n'est branché : le symbole au-dessus du nom, comme dans le prototype (ticket n° 56). */}
+      {!connexion && !p.choixAFaire && <div className="logo-connexion"><Logo endroit="connexion" /></div>}
       <h1>Nextcloud</h1>
       {dansLAppli && p.choixAFaire ? (
         <section className="carte pad">
@@ -109,7 +112,8 @@ export function Nextcloud(p: Proprietes) {
           {messageDuCoffre(garde, p.raisonCoffre) && <p className="discret">{messageDuCoffre(garde, p.raisonCoffre)}</p>}
           {erreur && <p className="statut mauvais" role="alert">{erreur}</p>}
           <div className="actions debut">
-            <button type="button" className="bouton" onClick={p.surSynchroniser} disabled={enCours}>{enCours ? "Synchronisation…" : "Synchroniser maintenant"}</button>
+            <button type="button" className="bouton" onClick={p.surSynchroniser} disabled={enCours}>Synchroniser maintenant</button>
+            {enCours && <Attente texte="Synchronisation…" />}
           </div>
         </>
       ) : (
