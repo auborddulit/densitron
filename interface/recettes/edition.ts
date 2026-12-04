@@ -95,6 +95,15 @@ const MOMENT_PAR_TYPE: Record<TypeFermentescible, MomentAjout> = {
   juice: { etape: "fermentation", declencheur: { type: "jour", jour: 3 } },
 };
 
+/**
+ * Le moment habituel d'un genre, celui du catalogue, dans une ébullition de `duree` minutes : un ajout prévu plus tôt
+ * que son début y entre à son début. L'import le donne à un fermentescible sans moment (ticket n° 82).
+ */
+export function momentHabituel(genre: TypeFermentescible, duree: number): MomentAjout {
+  const m = MOMENT_PAR_TYPE[genre];
+  return m.etape === "ebullition" ? { ...m, minutesAvantFin: Math.min(m.minutesAvantFin, duree) } : structuredClone(m);
+}
+
 /** Ce qu'il faut pour ajouter un fermentescible : une entrée du catalogue, ou un fermentescible saisi à la main. */
 export type NouveauFermentescible = Pick<FermentescibleCatalogue, "name" | "type" | "color" | "yield"> & Partial<Pick<FermentescibleCatalogue, "grain_group">>;
 
