@@ -15,7 +15,7 @@ import {
   LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
-import { remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type Modification } from "./edition.ts";
+import { remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type GenreFermentescible, type Modification } from "./edition.ts";
 import { formaterCouleur, formaterCouleurDuMalt, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -61,6 +61,12 @@ export function momentChoisi(c: ChoixMoment, actuel: MomentAjout, quoi: Quoi): M
   }
 }
 
+/** Les genres d'un fermentescible, dans l'ordre où la ligne ouverte les propose (ticket n° 39), et leurs noms. */
+export const GENRES_FERMENTESCIBLE: GenreFermentescible[] = ["grain", "other", "sugar", "extract", "dry extract", "honey", "fruit", "juice"];
+export const LIBELLES_GENRE: Record<GenreFermentescible, string> = {
+  grain: "Grain", other: "Flocons et autres", sugar: "Sucre", extract: "Extrait liquide", "dry extract": "Extrait sec", honey: "Miel", fruit: "Fruit", juice: "Jus",
+};
+
 export type ChoixDeclencheur = "" | Declencheur["type"];
 export const LIBELLES_DECLENCHEUR: Record<ChoixDeclencheur, string> = { "": "Ajout libre", jour: "Au jour", densite: "À la densité", ph: "Au pH" };
 /** Le déclencheur qu'on obtient en choisissant `c` : jour 3, 5 °P ou pH 4,4 par défaut (comme le prototype). */
@@ -72,10 +78,11 @@ export function declencheurChoisi(c: ChoixDeclencheur): Declencheur | undefined 
 /**
  * Une ligne de malt ou de houblon (ticket n° 31, décidé le 4 décembre 2026) : le nom, un petit texte (`texte`), la
  * quantité et une croix. Quand la ligne peut s'ouvrir (`ouvrable`), le petit texte finit par son moment, et l'écran le
- * termine par la flèche (`fleche`). Un divers prend le même dessin (ticket n° 32) : son petit texte dit son moment, puis
+ * termine par la flèche (`fleche`). La ligne d'un fermentescible s'ouvre toujours (ticket n° 39) : sur son genre
+ * (`genre`), qui s'y change, puis sur son moment. Un divers prend le même dessin (ticket n° 32) : son petit texte dit son moment, puis
  * son genre (« Ébullition, 15 min · clarifiant »), et sa ligne s'ouvre toujours, sur son moment ou sur « Donner un moment ».
  */
-export interface LigneFermentescible { nom: string; detail: string; texte: string; ouvrable: boolean; quantite: number; unite: "kg" | "L"; moment: MomentAjout; choix: ChoixMoment[] }
+export interface LigneFermentescible { nom: string; detail: string; texte: string; ouvrable: true; genre: GenreFermentescible; quantite: number; unite: "kg" | "L"; moment: MomentAjout; choix: ChoixMoment[] }
 export interface LigneHoublon { nom: string; detail: string; texte: string; ouvrable: true; grammes: number; alpha: number; moment: MomentAjout; ibu: string }
 /** `indice` : le rang du divers dans le fichier (les sels de l'eau, comptés là, ne sont pas dans la liste). */
 export interface LigneDivers { indice: number; nom: string; detail: string; texte: string; ouvrable: true; quantite: number; unite: string; moment: MomentAjout | null }
@@ -152,13 +159,13 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     const detail = [f.color ? formaterCouleurDuMalt(f.color, contexte.uniteCouleur) : "", isMass(f.amount) && total > 0 ? `${formaterNombre((100 * kg[i]!) / total, 0)} %` : ""].filter(Boolean).join(" · ");
     const moment = momentAjout(recette, f.timing, { grain: f.type === "grain" });
     const choix = choixMoments("fermentescible", f);
-    // La ligne s'ouvre sur le moment quand il peut se choisir, ou qu'il n'est pas l'empâtage.
-    const ouvrable = choix.length > 1 || moment.etape !== "empatage";
     return {
       nom: f.name,
       detail,
-      texte: [detail, ouvrable ? momentCourt(moment) : ""].filter(Boolean).join(" · "),
-      ouvrable,
+      texte: [detail, momentCourt(moment)].filter(Boolean).join(" · "),
+      // La ligne s'ouvre toujours : sur le genre, puis sur le moment quand il peut se choisir.
+      ouvrable: true,
+      genre: f.type as GenreFermentescible,
       quantite: isMass(f.amount) ? kg[i]! : toLiters(f.amount),
       unite: isMass(f.amount) ? "kg" : "L",
       moment,

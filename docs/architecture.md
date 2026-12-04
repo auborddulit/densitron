@@ -122,7 +122,7 @@ Sur l'ordinateur, la fenêtre de l'appli et l'onglet du navigateur ont chacun le
 
 ### Un import
 
-`lireImport` (`beerxml.ts`) reçoit le texte d'un fichier et rend des recettes BeerJSON, une par fichier à créer. Un format nouveau s'y reconnaît et s'y convertit ; `pages/Importer.tsx` n'a qu'à accepter son extension dans le choix du fichier.
+`lireImport` (`beerxml.ts`) reçoit le texte d'un fichier et rend des recettes BeerJSON, une par fichier à créer. Un format nouveau s'y reconnaît et s'y convertit ; `pages/Importer.tsx` n'a qu'à accepter son extension dans le choix du fichier. Ce que l'import devine ou corrige (un genre inconnu, un sucre sorti de l'empâtage) se rend à côté de la recette, dans `Importee.signalements` : chaque signalement nomme l'ingrédient, s'affiche sous la recette et passe dans l'annonce de l'import (`annonceDesSignalements`).
 
 ### Un autre mode de synchronisation
 

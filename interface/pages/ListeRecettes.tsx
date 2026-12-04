@@ -26,7 +26,7 @@ interface Proprietes {
   marques?: Record<string, Badge[]>;
   /** Les réglages et le matériel : chiffres, unités et alertes des cartes. */
   contexte?: Contexte;
-  surImporter?: (recettes: RecetteBeerJson[]) => void;
+  surImporter?: (recettes: RecetteBeerJson[], signalements: string) => void;
   surReglages?: () => void;
 }
 
@@ -115,7 +115,7 @@ export function ListeRecettes({ recettes, surOuvrir, active, compacte = false, s
           })}
         </ul>
       )}
-      {surImporter && <Importer ouverte={importer} surFermer={() => setImporter(false)} surImporter={(r) => { setImporter(false); surImporter(r); }} />}
+      {surImporter && <Importer ouverte={importer} surFermer={() => setImporter(false)} surImporter={(r, signalements) => { setImporter(false); surImporter(r, signalements); }} />}
       {surNouvelle && (
         <Fenetre ouverte={nouvelle} titre="Nouvelle recette" surFermer={() => setNouvelle(false)}>
           <label className="champ">Partir de
