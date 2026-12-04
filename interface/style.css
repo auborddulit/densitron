@@ -449,3 +449,22 @@ button.lien-carte { display: flex; flex-direction: row; align-items: center; jus
 .legende-radar .trait { display: inline-block; width: 18px; height: 0; border-top: 2px dashed var(--dn-ink-2); }
 .legende-radar .corrigee-l { border-top: 3px solid var(--dn-accent); }
 .legende-radar .carre { display: inline-block; width: 12px; height: 12px; background: var(--dn-good-bg); border: 1px solid var(--dn-good); }
+
+/* ── Comparer deux versions d'une recette (ticket n° 6) ──────────────────────────────────────────────────────────
+   Une colonne par version ; une case qui diffère se surligne de l'accent. Sur téléphone, chaque élément prend toute la
+   largeur et ses deux valeurs passent dessous, en deux colonnes étroites : pas de défilement horizontal. */
+.comparer-versions { display: flex; flex-direction: column; gap: var(--dn-space-8); }
+table.tableau-versions { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--dn-text-md); overflow: hidden; }
+table.tableau-versions th, table.tableau-versions td { text-align: left; vertical-align: top; padding: var(--dn-space-4) var(--dn-space-5); border-top: 1px solid var(--dn-soft); overflow-wrap: anywhere; white-space: pre-line; }
+table.tableau-versions thead th { color: var(--dn-ink-2); font-weight: var(--dn-weight-medium); border-top: 0; }
+table.tableau-versions th[scope="row"] { font-weight: var(--dn-weight-regular); width: 30%; }
+table.tableau-versions tr.differe td { background: var(--dn-accent-bg); box-shadow: inset 3px 0 0 var(--dn-accent); color: var(--dn-ink); }
+@media (max-width: 700px) {
+  table.tableau-versions thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.tableau-versions tbody, table.tableau-versions tr { display: block; }
+  table.tableau-versions tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--dn-soft); }
+  table.tableau-versions tbody tr:first-child { border-top: 0; }
+  table.tableau-versions th, table.tableau-versions td { display: block; border-top: 0; }
+  table.tableau-versions th[scope="row"] { grid-column: 1 / -1; width: auto; font-weight: var(--dn-weight-semibold); padding-bottom: var(--dn-space-2); }
+  table.tableau-versions td::before { content: attr(data-colonne); display: block; color: var(--dn-ink-2); font-size: var(--dn-text-xs); }
+}
