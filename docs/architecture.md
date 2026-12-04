@@ -108,7 +108,7 @@ Tout est dans le stockage local de la page (`localStorage`), sous ces clés :
 | `densitron.relais.v1` | Le jeton du relais, dans un onglet du navigateur | `nextcloud/relais.ts` |
 | `densitron.recettes.v1` | Ancien rangement, lu une fois au premier lancement | `recettes/depot.ts` |
 
-Sur l'ordinateur, la fenêtre de l'appli et l'onglet du navigateur ont chacun leur stockage ; ils partagent leur connexion par l'appli (`connexion-bureau.json`) et leurs recettes par le Nextcloud. Le stockage local plafonne vers 400 fichiers de recettes, un point mis de côté (voir le cahier des charges, « Mis de côté »).
+Sur l'ordinateur, la fenêtre de l'appli et l'onglet du navigateur ont chacun leur stockage ; ils partagent leur connexion par l'appli (`connexion-bureau.json`) et leurs recettes par le Nextcloud. Le stockage local plafonne vers 400 fichiers de recettes, un point mis de côté (ticket #2 ; voir le cahier des charges, « Mis de côté »).
 
 ## Où brancher un changement
 
@@ -127,7 +127,7 @@ Sur l'ordinateur, la fenêtre de l'appli et l'onglet du navigateur ont chacun le
 
 - **Un autre serveur WebDAV** : la synchronisation ne dépend que de `Transport`. Il faut une passerelle Rust aussi étroite que celle du Nextcloud, ses essais, et ses commandes dans `COMMANDES` (`relais.rs`) pour l'onglet du navigateur.
 - **Un autre protocole** : écrire un module à côté de `synchro.ts`, qui tient les mêmes promesses sur le même `Magasin` (rien n'est écrasé, un conflit garde les deux versions, rien ne quitte l'appareil en masse sans qu'on le demande), avec son faux serveur pour les essais.
-- Dans les deux cas, la connexion et le déclenchement de la synchronisation vivent encore dans `Application.tsx` ; les en sortir d'abord est un point mis de côté (voir le cahier des charges, « Mis de côté »).
+- Dans les deux cas, la connexion et le déclenchement de la synchronisation vivent encore dans `Application.tsx` ; les en sortir d'abord est un point mis de côté (ticket #3 ; voir le cahier des charges, « Mis de côté »).
 
 ### Un réglage
 
