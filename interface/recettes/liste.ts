@@ -3,8 +3,8 @@
 // Ce que la liste des recettes ajoute aux cartes : le filtre « Afficher » par statut, et les badges de chaque carte
 // (statut, points d'attention, hors style), comme dans le prototype.
 
-import { alertesDe } from "./alertes.ts";
-import { analyserRecette, type Contexte } from "./analyse.ts";
+import { pointsDAttention } from "./alertes.ts";
+import type { Contexte } from "./analyse.ts";
 import type { RecetteBeerJson } from "./beerjson.ts";
 import { familleEtVersion, STATUTS, type Statut } from "./fichiers.ts";
 
@@ -29,7 +29,7 @@ export interface Badge { niveau: "info" | "attente" | "bon" | "mauvais"; texte: 
 
 /** Les badges d'une carte : le statut, puis le plus grave des points d'attention, puis « Hors style ». */
 export function badgesCarte(f: { fichier: string; statut: Statut; recette: RecetteBeerJson }, contexte: Contexte = {}): Badge[] {
-  const a = alertesDe(f.recette, analyserRecette(f.recette, contexte));
+  const a = pointsDAttention(f.recette, contexte);
   const n = (niv: string) => a.filter((x) => x.niveau === niv).length;
   const badges: Badge[] = [{ niveau: STATUTS[f.statut].badge, texte: STATUTS[f.statut].nom }];
   if (n("mauvais")) badges.push({ niveau: "mauvais", texte: `${n("mauvais")} à corriger` });
