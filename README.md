@@ -104,7 +104,7 @@ GitHub rejoue ces vérifications sur chaque demande de fusion et sur `main` : le
 | `ajv` | Valider un fichier par le schéma BeerJSON officiel : dans le moteur et les tests, et pour compiler d'avance le validateur de l'interface (`npm run validateur`) | MIT |
 | `react`, `react-dom` | Dessiner l'interface | MIT |
 | `tauri` (Rust) | La coquille native, sur ordinateur et téléphone ; avec sa fonction `tray-icon` pour l'icône de la barre du système (elle passe par `libayatana-appindicator`, déjà demandée par Tauri sur Linux) | MIT ou Apache-2.0 |
-| `reqwest` (Rust) | La passerelle WebDAV vers le Nextcloud (`src-tauri/src/nextcloud.rs`) : la page ne peut pas le joindre elle-même (CORS). Déjà présent par Tauri | MIT ou Apache-2.0 |
+| `reqwest` (Rust) | Les passerelles vers le Nextcloud (`src-tauri/src/nextcloud.rs`, WebDAV) et vers Hub'eau (`src-tauri/src/hubeau.rs`) : la page ne peut pas les joindre elle-même (CORS). Déjà présent par Tauri | MIT ou Apache-2.0 |
 | `rustls`, `ring` (Rust) | Le HTTPS de la passerelle, en Rust pur : même comportement sur Linux et Android, et prêt pour l'empreinte d'un certificat auto-signé, si elle revient un jour | `rustls` : Apache-2.0, ISC ou MIT ; `ring` : Apache-2.0 et ISC |
 | `webpki-roots` (Rust) | Les autorités racines de Mozilla, embarquées dans l'appli, pour vérifier le certificat du Nextcloud | CDLA-Permissive-2.0 (données) |
 | `url`, `serde`, `serde_json` (Rust) | Construire les adresses WebDAV morceau par morceau ; passer les requêtes entre l'interface et la passerelle ; lire les réponses du Login Flow v2. `serde_json` était déjà présent par Tauri | MIT ou Apache-2.0 |
@@ -125,6 +125,7 @@ Aucune bibliothèque nouvelle à l'étape 7 : le BeerXML se lit et s'écrit sans
 | Catalogue des ingrédients (`interface/recettes/catalogue-brewtarget.json`) | Le dossier `data/` de [Brewtarget](https://github.com/Brewtarget/brewtarget) : sa base d'origine, ses houblons et levures (dont [brewerwall/yeasts](https://github.com/brewerwall/yeasts)), et ses fermentables, dont ceux de la malterie The Swaen et de [beer-analytics.com](https://www.beer-analytics.com/) | GPL v3 (Brewtarget ; texte dans `interface/recettes/LICENCE-CATALOGUE-GPL-3.0.txt`) ; [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) pour la part de beer-analytics.com, compatible avec la GPL v3 et donc avec l'AGPL v3. Modifié : seuls les noms et les chiffres utiles à Densitron sont gardés, sans les descriptions |
 | Moteur de calcul (`moteur/`) | [Werb](https://github.com/werb-dev/werb), voir `moteur/LISEZMOI.md` | MIT |
 | Schéma BeerJSON (`moteur/validate/schemas/`) | [BeerJSON](https://github.com/beerjson/beerjson) | voir `moteur/validate/schemas/LICENCE-BEERJSON` |
+| Eau de votre commune (lue à la demande, rien n'est rangé dans le dépôt) | Résultats du contrôle sanitaire de l'eau distribuée, publiés par le ministère chargé de la Santé et servis par [Hub'eau](https://hubeau.eaufrance.fr) (eaufrance : BRGM et OFB) | Licence Ouverte (Etalab) |
 
 Les icônes de l'appli se refont par `npx tauri icon src-tauri/icone.json`, qui décrit l'icône et ses calques Android (fond noir, symbole, version monochrome) : voir `docs/densitron-logo-kit/GUIDE-IDENTITE.md`, partie 8.
 

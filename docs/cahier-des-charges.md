@@ -189,7 +189,7 @@ Couleur, méthode Morey (°L : la couleur du grain en degrés Lovibond ; le mote
 
 La même conversion vaut pour la méthode de Daniels, qui attend aussi du Lovibond. La formule de Morey reste une estimation, peu fiable pour les bières très foncées.
 
-Ces calculs viennent, testés, de `packages/calc` de Werb, qui propose aussi Rager pour l'IBU et Daniels pour la couleur : les deux se choisissent dans Réglages › Avancé. Le contrôle contre Brewtarget sur une dizaine de recettes de référence, avec un écart toléré de 1 point de densité, 1 IBU et 1 EBC, reste à faire : il attend les chiffres de référence.
+Ces calculs viennent, testés, de `packages/calc` de Werb, qui propose aussi Rager pour l'IBU et Daniels pour la couleur : les deux se choisissent dans Réglages › Avancé. Le contrôle contre Brewtarget sur une dizaine de recettes de référence, avec un écart toléré de 1 point de densité, 1 IBU et 1 EBC, reste à faire : il attend les chiffres de référence (ticket n° 68).
 
 Hopstand : l'isomérisation ralentit sous 100 °C. Sous cette température, le moteur de Werb ne prend plus Tinseth mais la cinétique de Malowicki : formation et dégradation des acides iso-alpha, chacune à sa vitesse à la température du hopstand. La vitesse de formation suit la loi d'Arrhenius (T en kelvins) ; à 80 °C, elle vaut 0,17 fois celle de l'ébullition.
 
@@ -235,7 +235,7 @@ Volumes du jour :
 - Les paliers seulement : la courbe température/temps n'est pas faite (3 décembre 2026).
 - Des alertes : cuve d'empâtage ou chaudière trop pleine, ratio eau/grain hors de la plage réglée, pas d'eau de rinçage, température de saccharification inhabituelle. L'alerte sur une eau d'infusion au-delà de 100 °C n'est pas faite.
 
-La comparaison avec le concepteur d'empâtage de Brewtarget, à 0,5 °C et 0,2 L près, reste à faire : elle attend les chiffres de référence.
+La comparaison avec le concepteur d'empâtage de Brewtarget, à 0,5 °C et 0,2 L près, reste à faire : elle attend les chiffres de référence (ticket n° 68).
 
 ## Fonction 3 : eau de brassage
 
@@ -301,7 +301,7 @@ Chaque recette est vérifiée à chaque modification ; une alerte n'empêche jam
 L'appli est une page web dans une coquille native. Tout le métier vit dans la page ; la coquille lui prête ce qu'une page ne peut pas faire seule : joindre le Nextcloud, garder un mot de passe, enregistrer un fichier sur Android.
 
 - Les écrans affichent, sans calculer : ce qu'ils montrent d'une recette se prépare à part, sans écran ni réseau, et se teste là.
-- Les calculs viennent du moteur de Werb (`calc`, `adapters`, `validate`), déjà testé. Le contrôle contre des recettes de référence sorties de Brewtarget reste à faire.
+- Les calculs viennent du moteur de Werb (`calc`, `adapters`, `validate`), déjà testé. Le contrôle contre des recettes de référence sorties de Brewtarget reste à faire (ticket n° 68).
 - La page ne parle jamais au réseau. Toute requête passe par une passerelle de la coquille, qui ne joint que le Nextcloud configuré (et Hub'eau, pour l'eau de la commune) et ne touche qu'aux fichiers de Densitron.
 - L'appareil garde une copie des recettes, pour travailler hors ligne ; la synchronisation, écrite à neuf autour de l'ETag, la met d'accord avec le Nextcloud.
 - Sur l'ordinateur, l'appli sert aussi la page à un onglet du navigateur, par un relais local.
@@ -431,9 +431,9 @@ Le développement avance en sept étapes, une demande de fusion chacune, relue e
 | 4. Empâtage et eau dans l'éditeur | Paliers, eau d'empâtage et de rinçage, sels et acide écrits dans la recette | Fait |
 | 5. Fichiers BeerJSON, statuts et versions | Un fichier par recette, validé au schéma ; brouillons, essais, production figée, archives | Fait |
 | 6. Nextcloud | Synchro WebDAV avec ETag, conflits, hors connexion ; Login Flow v2, coffre du système | Fait |
-| 7. Réglages et le reste | Réglages, matériel, catalogue complet, import et export, Hub’eau, partage, accent | Fait, en cours d'essai |
-| Ensuite : Densitron dans le navigateur | L’appli de bureau sert l’onglet sur 127.0.0.1:47180, à côté des autres outils, même connexion | Fait, en cours d'essai |
-| Depuis : retours de test et relecture d'ensemble | Corrections des 3 et 4 décembre 2026 : écrans, eau, synchronisation, sécurité de la passerelle et du relais, acides, documentation | Fait, en cours d'essai |
+| 7. Réglages et le reste | Réglages, matériel, catalogue complet, import et export, Hub’eau, partage, accent | Fait, en cours d'essai (ticket n° 24) |
+| Ensuite : Densitron dans le navigateur | L’appli de bureau sert l’onglet sur 127.0.0.1:47180, à côté des autres outils, même connexion | Fait, en cours d'essai (ticket n° 24) |
+| Depuis : retours de test et relecture d'ensemble | Corrections des 3 et 4 décembre 2026 : écrans, eau, synchronisation, sécurité de la passerelle et du relais, acides, documentation | Fait, en cours d'essai (ticket n° 24) |
 
 *Plan de construction : sept étapes, une demande de fusion chacune, puis Densitron dans le navigateur.*
 
