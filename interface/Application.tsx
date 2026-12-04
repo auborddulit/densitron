@@ -39,6 +39,7 @@ import { ceQuiAttend, hoteDe, questionDisparues, questionMaterielsDisparus, resu
 import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossierNet, nomDeLAppareil, verifierCompte } from "./nextcloud/connexion.ts";
 import { creerDossier, deplacerDensitron, listerDossier } from "./nextcloud/dossiers.ts";
 import { accorder } from "./nextcloud/connexion-commune.ts";
+import { annoncesDEnregistrement, cheminDuFichier, etatDEnvoi, suiteDeLEnvoi } from "./nextcloud/envoi.ts";
 import { attendEnvoi, renommerDansLEtat, resoudreConflit, supprimerDansLEtat, synchroniser, type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro } from "./nextcloud/synchro.ts";
 import {
   annulerConnexion, attendreConnexion, configurerPasserelle, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
@@ -127,6 +128,8 @@ export function Application() {
   pretRef.current = pret;
   const enCoursRef = useRef(false);
   const encoreRef = useRef(false);
+  /** La recette qui vient d'être enregistrée, et l'annonce à faire quand elle sera arrivée sur le Nextcloud (ticket n° 54). */
+  const envoiAttendu = useRef<{ fichier: string; annonce: string } | null>(null);
   /** Le stockage de l'appareil a refusé une écriture pendant la synchronisation en cours (plein, interdit). */
   const stockageRefuse = useRef(false);
   const magasin: Magasin = { lire: () => etatRef.current, modifier: (f) => { if (!ecrireEtat(f(etatRef.current), true)) stockageRefuse.current = true; } };
@@ -297,6 +300,7 @@ export function Application() {
       if (erreur.code === "refuse") setPret(false);
     } finally {
       enCoursRef.current = false;
+      suivreLEnvoi(encoreRef.current);
       if (encoreRef.current) {
         encoreRef.current = false;
         const enAttente = disparuesEnAttente.current;
@@ -304,6 +308,18 @@ export function Application() {
         void synchroniserMaintenant(enAttente);
       }
     }
+  };
+  /**
+   * Après chaque synchronisation : la recette qui vient d'être enregistrée est-elle arrivée sur le Nextcloud ? Alors
+   * l'annonce devient « Enregistrée et envoyée. » ; hors connexion ou en conflit, la première phrase reste.
+   */
+  const suivreLEnvoi = (relancee: boolean) => {
+    const a = envoiAttendu.current;
+    if (!a) return;
+    const suite = suiteDeLEnvoi(etatRef.current, a.fichier, relancee);
+    if (suite === "attendre") return;
+    envoiAttendu.current = null;
+    if (suite === "annoncer") annoncer(a.annonce);
   };
   /** La réponse à la question des recettes disparues : les retirer d'ici, les renvoyer là-bas, ou plus tard. */
   const repondreDisparues = (choix: "retirer" | "renvoyer" | "plus-tard") => {
@@ -749,14 +765,15 @@ export function Application() {
       return false;
     }
     if (noms) renommerReglages(stockageLocal(), noms);
+    const autres = noms ? noms.size - 1 : 0;
+    const renomme = noms ? ` Fichier renommé : ${nomFinal}${autres === 1 ? ", avec son autre version" : autres > 1 ? `, avec ses ${autres} autres versions` : ""}.` : "";
+    // En deux temps (ticket n° 54) : sur l'appareil tout de suite, puis « envoyée » quand la synchronisation l'a envoyée.
+    const annonces = annoncesDEnregistrement(b.origine ? { nouvelle: versionDe(fichier), ancienne: versionDe(b.origine) } : null, b.nouvelle && !b.origine ? "" : renomme);
+    envoiAttendu.current = connexionRef.current && pretRef.current ? { fichier: nomFinal, annonce: annonces.envoyee } : null;
     void synchroniserMaintenant();
     setReglagesGardes(lireReglages(stockageLocal()));
     oublier(fichier);
-    const autres = noms ? noms.size - 1 : 0;
-    const renomme = noms ? ` Fichier renommé : ${nomFinal}${autres === 1 ? ", avec son autre version" : autres > 1 ? `, avec ses ${autres} autres versions` : ""}.` : "";
-    annoncer((b.origine
-      ? `Version ${versionDe(fichier)} enregistrée, en test. La version ${versionDe(b.origine)} reste telle quelle.`
-      : "Enregistrée sur cet appareil.") + (b.nouvelle && !b.origine ? "" : renomme));
+    annoncer(annonces.aussitot);
     // Une recette neuve, ouverte depuis la liste, prend la place de l'éditeur ; une nouvelle version prend celle de
     // l'éditeur et de la fiche de la version d'avant, pour que le retour ramène à la liste ; sinon on revient à la fiche.
     const fiche: Adresse = { ecran: "recette", fichier: nomFinal, onglet: "recette" };
@@ -960,7 +977,9 @@ export function Application() {
         surStatut={(a) => surStatut(ouverte.fichier, a)}
         surTelecharger={() => { void telecharger(ouverte.fichier, texteDuFichier(ouverte.recette)).then((r) => annoncer(r.texte, r.alerte)); }}
         surAlertes={() => aller({ ecran: "alertes" })}
+        envoi={etatDEnvoi(etat, ouverte.fichier, connexion !== null)}
         surConflit={conflitDe(ouverte.fichier) ? () => aller({ ecran: "conflit", fichier: ouverte.fichier }) : undefined}
+        chemin={cheminDuFichier(ouverte.fichier, ouverte.statut, connexion ? connexion.dossier : null)}
         contexte={contexte}
         rapport={reglagesDe(ouverte.fichier, ouverte.recette).rapport}
         actions={
