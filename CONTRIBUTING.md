@@ -11,7 +11,14 @@ Densitron conçoit des recettes de bière, enregistrées en BeerJSON sur un Next
 | [`docs/prototype.html`](docs/prototype.html) | Le modèle des écrans : mise en page, textes, enchaînements. À ouvrir dans un navigateur |
 | [`moteur/LISEZMOI.md`](moteur/LISEZMOI.md) | Ce qui vient de Werb, et ce qui y a changé |
 
-Pour un changement qui n'est pas une simple correction, ouvrez d'abord un ticket : on s'accorde sur le besoin avant d'écrire le code.
+Pour un changement qui n'est pas une simple correction, ouvrez d'abord un ticket (modèle « Proposition ») : on s'accorde sur le besoin avant d'écrire le code. Son étiquette dit où il en est :
+
+| Étiquette | Sens |
+| --- | --- |
+| `idée` | Proposée, pas encore retenue |
+| `à trancher` | Retenue, mais des questions restent ouvertes dans le ticket |
+| `prêt` | Plus aucune question : on peut le construire |
+| `en cours` | Une branche y travaille ; sa demande de fusion le nomme (« Closes #N ») |
 
 ## Installer
 
@@ -71,7 +78,7 @@ L'administrateur relit et fusionne lui-même.
 
 ## Signaler un défaut
 
-Ouvrez un ticket avec ce que vous avez fait, ce que vous attendiez et ce qui s'est passé. Pour un défaut de calcul, joignez le fichier `.beerjson` de la recette. Ne joignez jamais l'adresse de votre Nextcloud ni un mot de passe d'application.
+Ouvrez un ticket (modèle « Défaut ») avec ce que vous avez fait, ce que vous attendiez et ce qui s'est passé. Pour un défaut de calcul, joignez le fichier `.beerjson` de la recette. Ne joignez jamais l'adresse de votre Nextcloud ni un mot de passe d'application.
 
 ## Licence
 

@@ -66,3 +66,9 @@ Node 24 ou plus récent. Dans les sessions cloud, si `node -v` donne une version
 ## Branches
 
 Travailler sur une branche, jamais directement sur `main`, et ouvrir une demande de fusion que l'administrateur relit et fusionne lui-même.
+
+## Tickets
+
+- Le travail part d'un ticket GitHub (modèles dans `.github/ISSUE_TEMPLATE/` : Proposition, Défaut). Son état se lit à son étiquette : `idée` (proposée, pas encore retenue), `à trancher` (retenue, des questions restent ouvertes), `prêt` (plus aucune question : peut se construire), `en cours` (une branche y travaille).
+- Une branche ne prend qu'un ticket `prêt`, le passe `en cours`, et sa demande de fusion le nomme (« Closes #N ») pour qu'il se ferme à la fusion. Une question qui surgit en route s'écrit dans le ticket, sans être tranchée en silence.
+- Écrire ou publier un ticket se montre d'abord à l'administrateur. Rien de réel dans un ticket : le dépôt est public (ni adresse de Nextcloud, ni compte, ni mot de passe).
