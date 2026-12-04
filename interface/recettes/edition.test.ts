@@ -221,6 +221,88 @@ test("à la main, ajouter puis retirer un palier d'empâtage : les sels du rinç
   gardeLeRincage(r, appliquer(r, e.ajouterPalier(), e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 20 }), e.retirerPalier(1), e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 15 })), "palier ajouté, houblon déplacé, palier retiré");
 });
 
+// ── Un malt ou un houblon importé qui renvoie à une étape de l'empâtage (ticket n° 70) ─────────────────────────────
+// Fichier fictif : l'Oatmeal Stout d'exemple, dont le premier houblon et le premier malt renvoient au palier « Mash-out »,
+// comme pourrait le faire un fichier importé. Densitron n'écrit pas ce renvoi de lui-même.
+const stoutAvecRenvois = () => {
+  const r = exemple("oatmeal-stout");
+  r.ingredients.hop_additions![0]!.timing = { use: "add_to_mash", step: 2 };
+  r.ingredients.fermentable_additions[0]!.timing = { use: "add_to_mash", step: 2 };
+  valide(r, "fichier importé avec des renvois d'étape");
+  return r;
+};
+type Genre = "houblon" | "malt";
+const ajoutDe = (r: RecetteBeerJson, genre: Genre) => (genre === "houblon" ? r.ingredients.hop_additions![0]! : r.ingredients.fermentable_additions[0]!);
+/** Le nom du palier auquel renvoie l'ajout, ou null sans renvoi. */
+const palierVise = (r: RecetteBeerJson, genre: Genre) => {
+  const t = ajoutDe(r, genre).timing;
+  return t?.step === undefined ? null : r.mash!.mash_steps[t.step - 1]?.name ?? "étape absente";
+};
+
+for (const genre of ["houblon", "malt"] as const) {
+  test(`un ${genre} importé avec un renvoi d'étape le garde après un changement de quantité d'un autre ingrédient`, () => {
+    const r = stoutAvecRenvois();
+    assert.equal(palierVise(r, genre), "Mash-out");
+    const modifs: [string, e.Modification][] = [
+      ["quantité d'un autre malt", e.changerQuantiteFermentescible(1, 0.6)],
+      ["quantité d'un autre houblon", e.changerQuantiteHoublon(1, 25)],
+      ["moment d'un autre houblon", e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 20 })],
+      ["moment d'un autre malt", e.changerMomentFermentescible(2, { etape: "infusion", minutes: 20 })],
+      ["durée d'ébullition", e.changerEbullition(90)],
+      ["ajout d'un houblon", e.ajouterHoublon(cat(HOUBLONS, "Citra"), 30)],
+      ["retrait d'un autre houblon", e.retirerHoublon(1)],
+      ["retrait d'un autre malt", e.retirerFermentescible(1)],
+    ];
+    let x = r;
+    for (const [quoi, m] of modifs) {
+      x = m(x);
+      assert.equal(palierVise(x, genre), "Mash-out", quoi);
+      assert.equal(ajoutDe(x, genre).timing!.use, "add_to_mash", quoi);
+      valide(x, quoi);
+    }
+  });
+
+  test(`un ${genre} importé avec un renvoi d'étape le perd quand il passe à l'ébullition`, () => {
+    const r = stoutAvecRenvois();
+    const x = genre === "houblon"
+      ? e.changerMomentHoublon(0, { etape: "ebullition", minutesAvantFin: 60 })(r)
+      : e.changerMomentFermentescible(0, { etape: "ebullition", minutesAvantFin: 60 })(r);
+    const t = ajoutDe(x, genre).timing!;
+    assert.equal(t.use, "add_to_boil");
+    assert.equal(x.boil!.boil_steps![t.step! - 1]!.name, "Ébullition", "son renvoi est celui de l'étape d'ébullition");
+    valide(x, `${genre} passé à l'ébullition`);
+    // et le remettre à l'empâtage ne fait pas revenir l'ancien renvoi
+    const y = genre === "houblon" ? e.changerMomentHoublon(0, { etape: "empatage" })(x) : e.changerMomentFermentescible(0, { etape: "empatage" })(x);
+    assert.deepEqual(ajoutDe(y, genre).timing, { use: "add_to_mash" });
+    valide(y, `${genre} remis à l'empâtage`);
+  });
+
+  test(`un ${genre} importé avec un renvoi d'étape le perd quand le palier visé est supprimé, et le suit quand un autre palier bouge`, () => {
+    const r = stoutAvecRenvois();
+    const plus = e.ajouterPalier()(r);
+    assert.deepEqual(plus.mash!.mash_steps.map((p) => p.name), ["Saccharification", "Palier 3", "Mash-out"]);
+    assert.equal(palierVise(plus, genre), "Mash-out", "un palier ajouté avant : le renvoi suit");
+    valide(plus, "palier ajouté");
+    const moins = e.retirerPalier(0)(r);
+    assert.equal(palierVise(moins, genre), "Mash-out", "un autre palier retiré : le renvoi suit");
+    valide(moins, "autre palier retiré");
+    const sans = e.retirerPalier(1)(r);
+    assert.equal(palierVise(sans, genre), null, "le palier visé retiré : plus de renvoi");
+    assert.deepEqual(ajoutDe(sans, genre).timing, { use: "add_to_mash" });
+    valide(sans, "palier visé retiré");
+    // une modification d'ingrédient ensuite ne fait pas revenir le renvoi
+    assert.equal(palierVise(e.changerQuantiteHoublon(1, 25)(e.changerMomentHoublon(1, { etape: "ebullition", minutesAvantFin: 20 })(sans)), genre), null);
+  });
+}
+
+test("Densitron n'écrit pas de renvoi d'étape pour un malt ou un houblon qu'on met à l'empâtage", () => {
+  const r = exemple("oatmeal-stout");
+  const x = appliquer(r, e.changerMomentHoublon(0, { etape: "empatage" }), e.ajouterFermentescible(cat(FERMENTESCIBLES, "Munich Malt"), 0.5));
+  assert.deepEqual(x.ingredients.hop_additions![0]!.timing, { use: "add_to_mash" });
+  assert.deepEqual(x.ingredients.fermentable_additions.at(-1)!.timing, { use: "add_to_mash" });
+  valide(x, "houblon et malt à l'empâtage");
+});
+
 test("chaque levure du catalogue, une fois choisie, donne un fichier qui passe le schéma (SafAle WB-06 comprise)", () => {
   const r = exemple("cascade-pale-ale");
   for (const l of LEVURES) {

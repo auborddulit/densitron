@@ -6,11 +6,11 @@
 //
 // Les moments d'ajout passent par `ajouts.ts` : après chaque changement de moment, les étapes d'ébullition (montée en
 // température, ébullition, un hopstand par température) se recomposent, et chaque ajout y renvoie de nouveau.
-// Les renvois aux étapes de l'empâtage (sels et acide de l'eau de rinçage) ne dépendent pas de l'ébullition : ils
-// restent tels quels.
+// Les renvois aux étapes de l'empâtage (sels et acide de l'eau de rinçage, malt ou houblon importé) ne dépendent pas de
+// l'ébullition : ils restent tels quels.
 
 import { isMass, isVolume, toCelsius, toLiters } from "#adapters";
-import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, EtapeFermentation, RecetteBeerJson } from "./beerjson.ts";
+import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, EtapeFermentation, Moment, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, etapesEbullition, momentAjout, timingDe, type MomentAjout } from "./ajouts.ts";
 import type { DiversCatalogue, FermentescibleCatalogue, HoublonCatalogue, LevureCatalogue, TypeFermentescible } from "./catalogue.ts";
 import { STYLES, styleBeerJson } from "./styles.ts";
@@ -39,21 +39,27 @@ function avecMoments(r: RecetteBeerJson, changer: (m: Moments) => void = () => {
   const tous = [...m.fermentescibles, ...m.houblons, ...m.divers.filter((d): d is MomentAjout => d !== null)];
   const etapes = etapesEbullition(duree, tous);
   x.boil = { ...x.boil, boil_time: min(duree), boil_steps: etapes };
-  ing.fermentable_additions = ing.fermentable_additions.map((f, i) => ({ ...f, timing: timingDe(m.fermentescibles[i]!, etapes) }));
-  if (ing.hop_additions) ing.hop_additions = ing.hop_additions.map((h, i) => ({ ...h, timing: timingDe(m.houblons[i]!, etapes) }));
+  ing.fermentable_additions = ing.fermentable_additions.map((f, i) => ({ ...f, timing: gardeLePalier(timingDe(m.fermentescibles[i]!, etapes), f.timing) }));
+  if (ing.hop_additions) ing.hop_additions = ing.hop_additions.map((h, i) => ({ ...h, timing: gardeLePalier(timingDe(m.houblons[i]!, etapes), h.timing) }));
   if (ing.miscellaneous_additions) {
     ing.miscellaneous_additions = ing.miscellaneous_additions.map((d, i) => {
       const mo = m.divers[i];
       const { timing: ancien, ...reste } = d;
       if (!mo) return reste;
-      const timing = timingDe(mo, etapes);
-      // Un divers de l'empâtage qui y reste garde son renvoi à une étape de l'empâtage : c'est lui qui met un sel ou
-      // l'acide dans l'eau de rinçage (étape « Rinçage », `traitement.ts`). Le moment lu n'en dit rien (ticket n° 45).
-      if (timing.use === "add_to_mash" && ancien?.use === "add_to_mash" && ancien.step !== undefined) timing.step = ancien.step;
-      return { ...reste, timing };
+      return { ...reste, timing: gardeLePalier(timingDe(mo, etapes), ancien) };
     });
   }
   return x;
+}
+
+/**
+ * Un ajout de l'empâtage qui y reste garde son renvoi à une étape de l'empâtage : le moment lu n'en dit rien. C'est lui
+ * qui met un sel ou l'acide dans l'eau de rinçage (étape « Rinçage », `traitement.ts`, ticket n° 45) ; un malt ou un
+ * houblon importé peut aussi renvoyer à un palier, que Densitron garde sans l'écrire de lui-même (ticket n° 70).
+ */
+function gardeLePalier(timing: Moment, ancien: Moment | undefined): Moment {
+  if (timing.use === "add_to_mash" && ancien?.use === "add_to_mash" && ancien.step !== undefined) timing.step = ancien.step;
+  return timing;
 }
 
 // ── Général ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -355,7 +361,7 @@ export const changerNotes = (texte: string): Modification => (r) => {
 
 // ── Empâtage ──────────────────────────────────────────────────────────────────────────────────────────────────────
 // Les indices sont ceux de `mash_steps`. Un palier ajouté ou retiré décale les étapes suivantes : les ajouts qui
-// renvoient à une étape de l'empâtage (sels de l'eau de rinçage) suivent leur étape.
+// renvoient à une étape de l'empâtage (sels de l'eau de rinçage, malt ou houblon importé) suivent leur étape.
 
 const EMPATAGE_PAR_DEFAUT = (): NonNullable<RecetteBeerJson["mash"]> => ({
   name: "Empâtage",
@@ -363,13 +369,17 @@ const EMPATAGE_PAR_DEFAUT = (): NonNullable<RecetteBeerJson["mash"]> => ({
   mash_steps: [{ name: "Saccharification", type: "infusion", step_temperature: c(66), step_time: min(60), water_grain_ratio: { unit: "l/kg", value: 3 } }],
 });
 
-/** Réécrit les renvois aux étapes de l'empâtage après un ajout ou un retrait : `nouvelIndice(ancien)`, ou -1 s'il a disparu. */
+/**
+ * Réécrit les renvois aux étapes de l'empâtage après un ajout ou un retrait : `nouvelIndice(ancien)`, ou -1 s'il a
+ * disparu. Ceux des sels et de l'acide, et ceux d'un malt ou d'un houblon importé (ticket n° 70).
+ */
 function suivreEtapes(x: RecetteBeerJson, nouvelIndice: (ancien: number) => number) {
-  for (const d of x.ingredients.miscellaneous_additions ?? []) {
-    if (d.timing?.use === "add_to_mash" && d.timing.step !== undefined) {
-      const k = nouvelIndice(d.timing.step - 1);
-      if (k < 0) delete d.timing.step;
-      else d.timing.step = k + 1;
+  const ing = x.ingredients;
+  for (const a of [...ing.fermentable_additions, ...(ing.hop_additions ?? []), ...(ing.miscellaneous_additions ?? [])]) {
+    if (a.timing?.use === "add_to_mash" && a.timing.step !== undefined) {
+      const k = nouvelIndice(a.timing.step - 1);
+      if (k < 0) delete a.timing.step;
+      else a.timing.step = k + 1;
     }
   }
 }
