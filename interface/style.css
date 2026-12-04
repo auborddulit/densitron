@@ -119,6 +119,8 @@ h2.souligne::after { content: ""; display: block; width: 28px; height: 2px; back
 .nuancier { margin: 0; display: flex; flex-direction: column; gap: var(--dn-space-3); }
 .nuancier .cases { position: relative; display: flex; height: 18px; border-radius: var(--dn-radius-xs); overflow: hidden; border: 1px solid var(--dn-line); }
 .nuancier .cases span:not(.repere) { flex: 1; }
+.nuancier figcaption { display: flex; justify-content: space-between; gap: var(--dn-space-3); font-size: var(--dn-text-xs); color: var(--dn-ink-2); }
+.nuancier figcaption span:nth-child(2) { color: var(--dn-ink); font-weight: 600; }
 .nuancier .repere { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: var(--dn-ink); border: 1px solid var(--dn-card); border-radius: 2px; }
 
 .colonnes { display: grid; gap: var(--dn-space-8); }

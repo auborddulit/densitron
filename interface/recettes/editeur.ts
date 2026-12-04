@@ -9,15 +9,17 @@ import type { AjoutFermentescible, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, momentAjout, type Declencheur, type MomentAjout } from "./ajouts.ts";
 import { alertesDe, nouvellesAlertes, resumeAlertes, type Alerte, type Niveau } from "./alertes.ts";
 import { analyserRecette, type Contexte } from "./analyse.ts";
+import { REGLAGES_CALCUL } from "./calculs.ts";
 import { codeStyle } from "./eau.ts";
 import {
   LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
 import { remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type Modification } from "./edition.ts";
-import { formaterCouleur, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
+import { formaterCouleur, formaterCouleurDuMalt, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
+import type { UniteCouleur } from "./reglages.ts";
 import { EAUX_DE_DEPART, indicesTraitement } from "./traitement.ts";
 import { RAPPORT_PAR_DEFAUT, paliersDe } from "./volumes.ts";
 
@@ -88,6 +90,8 @@ export interface EditeurAffiche {
   general: { nom: string; style: string | null; volume: number; rendement: number; ebullition: number; materiel: string; resume: string };
   fermentescibles: LigneFermentescible[];
   totalGrain: string;
+  /** Ce que le premier moût et le houblon à l'empâtage font à l'amertume, avec les parts des réglages. */
+  explications: { premierMout: string; houblonEmpatage: string };
   houblons: LigneHoublon[];
   amertume: string;
   divers: LigneDivers[];
@@ -145,8 +149,7 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
   const kg = ing.fermentable_additions.map((f) => (isMass(f.amount) ? toKilograms(f.amount) : 0));
   const total = kg.reduce((s, v) => s + v, 0);
   const fermentescibles = ing.fermentable_additions.map((f, i): LigneFermentescible => {
-    const ebc = f.color ? (f.color.unit === "EBC" ? f.color.value : f.color.value * 1.97) : null;
-    const detail = [ebc !== null ? `${formaterNombre(ebc, 0)} EBC` : "", isMass(f.amount) && total > 0 ? `${formaterNombre((100 * kg[i]!) / total, 0)} %` : ""].filter(Boolean).join(" · ");
+    const detail = [f.color ? formaterCouleurDuMalt(f.color, contexte.uniteCouleur) : "", isMass(f.amount) && total > 0 ? `${formaterNombre((100 * kg[i]!) / total, 0)} %` : ""].filter(Boolean).join(" · ");
     const moment = momentAjout(recette, f.timing, { grain: f.type === "grain" });
     const choix = choixMoments("fermentescible", f);
     // La ligne s'ouvre sur le moment quand il peut se choisir, ou qu'il n'est pas l'empâtage.
@@ -257,10 +260,15 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     { titre: "IBU", valeur: formaterNombre(x.amertume.ibu, 0), hors: hors(3) },
     { titre: contexte.uniteCouleur ?? "EBC", valeur: formaterCouleur(x.couleur.ebc, contexte.uniteCouleur).replace(/\u00a0(EBC|SRM)$/, ""), hors: hors(4) },
   ];
+  const parts = contexte.reglages ?? REGLAGES_CALCUL;
   return {
     tuiles,
     alertes,
     resume: resumeAlertes(alertes),
+    explications: {
+      premierMout: `Dans la chaudière dès le rinçage : il bout toute l’ébullition, amertume majorée de ${formaterNombre(parts.premierMout, 0)}\u00a0%.`,
+      houblonEmpatage: `Dans la maische : amertume réduite à ${formaterNombre(parts.houblonEmpatage, 0)}\u00a0% de celle d’une ébullition entière.`,
+    },
     general: {
       nom: recette.name,
       style: codeStyle(recette),
@@ -350,11 +358,12 @@ export type EntreeCatalogue =
   | { quoi: "levure"; entree: LevureCatalogue }
   | { quoi: "divers"; entree: DiversCatalogue };
 
-export function decrireEntree(e: EntreeCatalogue): string {
+/** `unite` : l'unité de couleur réglée, pour les malts. */
+export function decrireEntree(e: EntreeCatalogue, unite: UniteCouleur = "EBC"): string {
   switch (e.quoi) {
     case "fermentescible": {
       const f = e.entree;
-      return `${formaterNombre(f.color.value, 0)} EBC · rendement ${formaterNombre(f.yield.fine_grind.value, 0)} % · ${f.max_in_batch.value < 100 ? `${formaterNombre(f.max_in_batch.value, 0)} % au plus` : "jusqu’à 100 %"}`;
+      return `${formaterCouleurDuMalt(f.color, unite)} · rendement ${formaterNombre(f.yield.fine_grind.value, 0)} % · ${f.max_in_batch.value < 100 ? `${formaterNombre(f.max_in_batch.value, 0)} % au plus` : "jusqu’à 100 %"}`;
     }
     case "houblon": return [`${formaterNombre(e.entree.alpha_acid.value, 1)}\u00a0% d’acides alpha`, e.entree.origin].filter(Boolean).join(" · ");
     case "levure": {

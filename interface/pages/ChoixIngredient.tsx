@@ -89,7 +89,7 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
               return (
                 <li key={`${i} ${x.entree.name}`}>
                   <button type="button" className={`resultat${actif ? " actif" : ""}`} aria-pressed={actif} onClick={() => setChoix(x)}>
-                    <span className="grand"><span>{x.entree.name}</span><span className="petit">{decrireEntree(x)}</span></span>
+                    <span className="grand"><span>{x.entree.name}</span><span className="petit">{decrireEntree(x, contexte?.uniteCouleur)}</span></span>
                   </button>
                 </li>
               );
@@ -109,7 +109,7 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
           <div className="grand">
             <b>{nomChoisi}</b>
             {"entree" in choix
-              ? <span className="petit">{decrireEntree(choix)}{quoi === "houblon" ? ", à l’ébullition 10 min (modifiable ensuite)" : ""}</span>
+              ? <span className="petit">{decrireEntree(choix, contexte?.uniteCouleur)}{quoi === "houblon" ? ", à l’ébullition 10 min (modifiable ensuite)" : ""}</span>
               : <span className="petit">Saisi à la main : il entre dans cette recette seulement.</span>}
           </div>
           {!("entree" in choix) && (
