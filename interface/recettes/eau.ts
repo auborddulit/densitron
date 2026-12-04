@@ -28,6 +28,7 @@
 import { toSrm } from "#adapters";
 import type { AjoutFermentescible, RecetteBeerJson } from "./beerjson.ts";
 import { grainsEmpates, lireFermentescibles } from "./densites.ts";
+import { codeStyle, styleDe } from "./styles.ts";
 
 export type Ion = "ca" | "mg" | "na" | "so4" | "cl" | "hco3";
 export type Ions = Record<Ion, number>;
@@ -159,30 +160,54 @@ const STYLES_DU_LIVRE: Record<string, string[]> = {
 /** Le livre (2013) ignore la NEIPA : Brewfather lui donne deux fois plus de chlorures que de sulfates. */
 const RAPPORT_IMPOSE: Record<string, number> = { "21C": 0.5 };
 
-export const codeStyle = (recette: RecetteBeerJson): string | null =>
-  recette.style?.category_number && recette.style.style_letter ? `${recette.style.category_number}${recette.style.style_letter.toUpperCase()}` : null;
+export { codeStyle };
 
 const couleurDe = (srm: number): Rangee["couleur"] => (srm < 9 ? "pâle" : srm < 18 ? "ambrée" : "foncée");
 
 /**
- * La rangée du livre pour cette recette. `chiffres` : la DI (°P), les IBU et la couleur (SRM) de la recette, qui servent
- * quand le style n'est pas nommé par le livre ; `lager` : la levure est une levure de lager.
+ * D'où vient la rangée : `livre` (le style y est nommé), `style` (le milieu des plages du style, lues dans le fichier ou
+ * retrouvées par l'appli d'après le style) ou `recette` (le style n'a pas de plages : les chiffres de la recette).
  */
-export function rangeeDe(recette: RecetteBeerJson, chiffres: { di: number; ibu: number; srm: number }, lager = false): Rangee {
+export type RangeeChoisie = Rangee & { selon: "livre" | "style" | "recette" };
+
+/** Le milieu des plages du style : celles du fichier, ou celles du style quand l'appli le connaît (ticket n° 51). */
+function milieuDuStyle(recette: RecetteBeerJson): { points: number | null; ibu: number | null; srm: number | null } {
+  const ecrit = recette.style, connu = styleDe(recette);
+  const milieu = <T>(p: { minimum?: T; maximum?: T } | undefined, val: (x: T) => number) =>
+    p?.minimum && p.maximum ? (val(p.minimum) + val(p.maximum)) / 2 : null;
+  return {
+    points: milieu(ecrit?.original_gravity, platoVersPoints) ?? (connu ? ((connu.og[0] + connu.og[1]) / 2 - 1) * 1000 : null),
+    ibu: milieu(ecrit?.international_bitterness_units, (x) => x.value) ?? (connu ? (connu.ibu[0] + connu.ibu[1]) / 2 : null),
+    srm: milieu(ecrit?.color, toSrm) ?? (connu ? (connu.srm[0] + connu.srm[1]) / 2 : null),
+  };
+}
+
+/**
+ * La rangée du livre pour cette recette. Un style que le livre nomme est rangé comme lui (deux rangées, une claire et
+ * une foncée : la couleur de la recette départage). Un autre se range d'après le milieu des plages de son style, que la
+ * recette n'y entre pas ou qu'elle en sorte (ticket n° 51) ; sans plages de style, d'après `chiffres` : la DI (°P), les
+ * IBU et la couleur (SRM) de la recette. `lager` : la levure est une levure de lager, pour une recette sans style connu.
+ */
+export function rangeeDe(recette: RecetteBeerJson, chiffres: { di: number; ibu: number; srm: number }, lager = false): RangeeChoisie {
   const code = codeStyle(recette);
-  const couleur = couleurDe(chiffres.srm);
   const nommees = code ? STYLES_DU_LIVRE[code] : undefined;
-  if (nommees) return rangee(nommees.find((id) => rangee(id).couleur === couleur) ?? nommees[0]!);
-  const og = recette.style?.original_gravity, ibuStyle = recette.style?.international_bitterness_units;
-  const points = og?.minimum && og?.maximum ? ((platoVersPoints(og.minimum) + platoVersPoints(og.maximum)) / 2) : platoVersPoints({ unit: "plato", value: chiffres.di });
-  const ibu = ibuStyle?.minimum && ibuStyle?.maximum ? (ibuStyle.minimum.value + ibuStyle.maximum.value) / 2 : chiffres.ibu;
+  if (nommees) {
+    const couleur = couleurDe(chiffres.srm);
+    return { ...rangee(nommees.find((id) => rangee(id).couleur === couleur) ?? nommees[0]!), selon: "livre" };
+  }
+  const style = milieuDuStyle(recette);
+  const selon = style.points !== null && style.ibu !== null && style.srm !== null ? "style" : "recette";
+  const points = style.points ?? platoVersPoints({ unit: "plato", value: chiffres.di });
+  const ibu = style.ibu ?? chiffres.ibu;
+  const couleur = couleurDe(style.srm ?? chiffres.srm);
   const n = code ? parseInt(code, 10) : NaN;
   const estLager = code ? (n >= 1 && n <= 9 && code !== "5B" && code !== "7B") || code === "19B" : lager;
   const force = points < 45 ? "legere" : points < 65 ? "moyenne" : "forte";
   const c = couleur === "pâle" ? "pale" : couleur === "ambrée" ? "ambree" : "foncee";
-  if (estLager) return rangee(c === "pale" ? (force === "legere" ? "lager-legere-pale" : "lager-moyenne-pale") : `lager-${force === "forte" ? "forte" : "moyenne"}-${c}`);
-  if (force === "moyenne" && c === "pale") return rangee(ibu > 35 ? "ale-moyenne-pale-amere" : "ale-moyenne-pale-douce");
-  return rangee(`ale-${force}-${c}`);
+  const id = estLager
+    ? (c === "pale" ? (force === "legere" ? "lager-legere-pale" : "lager-moyenne-pale") : `lager-${force === "forte" ? "forte" : "moyenne"}-${c}`)
+    : force === "moyenne" && c === "pale" ? (ibu > 35 ? "ale-moyenne-pale-amere" : "ale-moyenne-pale-douce") : `ale-${force}-${c}`;
+  return { ...rangee(id), selon };
 }
 function platoVersPoints(g: { unit: string; value: number }): number {
   const sg = g.unit === "sg" ? g.value : 1 + g.value / (258.6 - (g.value / 258.2) * 227.1);

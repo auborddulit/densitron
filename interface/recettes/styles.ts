@@ -5,7 +5,6 @@
 // spécifique et la couleur en SRM : on les garde ainsi, et on en tire °P et EBC.
 
 import type { RecetteBeerJson } from "./beerjson.ts";
-import { codeStyle } from "./eau.ts";
 import { platoDepuisSg } from "./unites.ts";
 
 type Plage = readonly [number, number];
@@ -47,15 +46,27 @@ export function plagesDe(st: StyleBjcp): PlagesStyle {
   return { di: p(st.og), df: p(st.fg), ibu: st.ibu, ebc: [st.srm[0] * 1.97, st.srm[1] * 1.97], abv: st.abv };
 }
 
-/** Le style de la recette, s'il est dans la liste. */
+/** Le code BJCP du style de la recette (« 21C »), quand elle le donne. */
+export const codeStyle = (recette: RecetteBeerJson): string | null =>
+  recette.style?.category_number && recette.style.style_letter ? `${recette.style.category_number}${recette.style.style_letter.toUpperCase()}` : null;
+
+const sansCasse = (x: string) => x.trim().toLocaleLowerCase("fr");
+
+/** Le style de la recette, s'il est dans la liste : par son code, ou par son nom quand le fichier ne donne pas de code. */
 export function styleDe(recette: RecetteBeerJson): StyleBjcp | null {
   const code = codeStyle(recette);
-  return (code && STYLES.find((x) => x.code === code)) || null;
+  if (code) return STYLES.find((x) => x.code === code) ?? null;
+  const nom = recette.style?.name;
+  return (nom && STYLES.find((x) => sansCasse(x.nom) === sansCasse(nom))) || null;
 }
 
-/** Le style tel que BeerJSON l'écrit dans une recette (RecipeStyleType). */
+/**
+ * Le style tel que BeerJSON l'écrit dans une recette, avec ses plages du BJCP (ticket n° 51) : densités en densité
+ * spécifique, amertume en IBU, couleur en SRM, alcool en %, comme le BJCP les donne. Ce sont les champs du StyleType
+ * de BeerJSON ; le RecipeStyleType ne les déclare pas, mais les accepte, et Werb les écrit de même.
+ */
 export function styleBeerJson(st: StyleBjcp): NonNullable<RecetteBeerJson["style"]> {
-  // Les plages ne s'écrivent pas dans la recette : le RecipeStyleType de BeerJSON n'en a pas.
+  const plage = <U extends string>(p: Plage, unit: U) => ({ minimum: { unit, value: p[0] }, maximum: { unit, value: p[1] } });
   return {
     name: st.nom,
     category: st.categorie,
@@ -63,5 +74,10 @@ export function styleBeerJson(st: StyleBjcp): NonNullable<RecetteBeerJson["style
     style_letter: st.code.replace(/^\d+/, ""),
     style_guide: "BJCP 2021",
     type: "beer",
+    original_gravity: plage(st.og, "sg"),
+    final_gravity: plage(st.fg, "sg"),
+    international_bitterness_units: plage(st.ibu, "IBUs"),
+    color: plage(st.srm, "SRM"),
+    alcohol_by_volume: plage(st.abv, "%"),
   };
 }

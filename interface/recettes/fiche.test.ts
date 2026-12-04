@@ -336,6 +336,19 @@ test("bière finie : les volumes, densités et amertumes des recettes existantes
   }
 });
 
+test("eau : une recette importée sans plages de style se range d'après ses chiffres, et l'onglet Eau le dit (ticket n° 51)", () => {
+  const phrase = /d’après les chiffres de la recette elle-même/;
+  const maison = exemple("cascade-pale-ale");
+  maison.style = { name: "Bière de la maison", category: "Maison", style_guide: "", type: "beer" };
+  const f = preparerFiche(maison, CONTEXTE_ESSAI);
+  assert.ok(f.eau!.remarques.some((x) => /^Le style « Bière de la maison » ne donne pas ses plages/.test(x) && phrase.test(x)), f.eau!.remarques.join("\n"));
+  const sansStyle = exemple("cascade-pale-ale");
+  delete sansStyle.style;
+  assert.ok(preparerFiche(sansStyle, CONTEXTE_ESSAI).eau!.remarques.some((x) => /^Sans style/.test(x) && phrase.test(x)));
+  // un style connu, nommé par le livre ou non : rien à dire
+  for (const nom of ["cascade-pale-ale", "mosaic-smash-neipa"]) assert.ok(!preparerFiche(exemple(nom), CONTEXTE_ESSAI).eau!.remarques.some((x) => phrase.test(x)), nom);
+});
+
 // ── Densité à viser après filtration (ticket n° 38) ─────────────────────────────────────────────────────────────────
 const LIGNE_FILTRATION = "Densité à viser après filtration";
 const ligneFiltration = (f: ReturnType<typeof preparerFiche>) => f.empatage.volumes.find((l) => l.nom === LIGNE_FILTRATION);
