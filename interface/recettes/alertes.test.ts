@@ -7,7 +7,7 @@ import { analyserRecette, type Contexte } from "./analyse.ts";
 import { alertesDe, nouvellesAlertes, REGLES, resumeAlertes, type Alerte } from "./alertes.ts";
 import { FERMENTESCIBLES, HOUBLONS, LEVURES } from "./catalogue.ts";
 import * as e from "./edition.ts";
-import { exemple, CONTEXTE_ESSAI } from "./essais.ts";
+import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 
 const cat = <T extends { name: string }>(l: T[], nom: string) => l.find((x) => x.name === nom)!;
 const malt = (nom: string, kg: number) => e.ajouterFermentescible(cat(FERMENTESCIBLES, nom), kg);
@@ -54,8 +54,10 @@ test("avoine, blé et seigle au-delà de 30 % du grain empâté annoncent une fi
 });
 
 test("hors des chiffres du style : un simple signalement « Hors style »", () => {
-  const a = de(alertes(exemple("oatmeal-stout")), "style");
+  const a = de(alertes(stoutTropFonce()), "style");
   assert.deepEqual(a.map((x) => [x.niveau, x.etiquette, x.titre]), [["info", "Hors style", "Couleur 82 EBC : au-dessus du style"]]);
+  // l'Oatmeal Stout d'exemple, elle, est dans son style : 68 EBC, pour 79 au plus
+  assert.deepEqual(de(alertes(exemple("oatmeal-stout")), "style"), []);
 });
 
 test("la cuve d'empâtage et la chaudière qui débordent sont à corriger", () => {
@@ -109,8 +111,8 @@ test("une recette vide est incomplète : ni fermentescible ni levure (à corrige
 });
 
 test("ajouter un ingrédient dit les points d'attention qu'il fait apparaître, pas ceux qui étaient déjà là et dont le chiffre bouge", () => {
-  // L'Oatmeal Stout est déjà trop foncée pour son style : ajouter du crystal fonce encore, mais la couleur n'est pas nouvelle.
-  const r = exemple("oatmeal-stout");
+  // Ce stout est déjà trop foncé pour son style : ajouter du crystal fonce encore, mais la couleur n'est pas nouvelle.
+  const r = stoutTropFonce();
   const apres = alertes(malt("Crystal 60L", 1)(r));
   const nouvelles = nouvellesAlertes(alertes(r), apres);
   assert.ok(nouvelles.some((x) => x.regle === "crystal"));

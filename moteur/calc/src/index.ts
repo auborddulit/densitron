@@ -2,7 +2,7 @@ export { computeIbu } from "./ibu.ts";
 export { computeWater } from "./water.ts";
 export { computeAbv } from "./abv.ts";
 export { computeFg } from "./fg.ts";
-export { computeColor } from "./color.ts";
+export { computeColor, srmToLovibond } from "./color.ts";
 export { computeGravity } from "./gravity.ts";
 export { computeScale } from "./scale.ts";
 export { computeStrikeTemp } from "./strike-temp.ts";

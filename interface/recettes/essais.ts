@@ -13,6 +13,17 @@ export function exemple(nom: string): RecetteBeerJson {
   return structuredClone((JSON.parse(texte) as { beerjson: { recipes: RecetteBeerJson[] } }).beerjson.recipes[0]!);
 }
 
+/**
+ * L'Oatmeal Stout d'exemple, avec 400 g d'orge torréfiée au lieu de 250 : 82 EBC, au-dessus de son style (79 EBC au
+ * plus). L'exemple lui-même y est revenu (68 EBC) depuis que le moteur convertit la couleur des malts en Lovibond.
+ */
+export function stoutTropFonce(): RecetteBeerJson {
+  const r = exemple("oatmeal-stout");
+  const orge = r.ingredients.fermentable_additions.find((f) => f.name === "Roasted Barley")!;
+  orge.amount = { unit: "kg", value: 0.4 };
+  return r;
+}
+
 const l = (value: number) => ({ unit: "l" as const, value });
 export const PILOTE: MaterielBeerJson = {
   name: "Pilote 25 L",

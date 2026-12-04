@@ -40,7 +40,7 @@
         "final_gravity": { "value": 1.012, "unit": "sg" },
         "alcohol_by_volume": { "value": 6.9, "unit": "%" },
         "ibu_estimate": { "method": "Tinseth", "ibu": { "value": 39, "unit": "IBUs" } },
-        "color_estimate": { "value": 18, "unit": "EBC" },
+        "color_estimate": { "value": 16, "unit": "EBC" },
         "ingredients": {
           "fermentable_additions": [
             {

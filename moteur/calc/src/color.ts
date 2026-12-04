@@ -6,8 +6,9 @@
  *   SRM (Morey) = 1.4922 × total_mcu^0.6859
  *   EBC = SRM × 1.97
  *
- * Inputs come in metric SRM; we convert internally for the formula and
- * convert SRM ≈ Lovibond at homebrew gravities (within 1 unit up to SRM ~30).
+ * Inputs come in metric SRM; each grain color is converted to Lovibond
+ * for the formula (see srmToLovibond): feeding SRM straight into MCU
+ * overshoots dark beers by about a third (40 °L ≈ 53 SRM).
  *
  * Pure function — inputs validated upstream by color.input.schema.json.
  */
@@ -16,6 +17,17 @@ import type { ColorInput, ColorOutput } from "#types";
 
 const KG_TO_LB = 2.2046226218;
 const L_TO_GAL = 0.2641720524;
+
+/**
+ * Grain color SRM → Lovibond, the inverse of the ASBC conversion used by
+ * the adapters (SRM = 1.3546 × °L − 0.76):
+ *   °L = (SRM + 0.76) / 1.3546
+ * A colorless fermentable (0 SRM, e.g. sugar) stays at 0 °L so it adds
+ * no color to the bill.
+ */
+export function srmToLovibond(srm: number): number {
+  return srm > 0 ? (srm + 0.76) / 1.3546 : 0;
+}
 
 export function computeColor(input: ColorInput): ColorOutput {
   const method = input.method ?? "Morey";
@@ -33,10 +45,8 @@ export function computeColor(input: ColorInput): ColorOutput {
   const mcu = batch_gal > 0
     ? input.fermentables.reduce((sum, f) => {
         const mass_lb = f.mass_kg * KG_TO_LB;
-        // Morey / Daniels both expect Lovibond. SRM ≈ Lovibond at low
-        // values; the discrepancy at high values is absorbed by Morey's
-        // empirical exponent (and is bounded by Daniels' linear fit).
-        return sum + (mass_lb * f.color_srm) / batch_gal;
+        // Morey / Daniels both expect Lovibond.
+        return sum + (mass_lb * srmToLovibond(f.color_srm)) / batch_gal;
       }, 0)
     : 0;
 

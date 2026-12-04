@@ -2,6 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { recipeToColorInput, toSrm } from "#adapters";
+import type { BeerJsonRecipe } from "#adapters";
 import { calculerRecette, REGLAGES_CALCUL } from "./calculs.ts";
 import { exemple, PILOTE } from "./essais.ts";
 import { lireMateriel } from "./materiel.ts";
@@ -37,4 +39,28 @@ test("les chiffres rejoignent ceux que déclarent les recettes d'exemple (DI à 
     assert.ok(Math.abs(x.densites.sg.di - diDeclaree) <= 0.002, `${nom} : DI ${x.densites.sg.di} contre ${diDeclaree}`);
     assert.ok(Math.abs(x.couleur.ebc - ebcDeclare) <= 2, `${nom} : ${x.couleur.ebc} EBC contre ${ebcDeclare}`);
   }
+});
+
+test("couleur : l'Oatmeal Stout d'exemple sort vers 68 EBC, dans la plage de son style", () => {
+  const r = exemple("oatmeal-stout");
+  const { ebc } = calculerRecette(r, null).couleur;
+  assert.ok(Math.abs(ebc - 68) < 1, `${ebc} EBC`);
+  const plage = r.style!.color!;
+  assert.ok(ebc >= toSrm(plage.minimum!) * 1.97 && ebc <= toSrm(plage.maximum!) * 1.97, `${ebc} EBC hors du style`);
+});
+
+test("couleur : une bière claire d'exemple ne bouge presque pas (moins de 1 EBC) quand ses malts passent en Lovibond", () => {
+  // l'ancienne règle, celle de Werb : la couleur des malts entre en SRM dans la formule de Morey
+  const sansConversion = (nom: string) => {
+    const { batch_size_l, fermentables } = recipeToColorInput(exemple(nom) as unknown as BeerJsonRecipe);
+    const mcu = fermentables.reduce((s, f) => s + f.mass_kg * 2.2046226218 * f.color_srm, 0) / (batch_size_l * 0.2641720524);
+    return 1.4922 * mcu ** 0.6859 * 1.97;
+  };
+  for (const [nom, attendu] of [["mosaic-smash-neipa", 10.5], ["brewdog-punk-ipa-2007", 8.3]] as const) {
+    const { ebc } = calculerRecette(exemple(nom), null).couleur;
+    assert.ok(Math.abs(ebc - attendu) < 0.1, `${nom} : ${ebc} EBC`);
+    assert.ok(Math.abs(ebc - sansConversion(nom)) < 1, `${nom} : ${ebc} EBC contre ${sansConversion(nom)}`);
+  }
+  // sur l'Oatmeal Stout, l'ancienne règle donnait 82 EBC : c'est bien elle que cet essai rejoue
+  assert.equal(Math.round(sansConversion("oatmeal-stout")), 82);
 });

@@ -5,14 +5,17 @@ import { test } from "node:test";
 import { FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
 import { ajouterFermentescible, ajouterHoublon, recetteVide } from "./edition.ts";
 import { choixMoments, decrireEntree, effetAjout, momentChoisi, preparerEditeur } from "./editeur.ts";
-import { exemple, CONTEXTE_ESSAI } from "./essais.ts";
+import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 import { contexteEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
 
 test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", () => {
   const ed = preparerEditeur(exemple("oatmeal-stout"), CONTEXTE_ESSAI);
   assert.deepEqual(ed.tuiles.map((t) => t.titre), ["DI\u00a0°P", "DF\u00a0°P", "Alcool\u00a0%", "IBU", "EBC"]);
-  // la couleur de l'Oatmeal Stout (82 EBC) est au-dessus de son style ; les valeurs sont des nombres seuls, pour tenir sur un téléphone
-  assert.deepEqual(ed.tuiles.map((t) => [t.valeur.match(/^-?\d+(,\d)?$/) !== null, t.hors]), [[true, false], [true, false], [true, false], [true, false], [true, true]]);
+  // les cinq chiffres de l'Oatmeal Stout sont dans son style ; les valeurs sont des nombres seuls, pour tenir sur un téléphone
+  assert.deepEqual(ed.tuiles.map((t) => [t.valeur.match(/^-?\d+(,\d)?$/) !== null, t.hors]), [[true, false], [true, false], [true, false], [true, false], [true, false]]);
+  assert.equal(ed.tuiles[4]!.valeur, "68");
+  // avec plus d'orge torréfiée (82 EBC), la couleur passe au-dessus du style, et elle seule
+  assert.deepEqual(preparerEditeur(stoutTropFonce(), CONTEXTE_ESSAI).tuiles.map((t) => t.hors), [false, false, false, false, true]);
   assert.deepEqual(ed.general, { nom: "Oatmeal Stout", style: "16B", volume: 20, rendement: 70, ebullition: 60, materiel: "Pilote 25 L, choisi d’après le volume" });
   assert.equal(ed.fermentescibles.length, 5);
   assert.deepEqual(ed.fermentescibles[0], { nom: "Maris Otter Pale", detail: "6 EBC · 75 %", quantite: 3.8, unite: "kg", moment: { etape: "empatage" }, choix: ["empatage"] });
@@ -21,7 +24,9 @@ test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", ()
   assert.match(ed.houblons[0]!.ibu, /^\d+ IBU$/);
   assert.equal(ed.levure?.nom, "SafAle S-04 · Fermentis");
   assert.match(ed.levure!.detail, /15 à 20 °C/);
-  assert.deepEqual(ed.resume, [{ niveau: "info", texte: "1 signalement" }]);
+  // plus rien à signaler sur l'exemple ; le stout trop foncé garde son signalement « Hors style »
+  assert.deepEqual(ed.resume, []);
+  assert.deepEqual(preparerEditeur(stoutTropFonce(), CONTEXTE_ESSAI).resume.filter((x) => x.niveau === "info"), [{ niveau: "info", texte: "1 signalement" }]);
 });
 
 test("changer de moment garde ce qui vaut encore, et prend des valeurs habituelles sinon", () => {

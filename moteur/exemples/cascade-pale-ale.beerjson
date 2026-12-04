@@ -43,7 +43,7 @@
           "method": "Tinseth",
           "ibu": { "value": 37, "unit": "IBUs" }
         },
-        "color_estimate": { "value": 17, "unit": "EBC" },
+        "color_estimate": { "value": 15, "unit": "EBC" },
         "ingredients": {
           "fermentable_additions": [
             {
