@@ -14,8 +14,8 @@ import {
   LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
-import type { Modification } from "./edition.ts";
-import { formaterCouleur, formaterLitres, formaterMasse, formaterNombre, formaterPlato, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
+import { remettreFermentescible, remettreHoublon, retirerFermentescible, retirerHoublon, type Modification } from "./edition.ts";
+import { formaterCouleur, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
 import { EAUX_DE_DEPART, indicesTraitement } from "./traitement.ts";
@@ -67,8 +67,13 @@ export function declencheurChoisi(c: ChoixDeclencheur): Declencheur | undefined 
 }
 
 // ── L'éditeur ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export interface LigneFermentescible { nom: string; detail: string; quantite: number; unite: "kg" | "L"; moment: MomentAjout; choix: ChoixMoment[] }
-export interface LigneHoublon { nom: string; detail: string; grammes: number; alpha: number; moment: MomentAjout; ibu: string }
+/**
+ * Une ligne de malt ou de houblon (ticket n° 31, décidé le 4 décembre 2026) : le nom, un petit texte (`texte`), la
+ * quantité et une croix. Quand la ligne peut s'ouvrir (`ouvrable`), le petit texte finit par son moment, et l'écran le
+ * termine par la flèche (`fleche`).
+ */
+export interface LigneFermentescible { nom: string; detail: string; texte: string; ouvrable: boolean; quantite: number; unite: "kg" | "L"; moment: MomentAjout; choix: ChoixMoment[] }
+export interface LigneHoublon { nom: string; detail: string; texte: string; ouvrable: true; grammes: number; alpha: number; moment: MomentAjout; ibu: string }
 export interface LigneDivers { indice: number; nom: string; detail: string; quantite: number; unite: string; moment: MomentAjout | null }
 export interface EtapeFermentationAffichee { nom: string; temperature: number | null; jours: number | null }
 
@@ -77,7 +82,8 @@ export interface EditeurAffiche {
   tuiles: Tuile[];
   alertes: Alerte[];
   resume: { niveau: Niveau; texte: string }[];
-  general: { nom: string; style: string | null; volume: number; rendement: number; ebullition: number; materiel: string };
+  /** `resume` : la ligne de « Général » replié (« Oatmeal Stout · 16B · 20 L · 70 % · 60 min »). */
+  general: { nom: string; style: string | null; volume: number; rendement: number; ebullition: number; materiel: string; resume: string };
   fermentescibles: LigneFermentescible[];
   totalGrain: string;
   houblons: LigneHoublon[];
@@ -114,6 +120,19 @@ export interface EauEditee {
   estimation: { phDistille: string; alcaliniteResiduelle: string; phSansAcide: string };
 }
 
+/** La flèche qui termine le petit texte d'une ligne qui s'ouvre, et la ligne de « Général ». */
+export const fleche = (ouvert: boolean): string => (ouvert ? "▴" : "▾");
+
+/** « Général » s'ouvre replié, sauf pour une recette nouvelle ou sans nom : il faut alors la nommer. */
+export const generalDeplieALOuverture = (nom: string, nouvelle: boolean): boolean => nouvelle || !nom.trim();
+
+/** Le moment d'un fermentescible, en peu de mots, pour sa ligne. */
+function momentCourt(m: MomentAjout): string {
+  if (m.etape === "empatage") return libelleChoix("empatage", "fermentescible");
+  if (m.etape === "infusion") return `Infusé ${formaterNombre(m.minutes, 0)}\u00a0min`;
+  return libelleMoment(m, "fermentescible");
+}
+
 const REGLES_EMPATAGE = new Set(["cuve-empatage", "chaudiere", "epaisseur", "rincage", "saccharification"]);
 
 export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {}): EditeurAffiche {
@@ -125,26 +144,38 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
   const total = kg.reduce((s, v) => s + v, 0);
   const fermentescibles = ing.fermentable_additions.map((f, i): LigneFermentescible => {
     const ebc = f.color ? (f.color.unit === "EBC" ? f.color.value : f.color.value * 1.97) : null;
+    const detail = [ebc !== null ? `${formaterNombre(ebc, 0)} EBC` : "", isMass(f.amount) && total > 0 ? `${formaterNombre((100 * kg[i]!) / total, 0)} %` : ""].filter(Boolean).join(" · ");
+    const moment = momentAjout(recette, f.timing, { grain: f.type === "grain" });
+    const choix = choixMoments("fermentescible", f);
+    // La ligne s'ouvre sur le moment quand il peut se choisir, ou qu'il n'est pas l'empâtage.
+    const ouvrable = choix.length > 1 || moment.etape !== "empatage";
     return {
       nom: f.name,
-      detail: [ebc !== null ? `${formaterNombre(ebc, 0)} EBC` : "", isMass(f.amount) && total > 0 ? `${formaterNombre((100 * kg[i]!) / total, 0)} %` : ""].filter(Boolean).join(" · "),
+      detail,
+      texte: [detail, ouvrable ? momentCourt(moment) : ""].filter(Boolean).join(" · "),
+      ouvrable,
       quantite: isMass(f.amount) ? kg[i]! : toLiters(f.amount),
       unite: isMass(f.amount) ? "kg" : "L",
-      moment: momentAjout(recette, f.timing, { grain: f.type === "grain" }),
-      choix: choixMoments("fermentescible", f),
+      moment,
+      choix,
     };
   });
   const ibus = analyse.calcul.amertume.houblons;
   const houblons = (ing.hop_additions ?? []).map((h, i): LigneHoublon => {
     const moment = momentAjout(recette, h.timing, { houblon: true });
     const ibu = ibus[i]?.ibu ?? 0;
+    const cru = moment.etape === "fermentation";
+    const amertume = `${formaterNombre(ibu, 0)} IBU`;
     return {
       nom: h.name,
+      // « Ébullition, 60 min · 22 IBU » ; un houblon à cru ne donne pas d'amertume, son moment le dit déjà.
+      texte: cru ? libelleMoment(moment) : `${libelleMoment(moment)} · ${amertume}`,
+      ouvrable: true,
       detail: [(h as { origin?: string }).origin ?? "", h.form === "pellet" ? "granulés" : h.form === "leaf" ? "cônes" : ""].filter(Boolean).join(" · "),
       grammes: isMass(h.amount) ? toGrams(h.amount) : 0,
       alpha: h.alpha_acid?.value ?? 0,
       moment,
-      ibu: moment.etape === "fermentation" ? "à cru" : `${formaterNombre(ibu, 0)} IBU`,
+      ibu: cru ? "à cru" : amertume,
     };
   });
   const traitement = indicesTraitement(recette);
@@ -211,6 +242,7 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     };
   }
   const x = analyse.calcul;
+  const litres = toLiters(recette.batch_size), rendement = recette.efficiency.brewhouse?.value ?? 75, ebullition = dureeEbullition(recette);
   const hors = (k: number) => fiche.tuiles[k]?.hors ?? false;
   const tuiles: Tuile[] = [
     { titre: "DI\u00a0°P", valeur: formaterNombre(x.densites.di, 1), hors: hors(0) },
@@ -226,10 +258,16 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     general: {
       nom: recette.name,
       style: codeStyle(recette),
-      volume: toLiters(recette.batch_size),
-      rendement: recette.efficiency.brewhouse?.value ?? 75,
-      ebullition: dureeEbullition(recette),
+      volume: litres,
+      rendement,
+      ebullition,
       materiel: analyse.materielBj ? `${analyse.materielBj.name}, choisi d’après le volume` : "Aucun matériel",
+      resume: [
+        recette.name.trim(), codeStyle(recette) ?? "",
+        `${formaterNombre(litres, Number.isInteger(litres) ? 0 : 1)}\u00a0L`,
+        `${formaterNombre(rendement, Number.isInteger(rendement) ? 0 : 1)}\u00a0%`,
+        `${formaterNombre(ebullition, 0)}\u00a0min`,
+      ].filter(Boolean).join(" · "),
     },
     fermentescibles,
     totalGrain: formaterMasse(total),
@@ -253,6 +291,26 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     empatage,
     eau,
   };
+}
+
+// ── Retirer un ingrédient, et l'annuler ───────────────────────────────────────────────────────────────────────────
+/**
+ * Retirer un malt ou un houblon ne demande pas de confirmation : l'annonce (« Maris Otter Pale retiré ») porte un
+ * bouton « Annuler », qui le remet à sa place avec sa quantité et son moment (ticket n° 31, décidé le 4 décembre 2026).
+ */
+export interface Retrait { retirer: Modification; annonce: string; annuler: Modification; remis: string }
+
+export function retrait(recette: RecetteBeerJson, quoi: "fermentescible" | "houblon", i: number): Retrait | null {
+  if (quoi === "fermentescible") {
+    const f = recette.ingredients.fermentable_additions[i];
+    if (!f) return null;
+    const moment = momentAjout(recette, f.timing, { grain: f.type === "grain" });
+    return { retirer: retirerFermentescible(i), annonce: `${f.name} retiré`, annuler: remettreFermentescible(i, f, moment), remis: `${f.name} remis` };
+  }
+  const h = recette.ingredients.hop_additions?.[i];
+  if (!h) return null;
+  const moment = momentAjout(recette, h.timing, { houblon: true });
+  return { retirer: retirerHoublon(i), annonce: `${h.name} retiré`, annuler: remettreHoublon(i, h, moment), remis: `${h.name} remis` };
 }
 
 // ── L'effet d'un ajout, avant de le faire ─────────────────────────────────────────────────────────────────────────

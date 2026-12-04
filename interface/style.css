@@ -192,6 +192,9 @@ td.hors { color: var(--dn-bad); }
 /* Dans la couche du dessus (popover) : sans les marges, la bordure et la place que le navigateur lui donne d'office. */
 .annonce[popover] { inset: auto; left: 50%; bottom: max(var(--dn-space-8), env(safe-area-inset-bottom)); margin: 0; border: 0; overflow: visible; }
 .annonce.alerte { background: var(--dn-bad); color: var(--dn-on-accent); }
+/* Le bouton d'une annonce (« Annuler ») : 44 px, sans agrandir l'annonce, et à côté du texte tant que la largeur le permet. */
+.annonce:has(.action-annonce) { width: max-content; }
+.action-annonce { min-height: var(--dn-touch-min); min-width: var(--dn-touch-min); margin: calc(-1 * var(--dn-space-5)) calc(-1 * var(--dn-space-4)) calc(-1 * var(--dn-space-5)) var(--dn-space-5); padding: 0 var(--dn-space-4); border: 0; border-radius: var(--dn-radius-md); background: none; color: inherit; font: inherit; font-weight: var(--dn-weight-bold); text-decoration: underline; cursor: pointer; }
 
 .badge { display: inline-flex; align-items: center; min-height: 24px; padding: 2px var(--dn-space-5); border-radius: var(--dn-radius-pill); font-size: var(--dn-text-sm); font-weight: var(--dn-weight-semibold); line-height: 1.3; border: 0; font-family: inherit; }
 button.badge { position: relative; min-height: 32px; cursor: pointer; }
@@ -228,9 +231,8 @@ button.badge { position: relative; min-height: 32px; cursor: pointer; }
 
 .lignes-edition { list-style: none; margin: 0; padding: 0; }
 .lignes-edition > li + li { border-top: 1px solid var(--dn-soft); }
-.ligne-edit, .houblon-edit { display: flex; flex-direction: column; gap: var(--dn-space-5); padding: var(--dn-space-5) var(--dn-space-7); }
-.ligne-edit .tete { display: flex; align-items: center; gap: var(--dn-space-5); }
-.ligne-edit .grand, .entete-section .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.houblon-edit { display: flex; flex-direction: column; gap: var(--dn-space-5); padding: var(--dn-space-5) var(--dn-space-7); }
+.entete-section .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .houblon-edit .tete { display: flex; justify-content: space-between; gap: var(--dn-space-4); font-weight: var(--dn-weight-semibold); }
 .houblon-edit .pied { display: flex; justify-content: flex-end; margin: calc(-1 * var(--dn-space-4)) 0; }
 /* Ce qui appartient à une ligne (moment d'un malt, champs d'un houblon) : en retrait, sous elle (3 décembre 2026). */
@@ -243,6 +245,23 @@ button.badge { position: relative; min-height: 32px; cursor: pointer; }
 .ouvrir-ligne { flex: 1; min-width: 0; min-height: var(--dn-touch-min); display: flex; align-items: center; gap: var(--dn-space-4); border: 0; background: none; padding: 0; color: var(--dn-ink); font: inherit; text-align: left; cursor: pointer; }
 .ouvrir-ligne .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ouvrir-ligne .chevron { color: var(--dn-ink-2); }
+/* Malts et houblons de l'éditeur (ticket n° 31, 4 décembre 2026) : pas de cadre intérieur, les lignes vont d'un bord à
+   l'autre de leur partie ; le nom, un petit texte, la quantité et une croix de 44 px qui retire. */
+.lignes-ing { list-style: none; margin: 0; padding: 0; }
+.lignes-ing > li + li { border-top: 1px solid var(--dn-soft); }
+.ligne-ing { display: flex; flex-direction: column; gap: var(--dn-space-5); padding: var(--dn-space-3) 0; }
+.ligne-ing .tete { display: flex; align-items: center; gap: var(--dn-space-4); }
+.ligne-ing.ouvert { padding-bottom: var(--dn-space-6); }
+.ligne-ing .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+/* Une quantité de cinq chiffres (« 12,345 ») reste lisible : marges de la case resserrées. */
+.ligne-ing .qte input { width: 80px; padding: 0 var(--dn-space-4); }
+.croix { flex: none; width: var(--dn-touch-min); height: var(--dn-touch-min); margin-right: calc(-1 * var(--dn-space-5)); border: 0; border-radius: var(--dn-radius-md); background: none; color: var(--dn-ink-2); font: inherit; font-size: var(--dn-text-lg); line-height: 1; cursor: pointer; }
+/* « Général » replié : une ligne qui résume la recette, et l'ouvre d'un appui. */
+.general.replie { padding-block: var(--dn-space-3); }
+.repli { display: flex; align-items: center; justify-content: space-between; gap: var(--dn-space-4); width: 100%; min-height: var(--dn-touch-min); border: 0; border-radius: var(--dn-radius-md); background: none; padding: 0; color: var(--dn-ink); font: inherit; text-align: left; cursor: pointer; }
+.repli .resume { flex: 1; min-width: 0; font-size: var(--dn-text-md); font-weight: var(--dn-weight-medium); }
+.repli .chevron { color: var(--dn-ink-2); font-size: var(--dn-text-md); font-weight: var(--dn-weight-regular); }
+.champs-general { display: flex; flex-direction: column; gap: var(--dn-space-6); }
 /* Sur ordinateur, l'éditeur et le choix d'un ingrédient ne s'étirent pas sur toute la largeur. */
 @media (min-width: 900px) {
   .editeur > :not(.barre-edition), .barre-edition > *, .choix-ingredient > * { width: 100%; max-width: 760px; margin-inline: auto; }

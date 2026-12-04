@@ -109,6 +109,15 @@ export const retirerFermentescible = (i: number): Modification => (r) => {
   return avecMoments(x);
 };
 
+/** Remet à sa place un fermentescible retiré, avec sa quantité et son moment (« Annuler » de l'annonce, ticket n° 31). */
+export const remettreFermentescible = (i: number, ajout: AjoutFermentescible, moment: MomentAjout): Modification => (r) => {
+  const x = copie(r);
+  const liste = x.ingredients.fermentable_additions;
+  const ou = Math.min(Math.max(i, 0), liste.length);
+  x.ingredients.fermentable_additions = [...liste.slice(0, ou), structuredClone(ajout), ...liste.slice(ou)];
+  return avecMoments(x, (m) => { m.fermentescibles[ou] = moment; });
+};
+
 export const changerMomentFermentescible = (i: number, moment: MomentAjout): Modification => (r) => avecMoments(r, (m) => { m.fermentescibles[i] = moment; });
 
 // ── Houblons ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -142,6 +151,15 @@ export const retirerHoublon = (i: number): Modification => (r) => {
   const x = copie(r);
   x.ingredients.hop_additions = (x.ingredients.hop_additions ?? []).filter((_, k) => k !== i);
   return avecMoments(x);
+};
+
+/** Remet à sa place un houblon retiré, avec ses grammes, ses acides alpha et son moment (« Annuler » de l'annonce). */
+export const remettreHoublon = (i: number, ajout: AjoutHoublon, moment: MomentAjout): Modification => (r) => {
+  const x = copie(r);
+  const liste = x.ingredients.hop_additions ?? [];
+  const ou = Math.min(Math.max(i, 0), liste.length);
+  x.ingredients.hop_additions = [...liste.slice(0, ou), structuredClone(ajout), ...liste.slice(ou)];
+  return avecMoments(x, (m) => { m.houblons[ou] = moment; });
 };
 
 export const changerMomentHoublon = (i: number, moment: MomentAjout): Modification => (r) => avecMoments(r, (m) => { m.houblons[i] = moment; });

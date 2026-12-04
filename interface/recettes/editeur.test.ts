@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
-import { ajouterFermentescible, ajouterHoublon, recetteVide } from "./edition.ts";
-import { choixMoments, decrireEntree, effetAjout, momentChoisi, preparerEditeur } from "./editeur.ts";
+import { ajouterFermentescible, ajouterHoublon, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
+import { choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 import { contexteEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
 
@@ -16,9 +16,9 @@ test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", ()
   assert.equal(ed.tuiles[4]!.valeur, "68");
   // avec plus d'orge torréfiée (82 EBC), la couleur passe au-dessus du style, et elle seule
   assert.deepEqual(preparerEditeur(stoutTropFonce(), CONTEXTE_ESSAI).tuiles.map((t) => t.hors), [false, false, false, false, true]);
-  assert.deepEqual(ed.general, { nom: "Oatmeal Stout", style: "16B", volume: 20, rendement: 70, ebullition: 60, materiel: "Pilote 25 L, choisi d’après le volume" });
+  assert.deepEqual(ed.general, { nom: "Oatmeal Stout", style: "16B", volume: 20, rendement: 70, ebullition: 60, materiel: "Pilote 25 L, choisi d’après le volume", resume: "Oatmeal Stout · 16B · 20\u00a0L · 70\u00a0% · 60\u00a0min" });
   assert.equal(ed.fermentescibles.length, 5);
-  assert.deepEqual(ed.fermentescibles[0], { nom: "Maris Otter Pale", detail: "6 EBC · 75 %", quantite: 3.8, unite: "kg", moment: { etape: "empatage" }, choix: ["empatage"] });
+  assert.deepEqual(ed.fermentescibles[0], { nom: "Maris Otter Pale", detail: "6 EBC · 75 %", texte: "6 EBC · 75 %", ouvrable: false, quantite: 3.8, unite: "kg", moment: { etape: "empatage" }, choix: ["empatage"] });
   // le crystal et les torréfiés peuvent s'infuser
   assert.deepEqual(ed.fermentescibles[2]!.choix, ["empatage", "infusion"]);
   assert.match(ed.houblons[0]!.ibu, /^\d+ IBU$/);
@@ -70,4 +70,79 @@ test("l'éditeur prépare l'empâtage et l'eau à modifier ; les sels écrits ne
   assert.equal(ed2.eau!.auto, false);
   assert.deepEqual(ed2.divers.map((d) => d.nom), ed.divers.map((d) => d.nom));
   assert.ok(ed2.eau!.manuel[0]!.acide > 0);
+});
+
+// ── « Général » replié, lignes d'un bord à l'autre, croix (ticket n° 31, décidé le 4 décembre 2026) ───────────────────
+test("« Général » se résume en une ligne : nom, code du style, volume, rendement, ébullition, au format français", () => {
+  const stout = exemple("oatmeal-stout");
+  const resume = (...m: ((r: typeof stout) => typeof stout)[]) => preparerEditeur(m.reduce((r, f) => f(r), stout), CONTEXTE_ESSAI).general.resume;
+  assert.equal(resume(), "Oatmeal Stout · 16B · 20\u00a0L · 70\u00a0% · 60\u00a0min");
+  // la virgule française, et les décimales seulement quand il y en a
+  assert.equal(resume(changerVolume(20.5), changerRendement(72.5)), "Oatmeal Stout · 16B · 20,5\u00a0L · 72,5\u00a0% · 60\u00a0min");
+  // sans style, sans nom : la ligne ne garde que ce qui existe
+  assert.equal(resume(changerStyle(null)), "Oatmeal Stout · 20\u00a0L · 70\u00a0% · 60\u00a0min");
+  assert.equal(resume(changerNom("  ")), "16B · 20\u00a0L · 70\u00a0% · 60\u00a0min");
+});
+
+test("« Général » s'ouvre replié, sauf pour une recette nouvelle ou sans nom", () => {
+  assert.equal(generalDeplieALOuverture("Oatmeal Stout", false), false);
+  assert.equal(generalDeplieALOuverture("Nouvelle recette", true), true);
+  assert.equal(generalDeplieALOuverture("", false), true);
+  assert.equal(generalDeplieALOuverture("   ", false), true);
+});
+
+test("le petit texte d'une ligne : ce qu'est l'ingrédient, puis son moment quand la ligne peut s'ouvrir", () => {
+  const stout = exemple("oatmeal-stout");
+  const ed = preparerEditeur(stout, CONTEXTE_ESSAI);
+  // un malt de base n'a pas le choix du moment : sa ligne ne s'ouvre pas, et ne dit pas « Empâté »
+  assert.deepEqual([ed.fermentescibles[0]!.texte, ed.fermentescibles[0]!.ouvrable], ["6\u00a0EBC · 75\u00a0%", false]);
+  // un crystal peut s'infuser : sa ligne dit son moment et s'ouvre
+  const crystal = ed.fermentescibles[2]!;
+  assert.equal(crystal.ouvrable, true);
+  assert.equal(crystal.texte, `${crystal.detail} · Empâté`);
+  assert.match(crystal.texte, /^\d+\u00a0EBC · \d+\u00a0% · Empâté$/);
+  const infuse = preparerEditeur(changerMomentFermentescible(2, { etape: "infusion", minutes: 30 })(stout), CONTEXTE_ESSAI).fermentescibles[2]!;
+  assert.match(infuse.texte, / · Infusé 30\u00a0min$/);
+  // un houblon s'ouvre toujours : moment, puis amertume
+  const h = ed.houblons[0]!;
+  assert.equal(h.ouvrable, true);
+  assert.equal(h.texte, `Ébullition, 60\u00a0min · ${h.ibu}`);
+  const cru = preparerEditeur(changerMomentHoublon(0, { etape: "fermentation", jours: 4 })(stout), CONTEXTE_ESSAI).houblons[0]!;
+  assert.equal(cru.texte, "À cru, 4\u00a0jours");
+  // la flèche qui termine le petit texte d'une ligne qui s'ouvre
+  assert.deepEqual([fleche(false), fleche(true)], ["▾", "▴"]);
+});
+
+test("retirer un malt puis « Annuler » : il revient à sa place, avec sa quantité et son moment", () => {
+  const stout = changerMomentFermentescible(2, { etape: "infusion", minutes: 25 })(exemple("oatmeal-stout"));
+  const avant = preparerEditeur(stout, CONTEXTE_ESSAI).fermentescibles;
+  const r = retrait(stout, "fermentescible", 2)!;
+  assert.equal(r.annonce, `${avant[2]!.nom} retiré`);
+  assert.equal(r.remis, `${avant[2]!.nom} remis`);
+  const sans = r.retirer(stout);
+  assert.deepEqual(preparerEditeur(sans, CONTEXTE_ESSAI).fermentescibles.map((f) => f.nom), avant.filter((_, i) => i !== 2).map((f) => f.nom));
+  // l'annulation rend la recette telle qu'elle était, au fichier près
+  assert.deepEqual(r.annuler(sans), stout);
+  // une autre saisie faite entre-temps se garde
+  const apres = preparerEditeur(r.annuler(changerQuantiteFermentescible(0, 4.2)(sans)), CONTEXTE_ESSAI).fermentescibles;
+  assert.deepEqual(apres.map((f) => f.nom), avant.map((f) => f.nom));
+  assert.equal(apres[0]!.quantite, 4.2);
+  assert.deepEqual([apres[2]!.quantite, apres[2]!.moment], [avant[2]!.quantite, { etape: "infusion", minutes: 25 }]);
+});
+
+test("retirer un houblon puis « Annuler » : il revient à sa place, avec ses grammes, ses acides alpha et son hopstand", () => {
+  const depart = ajouterHoublon(HOUBLONS.find((h) => h.name === "Cascade")!, 30)(exemple("oatmeal-stout"));
+  const stout = changerMomentHoublon(0, { etape: "hopstand", minutes: 20, temperature: 80 })(depart);
+  const avant = preparerEditeur(stout, CONTEXTE_ESSAI).houblons;
+  assert.ok(avant.length >= 2);
+  const r = retrait(stout, "houblon", 0)!;
+  assert.equal(r.annonce, `${avant[0]!.nom} retiré`);
+  const sans = r.retirer(stout);
+  // l'étape de hopstand part avec son seul houblon
+  assert.equal(sans.boil?.boil_steps?.some((s) => /hopstand/i.test(s.name)), false);
+  assert.deepEqual(r.annuler(sans), stout);
+  const apres = preparerEditeur(r.annuler(sans), CONTEXTE_ESSAI).houblons;
+  assert.deepEqual(apres.map((h) => [h.nom, h.grammes, h.alpha, h.moment]), avant.map((h) => [h.nom, h.grammes, h.alpha, h.moment]));
+  // rien à retirer hors de la liste
+  assert.equal(retrait(stout, "houblon", 12), null);
 });

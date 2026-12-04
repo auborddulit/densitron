@@ -67,8 +67,14 @@ const avecCoucheDuDessus = (): boolean => typeof HTMLElement !== "undefined" && 
  * L'annonce du bas de l'écran. Une fenêtre ouverte (dialog) passe au-dessus de toute la page, quel que soit son
  * z-index : l'annonce se pose donc elle aussi dans la couche du dessus, et s'y remet à chaque texte nouveau, pour
  * rester au-dessus d'une fenêtre ouverte entre-temps. Sans cette couche (vieux navigateur), elle reste dans la page.
+ *
+ * Une annonce peut porter un bouton (« Annuler », après avoir retiré un ingrédient : ticket n° 31) : il s'emploie tant
+ * qu'elle est affichée, et la ferme.
  */
-export function Annonce({ texte, alerte }: { texte: string | null; alerte: boolean }) {
+export interface ActionAnnonce { libelle: string; faire: () => void }
+export type Annoncer = (texte: string, alerte?: boolean, action?: ActionAnnonce) => void;
+
+export function Annonce({ texte, alerte, action, surFermer }: { texte: string | null; alerte: boolean; action?: ActionAnnonce | undefined; surFermer?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const couche = avecCoucheDuDessus();
   useEffect(() => {
@@ -84,6 +90,7 @@ export function Annonce({ texte, alerte }: { texte: string | null; alerte: boole
   return (
     <div ref={ref} popover={couche ? "manual" : undefined} className={`annonce${alerte ? " alerte" : ""}`} role={alerte ? "alert" : "status"} aria-live="polite">
       {texte}
+      {texte && action && <button type="button" className="action-annonce" onClick={() => { surFermer?.(); action.faire(); }}>{action.libelle}</button>}
     </div>
   );
 }
