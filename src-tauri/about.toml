@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Les licences admises pour les bibliothèques Rust de la coquille (cargo-about, `npm run mentions`).
-# Toutes ont été relues comme compatibles avec l'AGPL v3 (4 décembre 2026). Une licence absente de cette liste fait
+# Toutes ont été relues comme compatibles avec l'AGPL v3, et confirmées par l'administrateur (4 décembre 2026). Une licence absente de cette liste fait
 # échouer la fabrication des mentions : elle se relit d'abord, avec l'administrateur, puis s'ajoute ici et dans
 # l'essai (outils/generer-mentions.test.ts).
 #
