@@ -176,6 +176,21 @@ jobs:
           test -d "$NDK_HOME" || { echo "NDK introuvable : $NDK_HOME"; exit 1; }
           npx tauri android init --ci
           npx tauri icon src-tauri/icone.json
+      # Ce que Gradle télécharge (Gradle lui-même, Kotlin, modules d'Android), gardé d'une construction à l'autre
+      # (ticket n° 89) : sans lui, tout se redemande à chaque fois, et les serveurs finissent par refuser (429).
+      # Seuls les téléchargements sont gardés, pas ce que Gradle en fabrique. Le projet Android étant recréé juste
+      # au-dessus, la clé se calcule ici, sur les fichiers qui disent ce qu'il faut télécharger : ceux que vient
+      # d'écrire `tauri android init` (versions de Gradle, de Kotlin, des modules), ceux de notre module Kotlin, et
+      # Cargo.lock (la version de Tauri, dont la bibliothèque Android a ses propres dépendances). Une clé changée
+      # reprend la réserve la plus récente, et n'y ajoute que ce qui manque.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+            !~/.gradle/caches/modules-2/*.lock
+          key: gradle-android-${{ hashFiles('src-tauri/gen/android/**/*.gradle.kts', 'src-tauri/gen/android/**/*.gradle', 'src-tauri/gen/android/**/gradle-wrapper.properties', 'src-tauri/gen/android/gradle.properties', 'src-tauri/coffre/android/**/*.gradle.kts', 'src-tauri/coffre/android/**/*.gradle', 'src-tauri/Cargo.lock') }}
+          restore-keys: gradle-android-
       # Version finale signée, si la clé de signature est dans les secrets du dépôt
       # (ANDROID_CLE_BASE64, ANDROID_CLE_MOT_DE_PASSE, ANDROID_CLE_ALIAS : voir le README).
       # Sans eux, l'APK de développement, pour ne pas bloquer la construction.
