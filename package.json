@@ -20,7 +20,8 @@
     "tauri": "tauri",
     "test": "node --test \"moteur/**/*.test.ts\" \"interface/**/*.test.ts\" \"docs/**/*.test.ts\" \"outils/**/*.test.ts\"",
     "types": "tsc --noEmit",
-    "validateur": "node outils/generer-validateur.ts"
+    "validateur": "node outils/generer-validateur.ts",
+    "mentions": "node outils/generer-mentions.ts"
   },
   "dependencies": {
     "ajv": "8.20.0",

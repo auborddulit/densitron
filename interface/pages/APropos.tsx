@@ -2,13 +2,14 @@
 //
 // Réglages › À propos (décidé le 4 décembre 2026) : la version, la licence et l'absence de garantie, ce que l'appli
 // reprend d'autres projets, et le texte des licences. Ce qu'elle dit est dans interface/a-propos.ts ; les textes des
-// licences sont ceux des fichiers du dépôt, livrés avec la page. Aucun lien : rien ne s'ouvre hors de l'appli.
+// licences sont ceux des fichiers du dépôt, livrés avec la page. Les bibliothèques Rust de la coquille et leurs
+// licences viennent d'un fichier fabriqué (npm run mentions). Aucun lien : rien ne s'ouvre hors de l'appli.
 
 /// <reference types="vite/client" />
 
 import agpl from "../../LICENSE?raw";
 import mit from "../../moteur/LICENCE-MIT?raw";
-import { AUTEURS, AVIS, CODE_SOURCE, COQUILLE, LICENCE, REPRISES, SOURCES, SUITE_COQUILLE, VERSION, paragraphes } from "../a-propos.ts";
+import { AUTEURS, AVIS, CODE_SOURCE, COQUILLE, LICENCE, MENTIONS_COQUILLE, REPRISES, SOURCES, SUITE_COQUILLE, TITRE_COQUILLE, VERSION, ligneDeBibliotheque, paragraphes, titreDeLicence } from "../a-propos.ts";
 import ofl from "../polices/OFL.txt?raw";
 import gpl from "../recettes/LICENCE-CATALOGUE-GPL-3.0.txt?raw";
 
@@ -57,6 +58,25 @@ export function APropos({ surRetour }: { surRetour: () => void }) {
           ))}
         </ul>
         <p className="petit">{SUITE_COQUILLE}</p>
+        {/* Repliée : plus de cinq cents lignes. Chaque licence a son groupe, et son texte une seule fois. */}
+        <details className="carte pad texte-licence">
+          <summary className="lien">{TITRE_COQUILLE}</summary>
+          {MENTIONS_COQUILLE.map((l) => (
+            <div key={l.id} className="groupe-licence">
+              <h3>{titreDeLicence(l)}</h3>
+              <ul>
+                {l.bibliotheques.map((b) => {
+                  const ligne = ligneDeBibliotheque(b, l.id);
+                  return <li key={`${b.nom} ${b.version}`}><span>{b.nom} {b.version}</span>{ligne && <span className="petit">{ligne}</span>}</li>;
+                })}
+              </ul>
+              <details className="texte-licence">
+                <summary className="lien">Texte de la licence {l.id}</summary>
+                {paragraphes(l.texte).map((p, i) => <p key={i} className="petit" lang="en">{p}</p>)}
+              </details>
+            </div>
+          ))}
+        </details>
       </section>
 
       <section>
@@ -79,7 +99,7 @@ export function APropos({ surRetour }: { surRetour: () => void }) {
             {paragraphes(t.texte).map((p, i) => <p key={i} className="petit" lang="en">{p}</p>)}
           </details>
         ))}
-        <p className="petit">La CC BY-SA 4.0, pour la part du catalogue venue de beer-analytics.com, se lit sur creativecommons.org/licenses/by-sa/4.0 ; les licences des bibliothèques de l’appli, sur spdx.org/licenses.</p>
+        <p className="petit">La CC BY-SA 4.0, pour la part du catalogue venue de beer-analytics.com, se lit sur creativecommons.org/licenses/by-sa/4.0. Les licences des bibliothèques de la coquille sont plus haut, avec elles.</p>
       </section>
     </section>
   );

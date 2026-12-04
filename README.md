@@ -73,6 +73,7 @@ npm ci                 # installe les bibliothèques
 npm test               # tous les tests (node --test)
 npm run types          # le contrôle des types (tsc)
 npm run validateur     # refait le validateur BeerJSON compilé d'avance (après un changement de schéma)
+npm run mentions       # refait les mentions des bibliothèques Rust de la coquille (après un changement de src-tauri/Cargo.lock ; demande cargo-about)
 npm run dev            # l'interface seule, dans le navigateur : http://localhost:1420
 npm run tauri dev      # l'appli de bureau, qui se recharge à chaque modification
 npm run tauri build    # le paquet de l'appli de bureau
@@ -89,6 +90,7 @@ GitHub rejoue ces vérifications sur chaque demande de fusion et sur `main` : le
 | `interface/` | L'interface (React) : `pages/` pour les écrans, `recettes/` pour ce qu'ils affichent d'une recette, sans écran ni réseau, donc testable ; `nextcloud/` pour la synchronisation, `hubeau/` pour l'eau de la commune |
 | `interface/recettes/catalogue-brewtarget.json` | Le catalogue complet, fabriqué depuis les données de Brewtarget par `node outils/generer-catalogue.ts <dossier de Brewtarget>` |
 | `src-tauri/` | La coquille native Tauri : configuration, icônes, droits de la fenêtre ; la passerelle vers le Nextcloud (`src/nextcloud.rs`), celle vers Hub'eau (`src/hubeau.rs`), le coffre du système (`src/coffre.rs`), le relais local (`src/relais.rs`) et le lancement sur l'ordinateur, onglet ou fenêtre, avec l'icône de la barre du système (`src/bureau.rs`) |
+| `interface/mentions-coquille.genere.json` | Les mentions des bibliothèques Rust de la coquille (auteurs, licences, textes), fabriquées par `npm run mentions` depuis `src-tauri/Cargo.lock`, avec les licences admises de `src-tauri/about.toml` |
 | `src-tauri/coffre/` | Le module du coffre d'Android : le mot de passe d'application chiffré par une clé du Keystore (Kotlin), et son lien avec Rust |
 | `docs/cahier-des-charges.md`, `docs/architecture.md` | Le cahier des charges, et le rangement du code tel qu'il est |
 | `docs/captures/` | Les captures d'écran de ce fichier : les recettes d'exemple, avec un matériel et une eau fictifs |
@@ -109,6 +111,7 @@ GitHub rejoue ces vérifications sur chaque demande de fusion et sur `main` : le
 | `keyring` (Rust) | Le coffre du système sur ordinateur : Secret Service sur Linux (avec `dbus-secret-service`, en Rust pur pour le chiffrement), Trousseau sur macOS, Gestionnaire d'identification sur Windows. Le Keystore d'Android passe par notre module `src-tauri/coffre/` | MIT ou Apache-2.0 |
 | `tauri-plugin-opener` (Rust) | Ouvrir la page de connexion de Nextcloud dans le navigateur du système, depuis la passerelle seulement : la page ne reçoit aucun droit de l'employer | MIT ou Apache-2.0 |
 | `tauri-plugin` (Rust, construction) | Brancher le module Kotlin du coffre dans le projet Android | MIT ou Apache-2.0 |
+| `cargo-about` 0.9.3 (Rust, outil de fabrication) | Lire la licence de chaque bibliothèque Rust de la coquille, pour les mentions de Réglages › À propos (`npm run mentions`). Il s'installe à part (`cargo install --locked cargo-about@0.9.3 --features cli`) : il n'entre pas dans l'appli, et la construction sur GitHub ne l'emploie pas | MIT ou Apache-2.0 |
 | `vite` (développement) | Construire l'interface | MIT |
 | `@tauri-apps/cli` (développement) | Construire l'appli native | MIT ou Apache-2.0 |
 | `typescript`, `@types/node`, `@types/react`, `@types/react-dom` (développement) | Contrôler les types | Apache-2.0, MIT |
@@ -134,3 +137,5 @@ Les noms, numéros et chiffres des styles viennent des BJCP Beer Style Guideline
 Le code est public sur [github.com/auborddulit/densitron](https://github.com/auborddulit/densitron). Pour y contribuer : [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Dans l'appli, Réglages › À propos donne la version, la licence, ce qui est repris d'autres projets (auteur et licence de chacun) et le texte des licences (`interface/a-propos.ts`).
+
+Les bibliothèques Rust de la coquille y sont toutes nommées, repliées sous « Bibliothèques de la coquille » : regroupées par licence, chacune avec ses auteurs, et le texte de chaque licence une seule fois. La liste (`interface/mentions-coquille.genere.json`) se refait par `npm run mentions` (`outils/generer-mentions.ts`) ; un essai vérifie qu'elle suit `src-tauri/Cargo.lock`. Les licences admises sont dans `src-tauri/about.toml` : une licence qui n'y est pas fait échouer la fabrication, et se relit avant d'y entrer.
