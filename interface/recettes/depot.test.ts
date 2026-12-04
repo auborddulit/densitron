@@ -140,3 +140,19 @@ test("la marque d'un matériel disparu du Nextcloud en masse se retrouve au lanc
   assert.ok(garderDocuments(s, e));
   assert.deepEqual(lireDocuments(s), e);
 });
+
+test("les dates d'une recette se gardent à côté d'elle, dans le suivi, et jamais dans son fichier ; une date abîmée est laissée de côté", () => {
+  const s = new Memoire();
+  const suivis = {
+    "a.beerjson": { distant: { statut: "test" as const, etag: "e1", modifie: 1796385600000 }, aEnvoyer: false },
+    "b.beerjson": { distant: null, aEnvoyer: true, enregistree: 1796385660000 },
+  };
+  assert.ok(garderSynchro(s, { suivis, conflits: [] }));
+  assert.deepEqual(lireSynchro(s)?.suivis, suivis);
+  const abime = { "a.beerjson": { distant: { statut: "test", etag: "e1", modifie: "hier" }, aEnvoyer: false, enregistree: null }, "b.beerjson": { distant: null, aEnvoyer: true, enregistree: -1 } };
+  assert.ok(garderSynchro(s, { suivis: abime as never, conflits: [] }));
+  assert.deepEqual(lireSynchro(s)?.suivis, { "a.beerjson": { distant: { statut: "test", etag: "e1" }, aEnvoyer: false }, "b.beerjson": { distant: null, aEnvoyer: true } }, "le suivi reste, sans la date illisible");
+  const fichiers = lireArborescence(s, exemples);
+  garderArborescence(s, fichiers);
+  assert.ok(!/enregistree|modifie/.test(s.getItem(CLE_FICHIERS)!), "rien dans les fichiers");
+});

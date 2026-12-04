@@ -3,7 +3,10 @@
 // Un faux Nextcloud pour les essais : un serveur WebDAV en mémoire qui tient les règles dont la synchronisation
 // dépend (cahier, « Stockage sur Nextcloud ») :
 //
-// - PROPFIND d'un dossier (profondeur 0 ou 1), avec un ETag par entrée, au format de Nextcloud ;
+// - PROPFIND d'un dossier (profondeur 0 ou 1), avec un ETag par entrée, au format de Nextcloud, et la date de
+//   modification de chaque fichier (`getlastmodified`) quand la requête la demande ; chaque écriture avance l'heure du
+//   serveur (`maintenant`) d'une seconde et la donne au fichier, un déplacement garde la date, comme Nextcloud, sauf
+//   `dateChangeAuDeplacement` ;
 // - PUT avec If-None-Match: * (refus si le fichier existe) ou If-Match (refus si l'ETag a changé), 412 dans les deux cas ;
 // - DELETE et MOVE avec If-Match ; MOVE avec Overwrite: F refuse d'écraser ; MOVE d'un dossier entier ;
 // - MKCOL ; un fichier ne se crée pas dans un dossier absent (409) ;
@@ -60,7 +63,11 @@ export function permisParLaPasserelle(r: Pick<RequeteDav, "methode" | "chemin" |
 }
 
 export class FauxNextcloud implements Transport {
-  fichiers = new Map<string, { contenu: string; etag: string }>();
+  fichiers = new Map<string, { contenu: string; etag: string; modifie: number }>();
+  /** L'heure du serveur, en millisecondes : celle du dernier fichier écrit. Chaque écriture l'avance d'une seconde. */
+  maintenant = Date.UTC(2026, 11, 3, 9, 0, 0);
+  /** Un serveur qui met la date d'un fichier déplacé à l'heure du déplacement (Nextcloud la garde). */
+  dateChangeAuDeplacement = false;
   dossiers = new Set<string>([""]);
   corbeille: string[] = [];
   journal: string[] = [];
@@ -72,6 +79,7 @@ export class FauxNextcloud implements Transport {
 
   private nouvelEtag() {
     this.compteur += 1;
+    this.maintenant += 1000;
     return `e${this.compteur}`;
   }
 
@@ -80,7 +88,7 @@ export class FauxNextcloud implements Transport {
     const morceaux = chemin.split("/");
     for (let i = 1; i < morceaux.length; i++) this.dossiers.add(morceaux.slice(0, i).join("/"));
     const etag = this.nouvelEtag();
-    this.fichiers.set(chemin, { contenu, etag });
+    this.fichiers.set(chemin, { contenu, etag, modifie: this.maintenant });
     return etag;
   }
 
@@ -111,11 +119,13 @@ export class FauxNextcloud implements Transport {
 
     switch (r.methode) {
       case "PROPFIND": {
-        if (!this.dossiers.has(chemin)) return f && h("depth") === "0" ? rep(207, [], this.multistatus([[chemin, f.etag, false]])) : rep(404);
-        const entrees: [string, string, boolean][] = [[chemin, "d", true]];
+        // La date n'est donnée que si la requête la demande, comme un vrai serveur WebDAV.
+        const date = (x: { modifie: number }) => (/getlastmodified/.test(r.corps ?? "") ? x.modifie : null);
+        if (!this.dossiers.has(chemin)) return f && h("depth") === "0" ? rep(207, [], this.multistatus([[chemin, f.etag, false, date(f)]])) : rep(404);
+        const entrees: [string, string, boolean, number | null][] = [[chemin, "d", true, null]];
         if (h("depth") !== "0") {
-          for (const d of this.dossiers) if (d !== chemin && this.parentDe(d) === chemin) entrees.push([d, "d", true]);
-          for (const [c, x] of this.fichiers) if (this.parentDe(c) === chemin) entrees.push([c, x.etag, false]);
+          for (const d of this.dossiers) if (d !== chemin && this.parentDe(d) === chemin) entrees.push([d, "d", true, null]);
+          for (const [c, x] of this.fichiers) if (this.parentDe(c) === chemin) entrees.push([c, x.etag, false, date(x)]);
         }
         return rep(207, [["content-type", "application/xml; charset=utf-8"]], this.multistatus(entrees));
       }
@@ -126,7 +136,7 @@ export class FauxNextcloud implements Transport {
         if (h("if-none-match") === "*" && f) return rep(412);
         if (ifMatch !== null && (!f || f.etag !== ifMatch)) return rep(412);
         const etag = this.nouvelEtag();
-        this.fichiers.set(chemin, { contenu: r.corps ?? "", etag });
+        this.fichiers.set(chemin, { contenu: r.corps ?? "", etag, modifie: this.maintenant });
         return rep(f ? 204 : 201, [["etag", `"${etag}"`], ["oc-etag", `"${etag}"`]]);
       }
       case "DELETE": {
@@ -155,7 +165,7 @@ export class FauxNextcloud implements Transport {
         const existe = this.fichiers.has(vers);
         if (existe && h("overwrite") === "F") return rep(412);
         this.fichiers.delete(chemin);
-        this.fichiers.set(vers, f);
+        this.fichiers.set(vers, this.dateChangeAuDeplacement ? { ...f, modifie: this.maintenant } : f);
         return rep(existe ? 204 : 201);
       }
       case "MKCOL": {
@@ -171,10 +181,10 @@ export class FauxNextcloud implements Transport {
     return c.includes("/") ? c.slice(0, c.lastIndexOf("/")) : "";
   }
 
-  private multistatus(entrees: [string, string, boolean][]) {
+  private multistatus(entrees: [string, string, boolean, number | null][]) {
     const href = (c: string, dossier: boolean) => `/remote.php/dav/files/alix/${c.split("/").map(encodeURIComponent).join("/")}${dossier ? "/" : ""}`;
-    return `<?xml version="1.0"?>\n<d:multistatus xmlns:d="DAV:">${entrees.map(([c, etag, dossier]) =>
-      `<d:response><d:href>${href(c, dossier)}</d:href><d:propstat><d:prop><d:getetag>&quot;${etag}&quot;</d:getetag><d:resourcetype>${dossier ? "<d:collection/>" : ""}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join("")}</d:multistatus>`;
+    return `<?xml version="1.0"?>\n<d:multistatus xmlns:d="DAV:">${entrees.map(([c, etag, dossier, date]) =>
+      `<d:response><d:href>${href(c, dossier)}</d:href><d:propstat><d:prop><d:getetag>&quot;${etag}&quot;</d:getetag>${date === null ? "" : `<d:getlastmodified>${new Date(date).toUTCString()}</d:getlastmodified>`}<d:resourcetype>${dossier ? "<d:collection/>" : ""}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join("")}</d:multistatus>`;
   }
 }
 

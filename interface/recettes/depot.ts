@@ -212,6 +212,16 @@ export function lireConnexion(stockage: Stockage | null): Connexion | null {
 export const garderConnexion = (stockage: Stockage | null, c: Connexion): boolean => !!stockage && ecrire(stockage, CLE_CONNEXION, c);
 
 const estStatut = (x: unknown): x is Statut => LISTE_STATUTS.includes(x as Statut);
+/** Une date gardée : un nombre de millisecondes, positif. */
+const estDate = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
+/** Le suivi, sans les dates qui ne se lisent pas : la recette se range alors comme une recette sans date. */
+function sansDatesIllisibles(s: Suivi): Suivi {
+  const { enregistree, ...reste } = s;
+  const net: Suivi = estDate(enregistree) ? { ...reste, enregistree } : reste;
+  if (!net.distant || estDate(net.distant.modifie) || !("modifie" in net.distant)) return net;
+  const { modifie: _illisible, ...distant } = net.distant;
+  return { ...net, distant };
+}
 const estSuivi = (x: unknown): x is Suivi => {
   const s = x as Suivi | null;
   return !!s && typeof s.aEnvoyer === "boolean" && (s.distant === null || (!!s.distant && estStatut(s.distant.statut) && (s.distant.etag === null || typeof s.distant.etag === "string")));
@@ -221,11 +231,14 @@ const estConflit = (x: unknown): x is Conflit => {
   return !!c && typeof c.fichier === "string" && typeof c.copie === "string" && estStatut(c.statut) && ressembleAUneRecette(c.recette) && typeof c.appareil === "string" && typeof c.date === "string";
 };
 
-/** Ce que l'appareil sait du Nextcloud ; null s'il ne s'y est jamais synchronisé. */
+/**
+ * Ce que l'appareil sait du Nextcloud ; null s'il n'a jamais rien noté. Le suivi porte aussi les dates des recettes
+ * (ticket n° 72) : celle de chaque enregistrement sur l'appareil, même sans Nextcloud, et celle du Nextcloud.
+ */
 export function lireSynchro(stockage: Stockage | null): { suivis: Record<string, Suivi>; conflits: Conflit[]; supprimes: Suppression[] } | null {
   const brut = lireJson(stockage, CLE_SYNCHRO) as { suivis?: unknown; conflits?: unknown; supprimes?: unknown } | null;
   if (!brut || typeof brut !== "object") return null;
-  const suivis = brut.suivis && typeof brut.suivis === "object" ? Object.fromEntries(Object.entries(brut.suivis).filter((e): e is [string, Suivi] => estSuivi(e[1]))) : {};
+  const suivis = brut.suivis && typeof brut.suivis === "object" ? Object.fromEntries(Object.entries(brut.suivis).filter((e): e is [string, Suivi] => estSuivi(e[1])).map(([f, x]) => [f, sansDatesIllisibles(x)])) : {};
   const conflits = Array.isArray(brut.conflits) ? brut.conflits.filter(estConflit) : [];
   const supprimes = Array.isArray(brut.supprimes)
     ? brut.supprimes.filter((x): x is Suppression => !!x && typeof x.nom === "string" && estStatut(x.statut) && (x.etag === null || typeof x.etag === "string"))

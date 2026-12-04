@@ -101,7 +101,7 @@ Tout est dans le stockage local de la page (`localStorage`), sous ces clés :
 | Clé | Contenu | Module |
 | --- | --- | --- |
 | `densitron.fichiers.v1` | Toutes les recettes : chemin → texte du fichier | `recettes/depot.ts` |
-| `densitron.synchro.v1` | Ce que l'appareil sait du Nextcloud : ETags, conflits, suppressions en attente | `recettes/depot.ts` |
+| `densitron.synchro.v1` | Ce que l'appareil sait du Nextcloud : ETags, conflits, suppressions en attente ; et la date de modification de chaque recette (celle de l'appareil, celle du Nextcloud), pour le tri « Récentes » | `recettes/depot.ts` |
 | `densitron.documents.v1` | Le matériel et les réglages, avec leur suivi | `recettes/depot.ts` |
 | `densitron.reglages-recettes.v1` | Par recette : traitement de l'eau automatique ou à la main, goût voulu | `recettes/depot.ts` |
 | `densitron.connexion.v1` | Adresse, compte et dossier du Nextcloud, jamais le mot de passe | `recettes/depot.ts` |

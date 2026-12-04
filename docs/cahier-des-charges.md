@@ -143,7 +143,7 @@ L'utilisateur consulte, crée et modifie ses recettes, et les chiffres clés se 
 
 | Écran | Contenu |
 | --- | --- |
-| Liste des recettes | Recherche par nom, style et ingrédient ; tri par nom ou par style (le tri « Récentes » du prototype n'est pas fait : ticket n° 53) ; filtre par statut ; petite pastille de couleur à côté de la valeur EBC ; badges de statut et d'alertes ; état de synchronisation ; import BeerXML et BeerJSON |
+| Liste des recettes | Recherche par nom, style et ingrédient ; tri par « Récentes » (les dernières modifiées d'abord, à l'ouverture), par nom ou par style ; la date de modification se garde à côté de la recette, jamais dans son fichier : celle de l'appareil tant que la recette attend d'être envoyée, celle du Nextcloud ensuite, et ni un changement de statut ni le déplacement d'un fichier ne la changent (ticket n° 72) ; filtre par statut ; petite pastille de couleur à côté de la valeur EBC ; badges de statut et d'alertes ; état de synchronisation ; import BeerXML et BeerJSON |
 | Fiche recette (lecture) | DI, DF, ABV, IBU, EBC en tête ; ingrédients par sorte (fermentescibles, houblons, divers, levure), comme le prototype (4 décembre 2026) ; paliers d'empâtage et volumes d'eau ; nuancier de couleur ; points d'attention ; statut et version ; eau, fermentation, notes |
 | Éditeur | Volume, rendement, style, fermentescibles, houblons (ébullition, hopstand à sa température, à cru), levure, divers, empâtage, eau, fermentation et carbonatation, notes ; ajout d'ingrédient depuis le catalogue. Le matériel ne se choisit pas par recette : il se règle une fois, dans les Réglages |
 | Comparaison au style | La plage BJCP du style sous chaque chiffre (DI, DF, ABV, IBU, EBC), en rouge quand il en sort ; pas de jauge |
