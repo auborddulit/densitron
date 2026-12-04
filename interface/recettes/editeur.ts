@@ -4,7 +4,7 @@
 // d'ingrédient avec ses valeurs et les moments qu'on peut lui choisir, et l'effet d'un ajout avant de le faire.
 // Les composants de `interface/pages/` ne font que l'afficher et appeler les modifications d'`edition.ts`.
 
-import { isMass, toCelsius, toGrams, toKilograms, toLiters, toMinutes } from "#adapters";
+import { isMass, isVolume, toCelsius, toGrams, toKilograms, toLiters, toMinutes } from "#adapters";
 import type { AjoutFermentescible, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, momentAjout, type Declencheur, type MomentAjout } from "./ajouts.ts";
 import { alertesDe, nouvellesAlertes, resumeAlertes, type Alerte, type Niveau } from "./alertes.ts";
@@ -185,7 +185,7 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     if (traitement.has(indice)) return [];
     const a = d.amount as { unit: string; value: number };
     const masse = isMass(a as never);
-    const volume = !masse && ["ml", "l"].includes(a.unit);
+    const volume = !masse && isVolume(a as never);
     const moment = d.timing ? momentAjout(recette, d.timing) : null;
     const genre = LIBELLES_DIVERS[d.type as TypeDivers] ?? "";
     return [{
@@ -194,7 +194,7 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
       detail: genre,
       texte: [moment ? libelleMoment(moment, "divers") : "Sans moment", genre].filter(Boolean).join(" · "),
       ouvrable: true,
-      quantite: masse ? toGrams(a as never) : volume ? (a.unit === "l" ? a.value * 1000 : a.value) : a.value,
+      quantite: masse ? toGrams(a as never) : volume ? toLiters(a as never) * 1000 : a.value,
       unite: masse ? "g" : volume ? "mL" : a.unit === "each" ? "unités" : a.unit,
       moment,
     }];

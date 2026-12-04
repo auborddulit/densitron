@@ -4,6 +4,10 @@
 # développement), et les dépose en artefacts téléchargeables depuis l'onglet
 # « Actions » de GitHub. Se lance sur chaque demande de fusion, sur main, ou à
 # la main (« Run workflow »).
+#
+# Une demande de fusion qui ne change que des textes ne construit rien (ticket
+# n° 59) : les tâches linux et android se passent (« skipped »), ce que la
+# protection de main accepte. Sur main et à la main, tout se construit toujours.
 
 name: Construction
 
@@ -23,7 +27,68 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Sur une demande de fusion : ne change-t-elle que des textes ? La réponse n'est « oui » que si la liste des
+  # fichiers changés a pu se lire, n'est pas vide, et tient tout entière dans les textes. Dans tout autre cas
+  # (erreur, liste illisible, tâche en panne ou annulée), elle reste vide, et les tâches suivantes construisent.
+  changements:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      textes_seuls: ${{ steps.liste.outputs.textes_seuls }}
+    steps:
+      # GitHub prépare la fusion de la demande dans sa base : ce commit et ses deux parents suffisent.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Fichiers changés par la demande de fusion
+        id: liste
+        run: |
+          # Le premier parent du commit de fusion est la base, le second la demande. Sans second parent, on ne
+          # sait pas ce qu'on compare : on construit.
+          if ! git rev-parse --verify --quiet 'HEAD^2' > /dev/null; then
+            echo "Pas de commit de fusion : on construit."
+            exit 0
+          fi
+          # --no-renames : un fichier déplacé compte deux fois, à son ancien nom et au nouveau.
+          # -z : les noms séparés par un octet nul, quels que soient leurs caractères.
+          if ! git diff --name-only --no-renames -z 'HEAD^1' HEAD > "$RUNNER_TEMP/changes"; then
+            echo "Liste des fichiers illisible : on construit."
+            exit 0
+          fi
+          nombre=0
+          autres=0
+          while IFS= read -r -d '' fichier; do
+            nombre=$((nombre + 1))
+            case "$fichier" in
+              # Lus par l'appli et par des essais : pas des textes.
+              docs/prototype.html | docs/densitron-logo-kit/*) genre=autre ;;
+              # La documentation.
+              docs/*) genre=texte ;;
+              # Les modèles de tickets et les autres textes de .github/, à toute profondeur.
+              .github/*.md) genre=texte ;;
+              # Tout autre fichier d'un dossier.
+              */*) genre=autre ;;
+              # À la racine : les textes et les licences.
+              *.md | LICENSE* | LICENCE* | COPYING*) genre=texte ;;
+              *) genre=autre ;;
+            esac
+            if [ "$genre" = autre ]; then autres=$((autres + 1)); fi
+            printf '%s : %q\n' "$genre" "$fichier"
+          done < "$RUNNER_TEMP/changes"
+          echo "$nombre fichier(s) changé(s), dont $autres hors des textes."
+          if [ "$nombre" -gt 0 ] && [ "$autres" -eq 0 ]; then
+            echo "Que des textes : la construction se passe."
+            echo "textes_seuls=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "On construit."
+          fi
+
   linux:
+    needs: changements
+    # Se passe seulement si la tâche d'avant a répondu « oui ». Sans !cancelled(), une panne de cette tâche ferait
+    # passer la construction ; avec lui, elle la lance.
+    if: ${{ !cancelled() && needs.changements.outputs.textes_seuls != 'oui' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +130,9 @@ jobs:
           if-no-files-found: error
 
   android:
+    needs: changements
+    # Même règle que pour linux.
+    if: ${{ !cancelled() && needs.changements.outputs.textes_seuls != 'oui' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

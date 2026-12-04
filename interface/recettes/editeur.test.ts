@@ -219,3 +219,18 @@ test("« Annuler » remet aussi un divers sans moment, et suit les sels écrits 
   assert.deepEqual(r2.annuler(sans).ingredients.miscellaneous_additions!.map((d) => d.name), main.ingredients.miscellaneous_additions!.map((d) => d.name));
   assert.deepEqual(preparerEditeur(r2.annuler(sans), ctx).divers, lignes);
 });
+
+test("changer la quantité d'un divers mesuré en cuillères écrit des millilitres, avec le chiffre saisi (ticket n° 55)", () => {
+  const stout = exemple("oatmeal-stout");
+  stout.ingredients.miscellaneous_additions![0]!.amount = { unit: "tsp", value: 2 };
+  // même sans conversion à l'ouverture, la ligne dit des millilitres, et le chiffre saisi s'écrit tel quel
+  const avant = preparerEditeur(stout, CONTEXTE_ESSAI).divers[0]!;
+  assert.deepEqual([Math.round(avant.quantite * 10) / 10, avant.unite], [9.9, "mL"]);
+  const apres = changerQuantiteDivers(0, 15)(stout);
+  assert.deepEqual(apres.ingredients.miscellaneous_additions![0]!.amount, { unit: "ml", value: 15 });
+  const ligne = preparerEditeur(apres, CONTEXTE_ESSAI).divers[0]!;
+  assert.deepEqual([ligne.quantite, ligne.unite], [15, "mL"]);
+  // une masse en onces s'écrit en grammes, avec le chiffre saisi
+  stout.ingredients.miscellaneous_additions![0]!.amount = { unit: "oz", value: 1 };
+  assert.deepEqual(changerQuantiteDivers(0, 30)(stout).ingredients.miscellaneous_additions![0]!.amount, { unit: "g", value: 30 });
+});

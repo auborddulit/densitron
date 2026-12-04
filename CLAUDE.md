@@ -28,7 +28,7 @@ cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings  
 npx tauri build --debug --bundles deb   # l'appli Linux, pour vérifier que la coquille compile
 ```
 
-Node 24 ou plus récent. Dans les sessions cloud, si `node -v` donne une version plus ancienne : `export PATH=/opt/node24/bin:$PATH`. La compilation Linux demande les bibliothèques système de Tauri (`libwebkit2gtk-4.1-dev` et voisines) et `libdbus-1-dev` pour le coffre (voir `.github/workflows/construction.yml`). Le module Kotlin du coffre ne se compile que sur GitHub, avec l'APK. Les serveurs d'Android ne sont pas joignables depuis les sessions cloud : l'APK se construit sur GitHub (workflow « Construction »), qui recrée `src-tauri/gen/android` à chaque fois.
+Node 24 ou plus récent. Dans les sessions cloud, si `node -v` donne une version plus ancienne : `export PATH=/opt/node24/bin:$PATH`. La compilation Linux demande les bibliothèques système de Tauri (`libwebkit2gtk-4.1-dev` et voisines) et `libdbus-1-dev` pour le coffre (voir `.github/workflows/construction.yml`). Le module Kotlin du coffre ne se compile que sur GitHub, avec l'APK. Les serveurs d'Android ne sont pas joignables depuis les sessions cloud : l'APK se construit sur GitHub (workflow « Construction »), qui recrée `src-tauri/gen/android` à chaque fois. Une demande de fusion qui ne change que des textes (`docs/` sauf `docs/prototype.html` et `docs/densitron-logo-kit/`, les `*.md` de la racine et de `.github/`, `LICENSE`) ne construit rien : les tâches `linux` et `android` se passent, et un seul autre fichier, ou le moindre doute, fait tout construire (tâche `changements` de `construction.yml`, ticket n° 59).
 
 ## Interface
 

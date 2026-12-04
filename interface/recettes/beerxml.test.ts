@@ -57,3 +57,12 @@ test("XML : entités, CDATA, commentaires et éléments vides se lisent", () => 
   assert.equal(a.nom, "A");
   assert.deepEqual(a.enfants.map((e) => [e.nom, e.texte]), [["B", "<éA>"], ["C", ""], ["D", "a & b"]]);
 });
+
+test("BeerJSON : un divers importé à 2 cuillères à café arrive en millilitres, à 9,9 mL (ticket n° 55)", () => {
+  const r = exemple("oatmeal-stout");
+  r.ingredients.miscellaneous_additions![0]!.amount = { unit: "tsp", value: 2 };
+  r.ingredients.miscellaneous_additions!.push({ name: "Écorce d'orange", type: "flavor", amount: { unit: "oz", value: 1 } } as never);
+  const [lue] = lireImport(JSON.stringify({ beerjson: { version: 1, recipes: [r] } }));
+  assert.equal(lue!.erreur, null);
+  assert.deepEqual(lue!.recette.ingredients.miscellaneous_additions!.map((d) => d.amount), [{ unit: "ml", value: 9.9 }, { unit: "g", value: 28.3 }]);
+});
