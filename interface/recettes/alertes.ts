@@ -9,7 +9,7 @@
 
 import { isMass, toCelsius, toGrams, toLiters } from "#adapters";
 import type { RecetteBeerJson } from "./beerjson.ts";
-import type { Analyse } from "./analyse.ts";
+import { analyserRecette, type Analyse, type Contexte } from "./analyse.ts";
 import type { ReglagesAlertes } from "./reglages.ts";
 import { dureeEbullition, momentAjout } from "./ajouts.ts";
 import { levureDuCatalogue, profilFermentescible } from "./catalogue.ts";
@@ -303,6 +303,12 @@ export function alertesDe(r: RecetteBeerJson, a: Analyse, reglages: ReglagesAler
     .flatMap((regle) => regle.tester(r, a, seuilsDe(regle, reglages)).map((x) => ({ ...x, regle: regle.id })))
     .sort((x, y) => ORDRE[x.niveau] - ORDRE[y.niveau]);
 }
+
+/**
+ * Les points d'attention d'une recette, à partir des réglages (seuils et règles désactivées compris) : ceux de la fiche,
+ * et ceux que compte la carte de la liste (`badgesCarte`), pour qu'elles disent toujours le même nombre.
+ */
+export const pointsDAttention = (r: RecetteBeerJson, contexte: Contexte = {}): Alerte[] => alertesDe(r, analyserRecette(r, contexte));
 
 /**
  * Les alertes que `apres` a en plus de `avant` : ce que l'ajout d'un ingrédient ferait apparaître. Une alerte se

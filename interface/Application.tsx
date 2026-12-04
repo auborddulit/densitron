@@ -934,6 +934,7 @@ export function Application() {
         statut={carteStatut(ouverte, fichiers)}
         surStatut={(a) => surStatut(ouverte.fichier, a)}
         surTelecharger={() => { void telecharger(ouverte.fichier, texteDuFichier(ouverte.recette)).then((r) => annoncer(r.texte, r.alerte)); }}
+        surAlertes={() => aller({ ecran: "alertes" })}
         surConflit={conflitDe(ouverte.fichier) ? () => aller({ ecran: "conflit", fichier: ouverte.fichier }) : undefined}
         contexte={contexte}
         rapport={reglagesDe(ouverte.fichier, ouverte.recette).rapport}

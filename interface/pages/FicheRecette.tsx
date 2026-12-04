@@ -2,13 +2,16 @@
 //
 // La fiche d'une recette en cinq onglets : Recette, Empâtage, Eau, Fermentation, Notes, en lecture ; « Modifier »
 // ouvre l'éditeur. L'onglet Recette porte aussi la carte de statut (brouillon, en test, en production, archivée), ses
-// actions et le téléchargement du fichier. Tout ce qui s'affiche est préparé par `recettes/fiche.ts` et
+// actions et le téléchargement du fichier, puis les points d'attention, calculés avec les réglages comme le compte de
+// la liste, et le renvoi vers Réglages › Alertes. Tout ce qui s'affiche est préparé par `recettes/fiche.ts` et
 // `recettes/fichiers.ts`.
 
 import { useMemo } from "react";
 import { ONGLETS, type Onglet } from "../navigation.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import type { Contexte } from "../recettes/analyse.ts";
+import { pointsDAttention, type Alerte } from "../recettes/alertes.ts";
+import { ListeAlertes } from "../composants.tsx";
 import { HistoriqueEau } from "./Hubeau.tsx";
 import { RoueEau } from "./RoueEau.tsx";
 import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
@@ -23,6 +26,8 @@ interface Proprietes {
   statut: CarteStatut;
   surStatut: (a: ActionStatut) => void;
   surTelecharger: () => void;
+  /** Le renvoi « Seuils : Réglages › Alertes », sous les points d'attention. */
+  surAlertes: () => void;
   /** La recette existe en deux versions (conflit) : ouvrir l'écran du choix. */
   surConflit?: (() => void) | undefined;
   contexte?: Contexte;
@@ -97,7 +102,22 @@ export function Section({ titre, aDroite, children }: { titre: string; aDroite?:
   );
 }
 
-function OngletRecette({ f, statut }: { f: FicheAffichee; statut: React.ReactNode }) {
+/**
+ * Les points d'attention, avec les textes et les couleurs de l'éditeur (ticket n° 46) ; sans aucun, une ligne le dit.
+ * Le renvoi vers Réglages › Alertes suit la liste.
+ */
+function PointsDAttention({ alertes, surAlertes }: { alertes: Alerte[]; surAlertes: () => void }) {
+  if (alertes.length === 0) return <ListeAlertes alertes={alertes} />;
+  return (
+    <section className="section">
+      <h2 className="souligne">Points d’attention</h2>
+      <ListeAlertes alertes={alertes} />
+      <button type="button" className="lien centre-debut" onClick={surAlertes}>Seuils : Réglages › Alertes</button>
+    </section>
+  );
+}
+
+function OngletRecette({ f, statut, attention }: { f: FicheAffichee; statut: React.ReactNode; attention: React.ReactNode }) {
   return (
     <>
       <div className="tuiles">
@@ -117,6 +137,7 @@ function OngletRecette({ f, statut }: { f: FicheAffichee; statut: React.ReactNod
         </div>
       </figure>
       {statut}
+      {attention}
       {/* Sur téléphone : fermentescibles, houblons, divers, levure. Sur ordinateur, divers et levure passent sous les
           fermentescibles, les houblons à droite (liste de relecture, 3 décembre 2026). */}
       <div className="colonnes ingredients">
@@ -247,9 +268,10 @@ function OngletFermentation({ f, ajout }: { f: FicheAffichee; ajout?: { libelle:
   );
 }
 
-export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifier, statut, surStatut, surTelecharger, surConflit, contexte: contexteRecu = {}, actions, rapport = null }: Proprietes) {
+export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifier, statut, surStatut, surTelecharger, surAlertes, surConflit, contexte: contexteRecu = {}, actions, rapport = null }: Proprietes) {
   const contexte = useMemo(() => (rapport === null ? contexteRecu : { ...contexteRecu, rapport }), [contexteRecu, rapport]);
   const f = useMemo(() => preparerFiche(recette, contexte), [recette, contexte]);
+  const alertes = useMemo(() => pointsDAttention(recette, contexte), [recette, contexte]);
   return (
     <article className="fiche">
       <nav className="entete-section seul-telephone">
@@ -276,7 +298,7 @@ export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifie
           <button key={k} type="button" aria-current={k === onglet ? "page" : undefined} onClick={() => surOnglet(k)}>{t}</button>
         ))}
       </nav>
-      {onglet === "recette" && <OngletRecette f={f} statut={<CarteDuStatut c={statut} surStatut={surStatut} surTelecharger={surTelecharger} />} />}
+      {onglet === "recette" && <OngletRecette f={f} statut={<CarteDuStatut c={statut} surStatut={surStatut} surTelecharger={surTelecharger} />} attention={<PointsDAttention alertes={alertes} surAlertes={surAlertes} />} />}
       {onglet === "empatage" && <OngletEmpatage f={f} />}
       {onglet === "eau" && <OngletEau f={f} gout={f.eau ? <GoutVise w={f.eau} pourChanger={statut.statut === "archivee" ? undefined : statut.modifier.libelle} /> : undefined} />}
       {onglet === "fermentation" && (

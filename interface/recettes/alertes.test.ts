@@ -4,9 +4,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RecetteBeerJson } from "./beerjson.ts";
 import { analyserRecette, type Contexte } from "./analyse.ts";
-import { alertesDe, nouvellesAlertes, REGLES, resumeAlertes, type Alerte } from "./alertes.ts";
+import { alertesDe, nouvellesAlertes, pointsDAttention, REGLES, resumeAlertes, type Alerte } from "./alertes.ts";
+import { preparerEditeur } from "./editeur.ts";
+import { badgesCarte, signeDuBadge } from "./liste.ts";
 import { FERMENTESCIBLES, HOUBLONS, LEVURES } from "./catalogue.ts";
 import * as e from "./edition.ts";
+import { recetteVide } from "./edition.ts";
+import type { ReglagesAlertes } from "./reglages.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 
 const cat = <T extends { name: string }>(l: T[], nom: string) => l.find((x) => x.name === nom)!;
@@ -106,7 +110,8 @@ test("un pH d'empâtage hors de 5,2 à 5,6 : sans acide, l'eau calcaire le fait 
 
 test("une recette vide est incomplète : ni fermentescible ni levure (à corriger), ni style (signalement)", () => {
   const a = alertes(e.recetteVide());
-  assert.deepEqual(a.map((x) => [x.niveau, x.titre]), [["mauvais", "Aucun fermentescible"], ["mauvais", "Aucune levure"], ["info", "Pas de style"]]);
+  // Les titres portent des espaces insécables, ramenées ici à de simples espaces.
+  assert.deepEqual(a.map((x) => [x.niveau, x.titre.replace(/\s/g, " ")]), [["mauvais", "Aucun fermentescible"], ["mauvais", "Aucune levure"], ["info", "Pas de style"]]);
   assert.deepEqual(resumeAlertes(a), [{ niveau: "mauvais", texte: "2 à corriger" }, { niveau: "info", texte: "1 signalement" }]);
 });
 
@@ -117,4 +122,48 @@ test("ajouter un ingrédient dit les points d'attention qu'il fait apparaître, 
   const nouvelles = nouvellesAlertes(alertes(r), apres);
   assert.ok(nouvelles.some((x) => x.regle === "crystal"));
   assert.ok(apres.some((x) => x.sujet === "Couleur") && !nouvelles.some((x) => x.sujet === "Couleur"));
+});
+
+// ── La fiche (ticket n° 46) ──────────────────────────────────────────────────────────────────────────────────────
+/** Une pale ale avec deux points à vérifier : trop de crystal, un houblonnage à cru trop fort. */
+const deuxPoints = () => base(
+  malt("Crystal 30L", 0.6), e.ajouterHoublon(cat(HOUBLONS, "Citra"), 400),
+  (r: RecetteBeerJson) => e.changerMomentHoublon(2, { etape: "fermentation", jours: 4 })(r),
+);
+
+test("la fiche montre les deux points d'attention d'une recette, avec le texte de l'éditeur", () => {
+  const a = pointsDAttention(deuxPoints(), CONTEXTE_ESSAI);
+  // Les titres portent des espaces insécables, ramenées ici à de simples espaces.
+  assert.deepEqual(a.map((x) => [x.niveau, x.titre.replace(/\s/g, " ")]), [["attente", "Malts crystal : 16,8 % du grain"], ["attente", "Houblonnage à cru : 20,0 g/L"]]);
+  assert.deepEqual(a, preparerEditeur(deuxPoints(), CONTEXTE_ESSAI).alertes);
+});
+
+test("une recette en production a ses points d'attention sur la fiche, les mêmes que dans l'éditeur", () => {
+  // La West Coast IPA d'exemple est rangée en production (depot.ts) ; le statut ne change rien au calcul.
+  const ipa = exemple("west-coast-ipa");
+  assert.deepEqual(pointsDAttention(ipa, CONTEXTE_ESSAI), preparerEditeur(ipa, CONTEXTE_ESSAI).alertes);
+});
+
+test("un seuil changé dans les réglages change la fiche, et une règle désactivée s'y tait", () => {
+  const regles = (alertes: ReglagesAlertes) => pointsDAttention(deuxPoints(), { ...CONTEXTE_ESSAI, alertes }).map((x) => x.regle);
+  assert.deepEqual(regles({}), ["crystal", "houblonnage"]);
+  assert.deepEqual(regles({ crystal: { seuils: { max: 40 } } }), ["houblonnage"]);
+  assert.deepEqual(regles({ houblonnage: { seuils: { max: 25 } } }), ["crystal"]);
+  assert.deepEqual(regles({ crystal: { actif: false } }), ["houblonnage"]);
+});
+
+test("le compte de la liste (« ⚠ 2 ») et la fiche disent le même nombre", () => {
+  const cas: [RecetteBeerJson, Contexte][] = [
+    [deuxPoints(), CONTEXTE_ESSAI],
+    [deuxPoints(), { ...CONTEXTE_ESSAI, alertes: { crystal: { seuils: { max: 40 } } } }],
+    [exemple("west-coast-ipa"), CONTEXTE_ESSAI],
+    [recetteVide(), CONTEXTE_ESSAI],
+  ];
+  for (const [r, c] of cas) {
+    const fiche = pointsDAttention(r, c);
+    const badge = badgesCarte({ fichier: "essai.beerjson", statut: "production", recette: r }, c).find((b) => /à (corriger|vérifier)$/.test(b.texte));
+    const niveau = fiche.some((x) => x.niveau === "mauvais") ? "mauvais" : "attente";
+    assert.equal(badge ? Number(signeDuBadge(badge).nombre) : 0, fiche.filter((x) => x.niveau === niveau).length);
+  }
+  assert.equal(signeDuBadge(badgesCarte({ fichier: "essai.beerjson", statut: "test", recette: deuxPoints() }, CONTEXTE_ESSAI)[1]!).nombre, "2");
 });
