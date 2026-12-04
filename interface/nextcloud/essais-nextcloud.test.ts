@@ -29,3 +29,30 @@ test("une requête que la passerelle refuserait n'atteint pas le faux Nextcloud"
   assert.deepEqual(nc.journal, [], "rien n'est parti");
   assert.ok(nc.fichiers.has("Documents/contrat.pdf"));
 });
+
+test("le faux Nextcloud tient une corbeille : un fichier supprimé s'y retrouve, avec son contenu (ticket n° 48)", async () => {
+  const nc = new FauxNextcloud();
+  const chemin = "Brassage/recettes/essais/stout.beerjson";
+  const etag = nc.ecrireAilleurs(chemin, "première version");
+  assert.equal((await nc.requete({ methode: "DELETE", chemin, enTetes: [["If-Match", '"autre"']] })).statut, 412);
+  assert.deepEqual(nc.jetes, [], "refusée, la suppression ne jette rien");
+  assert.equal((await nc.requete({ methode: "DELETE", chemin, enTetes: [["If-Match", `"${etag}"`]] })).statut, 204);
+  assert.ok(!nc.fichiers.has(chemin));
+  assert.deepEqual(nc.jetes, [{ chemin, contenu: "première version" }]);
+  assert.deepEqual(nc.corbeille, [chemin]);
+  // Un fichier écrasé ou déplacé n'y passe pas : seule une suppression y mène.
+  nc.ecrireAilleurs(chemin, "deuxième version");
+  await nc.requete({ methode: "PUT", chemin, corps: "troisième version" });
+  await nc.requete({ methode: "MOVE", chemin, destination: "Brassage/recettes/archives/stout.beerjson", enTetes: [["Overwrite", "F"]] });
+  assert.equal(nc.jetes.length, 1);
+});
+
+test("le faux Nextcloud peut perdre une réponse : la requête est faite là-bas, l'appareil ne l'apprend pas", async () => {
+  const nc = new FauxNextcloud();
+  const chemin = "Brassage/recettes/essais/stout.beerjson";
+  nc.ecrireAilleurs(chemin, "version");
+  nc.reponsePerdueA = 1;
+  await assert.rejects(nc.requete({ methode: "DELETE", chemin }), (e) => e instanceof ErreurNextcloud && e.code === "reseau");
+  assert.deepEqual(nc.corbeille, [chemin]);
+  assert.equal((await nc.requete({ methode: "GET", chemin })).statut, 404, "la suivante passe");
+});

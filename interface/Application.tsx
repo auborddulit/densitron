@@ -35,7 +35,7 @@ import {
 } from "./recettes/reglages.ts";
 import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
-import { ceQuiAttend, hoteDe, indicateurDeSynchro, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
+import { ceQuiAttend, datesDuConflit, hoteDe, indicateurDeSynchro, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
 import { PremiereLecture, texteDeLecture } from "./chargement.ts";
 import { Chargement, Logo } from "./Tourbillon.tsx";
 import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossierNet, nomDeLAppareil, verifierCompte } from "./nextcloud/connexion.ts";
@@ -933,6 +933,7 @@ export function Application() {
       <Conflit
         recette={recetteEnConflit.recette}
         conflit={conflitOuvert}
+        dates={datesDuConflit(etat, conflitOuvert, maintenant)}
         enLigne={pret && sync.erreur?.code !== "reseau"}
         enCours={sync.enCours}
         surRetour={() => (window.history.state ? window.history.back() : aller(LISTE))}

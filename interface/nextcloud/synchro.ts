@@ -13,7 +13,8 @@
 //
 // Rien n'est jamais écrasé : si le fichier a changé ailleurs pendant qu'on le modifiait ici, la version de l'appareil
 // est enregistrée à côté, sous « <nom> (conflit <appareil> AAAA-MM-JJ).beerjson », l'appareil prend celle du Nextcloud,
-// et l'utilisateur choisit (resoudreConflit). Sans ETag connu, on ne peut pas savoir si le fichier a changé : la
+// et l'utilisateur choisit (resoudreConflit). Tant que ce choix attend, la recette ne quitte pas l'appareil : si elle
+// disparaît du Nextcloud (un choix arrêté au milieu), elle y est renvoyée (ticket n° 48). Sans ETag connu, on ne peut pas savoir si le fichier a changé : la
 // version de l'appareil ne part pas par-dessus, elle va elle aussi à côté.
 //
 // Rien ne quitte l'appareil en masse sans qu'on le demande : quand beaucoup de recettes ont disparu du Nextcloud d'un
@@ -67,6 +68,12 @@ export interface Conflit {
   etag: string | null;
   appareil: string;
   date: string;
+  /**
+   * La date de la version de la copie, en millisecondes, quand elle est connue (ticket n° 48) : celle de son dernier
+   * enregistrement sur cet appareil si le conflit est né ici, celle de la copie sur le Nextcloud si un autre appareil
+   * l'a laissée. Gardée à côté, jamais dans le fichier.
+   */
+  modifie?: number;
 }
 
 /** Une recette supprimée sur l'appareil, à mettre à la corbeille du Nextcloud : son nom, son dossier et son ETag là-bas. */
@@ -225,6 +232,22 @@ async function noterDateLabas(t: Transport, m: Magasin, nom: string, cheminDista
     return s?.distant && s.distant.etag === etag ? avecSuivi(e, nom, { ...s, distant: { ...s.distant, modifie: date } }) : e;
   });
 }
+/**
+ * Après le déplacement d'une copie à la place de son fichier, relit l'ETag et la date du fichier arrivé. Sans réponse
+ * lisible, l'ETag de la copie reste : s'il a changé, la synchronisation suivante relira le fichier, le même texte.
+ */
+async function noterDeplacee(t: Transport, m: Magasin, nom: string, cheminDistant: string, etagAvant: string | null): Promise<void> {
+  const p = await t.requete({ methode: "PROPFIND", chemin: cheminDistant, enTetes: PROFONDEUR_0, corps: CORPS_PROPFIND });
+  if (p.statut !== 207) return;
+  const nomLabas = cheminDistant.slice(cheminDistant.lastIndexOf("/") + 1);
+  const x = lireEntrees(p.corps).find((y) => y.nom === nomLabas);
+  if (!x) return;
+  m.modifier((e) => {
+    const s = e.suivis[nom];
+    if (!s?.distant || s.distant.etag !== etagAvant || s.aEnvoyer) return e;
+    return avecSuivi(e, nom, { ...s, distant: { ...sansDate(s.distant), etag: x.etag ?? etagAvant, ...(x.modifie !== null ? { modifie: x.modifie } : {}) } });
+  });
+}
 /** Le suivi d'un fichier dont une nouvelle version vient de partir : la date de la version d'avant ne vaut plus. */
 const sansDate = ({ modifie: _avant, ...d }: NonNullable<Suivi["distant"]>): NonNullable<Suivi["distant"]> => d;
 const avecFichier = (e: EtatSynchro, nom: string, f: (x: FichierRecette) => FichierRecette): EtatSynchro => ({ ...e, fichiers: e.fichiers.map((x) => (x.fichier === nom ? f(x) : x)) });
@@ -252,7 +275,7 @@ async function creerDossiers(t: Transport, o: OptionsSynchro, statut: Statut): P
 /** Liste les quatre dossiers : les fichiers recettes et les copies de conflit, avec leur statut, leur ETag et leur date. */
 async function lister(t: Transport, o: OptionsSynchro) {
   const fichiers = new Map<string, Distant>();
-  const copies = new Map<string, { statut: Statut; etag: string | null; fichier: string; appareil: string; date: string }>();
+  const copies = new Map<string, { statut: Statut; etag: string | null; fichier: string; appareil: string; date: string; modifie?: number | null }>();
   /** Les dossiers de statut qui n'existaient pas (ou plus) sur le Nextcloud. */
   const absents = new Set<Statut>();
   for (const statut of LISTE_STATUTS) {
@@ -267,7 +290,7 @@ async function lister(t: Transport, o: OptionsSynchro) {
     for (const x of lireDossier(r.corps, dossier)) {
       if (x.dossier || !x.nom.endsWith(".beerjson")) continue;
       const c = lireCopieDeConflit(x.nom);
-      if (c) copies.set(x.nom, { statut, etag: x.etag, ...c });
+      if (c) copies.set(x.nom, { statut, etag: x.etag, modifie: x.modifie, ...c });
       else if (!fichiers.has(x.nom)) fichiers.set(x.nom, { statut, etag: x.etag, modifie: x.modifie });
     }
   }
@@ -302,10 +325,12 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     const r = await t.requete({ methode: "PUT", chemin: chemin(o, d.statut, copie), enTetes: [["If-None-Match", "*"], ["Content-Type", "application/json"]], corps: texteDuFichier(ici.recette) });
     controler(r, [201], "d’enregistrer la copie de conflit");
     const etagCopie = etagDe(r);
+    // La date de la version de l'appareil part avec le conflit : le suivi, lui, prend celle du Nextcloud.
+    const enregistree = m.lire().suivis[nom]?.enregistree;
     copies.set(copie, { statut: d.statut, etag: etagCopie, fichier: nom, appareil: o.appareil, date: o.aujourdhui });
     m.modifier((e) => ({
       ...avecSuivi(avecFichier(e, nom, (x) => ({ ...x, statut: d.statut, recette: recu.recette! })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...(labas !== nom ? { nom: labas } : {}), ...dateSi(d, recu.etag ?? d.etag) }, aEnvoyer: false }),
-      conflits: [...e.conflits, { fichier: nom, copie, statut: d.statut, recette: ici.recette, etag: etagCopie, appareil: o.appareil, date: o.aujourdhui }],
+      conflits: [...e.conflits, { fichier: nom, copie, statut: d.statut, recette: ici.recette, etag: etagCopie, appareil: o.appareil, date: o.aujourdhui, ...(enregistree !== undefined ? { modifie: enregistree } : {}) }],
     }));
     rapport.conflits++;
   };
@@ -449,7 +474,9 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     }
     if (!d) {
       // Supprimé ailleurs : retiré de l'appareil, sauf s'il a des modifications à envoyer ; en masse, on demande d'abord.
-      if (s.aEnvoyer || disparues === "renvoyer") await creer(nom);
+      // Une recette dont un conflit attend un choix ne quitte pas l'appareil : elle est renvoyée, à côté de sa copie.
+      const attendUnChoix = e.conflits.some((c) => c.fichier === nom && copies.has(c.copie));
+      if (s.aEnvoyer || disparues === "renvoyer" || attendUnChoix) await creer(nom);
       else if (disparues === "demander" && (enMasse || s.disparue)) {
         rapport.disparues.push(nom);
         if (!s.disparue) m.modifier((x) => avecSuivi(x, nom, { ...suiviDe(x, nom), disparue: true }));
@@ -521,7 +548,7 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     if (!m.lire().fichiers.some((x) => x.fichier === c.fichier)) continue;
     const recu = await lire(t, chemin(o, c.statut, copie));
     if (!recu?.recette) continue;
-    m.modifier((x) => ({ ...x, conflits: [...x.conflits, { fichier: c.fichier, copie, statut: c.statut, recette: recu.recette!, etag: recu.etag ?? c.etag, appareil: c.appareil, date: c.date }] }));
+    m.modifier((x) => ({ ...x, conflits: [...x.conflits, { fichier: c.fichier, copie, statut: c.statut, recette: recu.recette!, etag: recu.etag ?? c.etag, appareil: c.appareil, date: c.date, ...(c.modifie != null ? { modifie: c.modifie } : {}) }] }));
     rapport.conflits++;
   }
   m.modifier((x) => ({ ...x, conflits: x.conflits.filter((c) => copies.has(c.copie)) }));
@@ -532,10 +559,17 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
 
 export type ChoixConflit = "nextcloud" | "copie" | "les-deux";
 
+const ENCORE_CHANGEE = "La recette a encore changé sur le Nextcloud : synchronisez, puis choisissez de nouveau.";
+
 /**
- * Règle un conflit : garder la version du Nextcloud (la copie part dans la corbeille), garder la copie (elle remplace
- * le fichier, puis part dans la corbeille), ou garder les deux, en deux recettes (la copie devient une recette à part
- * entière, nommée d'après son appareil). Demande le réseau.
+ * Règle un conflit : garder la version du Nextcloud (la copie part dans la corbeille), garder la copie, ou garder les
+ * deux, en deux recettes (la copie devient une recette à part entière, nommée d'après son appareil). Demande le réseau.
+ *
+ * Garder la copie (ticket n° 48) : la version du Nextcloud part d'abord dans la corbeille (DELETE avec If-Match : si
+ * elle a changé, ou sans ETag connu, rien n'est supprimé), puis la copie prend sa place par déplacement (MOVE avec
+ * Overwrite: F), sans rien écraser. Si tout s'arrête entre les deux, la copie est toujours là et la recette de
+ * l'appareil, la version du Nextcloud, est « à envoyer » : la synchronisation suivante la remet à côté de la copie, et
+ * le conflit attend de nouveau.
  */
 export async function resoudreConflit(t: Transport, m: Magasin, o: OptionsSynchro, copie: string, choix: ChoixConflit): Promise<void> {
   const e = m.lire();
@@ -547,15 +581,30 @@ export async function resoudreConflit(t: Transport, m: Magasin, o: OptionsSynchr
   };
   if (choix === "copie") {
     const s = suiviDe(e, c.fichier);
-    const statut = s.distant?.statut ?? c.statut;
-    const texte = texteDuFichier(c.recette);
-    const r = await t.requete({ methode: "PUT", chemin: chemin(o, statut, nomLabas(s, c.fichier)), enTetes: [...(s.distant?.etag ? [["If-Match", `"${s.distant.etag}"`] as [string, string]] : []), ["Content-Type", "application/json"]], corps: texte });
-    if (r.statut === 412) throw new ErreurNextcloud("serveur", "La recette a encore changé sur le Nextcloud : synchronisez, puis choisissez de nouveau.");
-    controler(r, [200, 201, 204], "d’enregistrer la version choisie");
-    const etag = etagDe(r);
-    m.modifier((x) => avecSuivi(avecFichier(x, c.fichier, (y) => ({ ...y, recette: c.recette })), c.fichier, { distant: { ...sansDate(s.distant!), statut, etag }, aEnvoyer: false }));
-    // La version choisie est un nouveau contenu sur le Nextcloud : sa date se relit.
-    await noterDateLabas(t, m, c.fichier, chemin(o, statut, nomLabas(s, c.fichier)), etag);
+    // Sans ETag, rien ne prouve que la version du Nextcloud est celle qu'on a vue : on ne la supprime pas.
+    if (!s.distant?.etag) throw new ErreurNextcloud("serveur", ENCORE_CHANGEE);
+    const statut = s.distant.statut;
+    const labas = nomLabas(s, c.fichier);
+    const place = chemin(o, statut, labas);
+    // 1. La version du Nextcloud part dans la corbeille, si elle n'a pas changé. Déjà partie (un choix arrêté au
+    //    milieu, puis refait) : il ne reste que le déplacement.
+    const d = await t.requete({ methode: "DELETE", chemin: place, enTetes: [["If-Match", `"${s.distant.etag}"`]] });
+    if (d.statut === 412) throw new ErreurNextcloud("serveur", ENCORE_CHANGEE);
+    if (d.statut !== 404) controler(d, [200, 204], "de mettre la version écartée à la corbeille");
+    // Elle n'est plus là-bas : si tout s'arrête ici, la synchronisation la renverra.
+    m.modifier((x) => (x.suivis[c.fichier] ? avecSuivi(x, c.fichier, { ...x.suivis[c.fichier]!, aEnvoyer: true }) : x));
+    // 2. La copie prend sa place, sans rien écraser.
+    const r = await t.requete({ methode: "MOVE", chemin: chemin(o, c.statut, copie), destination: place, enTetes: [["Overwrite", "F"], ...(c.etag ? [["If-Match", `"${c.etag}"`] as [string, string]] : [])] });
+    // La copie a changé ou a été réglée ailleurs, ou un fichier a repris la place : rien n'est écrasé.
+    if (r.statut === 412 || r.statut === 404) throw new ErreurNextcloud("serveur", ENCORE_CHANGEE);
+    controler(r, [201, 204], "de mettre la version choisie à sa place");
+    m.modifier((x) => ({
+      ...avecSuivi(avecFichier(x, c.fichier, (y) => ({ ...y, recette: c.recette })), c.fichier, { distant: { ...sansDate(s.distant!), statut, etag: c.etag }, aEnvoyer: false }),
+      conflits: x.conflits.filter((y) => y.copie !== copie),
+    }));
+    // L'ETag peut changer avec le déplacement, et la version choisie a sa date sur le Nextcloud : les deux se relisent.
+    await noterDeplacee(t, m, c.fichier, place, c.etag);
+    return;
   } else if (choix === "les-deux") {
     const recette = { ...c.recette, name: `${c.recette.name} (${c.appareil})` };
     const nom = nouveauFichier(recette.name, m.lire().fichiers.map((x) => x.fichier));

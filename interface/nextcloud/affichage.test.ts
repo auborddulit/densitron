@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { exemple } from "../recettes/essais.ts";
 import { changerReglage, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages } from "../recettes/reglages.ts";
-import { ceQuiAttend, indicateurDeSynchro, NEXTCLOUD_HORS_APPLI, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
+import { ceQuiAttend, datesDuConflit, indicateurDeSynchro, NEXTCLOUD_HORS_APPLI, messageDuCoffre, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer, type EtatConnexion } from "./affichage.ts";
 import { CHEMIN_REGLAGES, ecrireDocument, ETAT_DOCUMENTS_VIDE, supprimerDocument, synchroniserDocuments, type EtatDocuments } from "./documents.ts";
 import { FauxNextcloud } from "./essais-nextcloud.ts";
 import { supprimerDansLEtat, synchroniser, type EtatSynchro } from "./synchro.ts";
@@ -149,4 +149,19 @@ test("matériels disparus du Nextcloud en masse : la question les nomme, dit où
     titre: "Un matériel n’est plus sur le Nextcloud",
     texte: "« Salle » ne se trouve plus dans la racine du Nextcloud. Il a pu y être supprimé ou déplacé, ou ce n’est pas le bon dossier. Rien n’a été retiré de cet appareil.",
   });
+});
+
+test("« Deux versions » : la date de chaque version, celle du Nextcloud et celle de l'appareil (ticket n° 48)", () => {
+  const PARIS = "Europe/Paris";
+  const maintenant = Date.UTC(2026, 11, 4, 21, 0, 0); // le 4 décembre à 22 h, heure de Paris
+  const conflit = { fichier: "stout.beerjson", date: "2026-12-04", modifie: Date.UTC(2026, 11, 4, 20, 40, 0) };
+  const etat = (modifie?: number): Pick<EtatSynchro, "suivis"> => ({ suivis: { "stout.beerjson": { distant: { statut: "test", etag: "e1", ...(modifie === undefined ? {} : { modifie }) }, aEnvoyer: false } } });
+  assert.deepEqual(datesDuConflit(etat(Date.UTC(2026, 11, 4, 20, 52, 0)), conflit, maintenant, PARIS), { nextcloud: "aujourd’hui, 21:52", appareil: "aujourd’hui, 21:40" }, "comme le prototype");
+  assert.deepEqual(datesDuConflit(etat(Date.UTC(2026, 11, 3, 8, 5, 0)), { ...conflit, modifie: Date.UTC(2026, 11, 3, 23, 30, 0) }, maintenant, PARIS), { nextcloud: "3 décembre, 09:05", appareil: "aujourd’hui, 00:30" }, "le jour se compte à l'heure de l'appareil");
+  assert.equal(datesDuConflit(etat(Date.UTC(2025, 11, 31, 12, 0, 0)), conflit, maintenant, PARIS).nextcloud, "31 décembre 2025, 13:00", "une autre année se dit");
+  // Sans date gardée : le jour de la copie pour l'appareil, et rien d'inventé pour le Nextcloud.
+  const { modifie: _sans, ...sansDate } = conflit;
+  assert.deepEqual(datesDuConflit(etat(), { ...sansDate, date: "2026-12-03" }, maintenant, PARIS), { nextcloud: "date inconnue", appareil: "3 décembre" });
+  assert.equal(datesDuConflit(etat(), { ...sansDate, date: "2025-12-03" }, maintenant, PARIS).appareil, "3 décembre 2025");
+  assert.equal(datesDuConflit({ suivis: {} }, conflit, maintenant, PARIS).nextcloud, "date inconnue");
 });
