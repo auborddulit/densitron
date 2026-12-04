@@ -3,7 +3,8 @@
 # Construit l'appli pour Linux (.deb et AppImage) et pour Android (APK de
 # développement), et les dépose en artefacts téléchargeables depuis l'onglet
 # « Actions » de GitHub. Se lance sur chaque demande de fusion, sur main, ou à
-# la main (« Run workflow »).
+# la main (« Run workflow »). Le workflow « Sortie » (sortie.yml) l'appelle aussi,
+# pour publier une version (ticket n° 79) : ce workflow-ci ne publie jamais rien.
 #
 # Une demande de fusion qui ne change que des textes ne construit rien (ticket
 # n° 59) : les tâches linux et android se passent (« skipped »), ce que la
@@ -16,14 +17,18 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Appelé par « Sortie », avec les secrets de la signature de l'APK.
+  workflow_call:
 
 # Le strict nécessaire : lire le dépôt.
 permissions:
   contents: read
 
 # Un nouvel envoi sur une demande de fusion arrête la construction d'avant ; sur main, chacune va au bout.
+# Le genre de lancement entre dans le groupe : la construction d'une sortie n'attend pas derrière celles des envois
+# sur main, qui pourraient remplacer la sienne dans la file.
 concurrency:
-  group: construction-${{ github.ref }}
+  group: construction-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

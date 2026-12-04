@@ -32,7 +32,9 @@ Densitron ne gère ni le brassage, ni les stocks, ni le suivi : c'est le travail
 
 ## Récupérer l'appli
 
-GitHub construit l'appli à chaque demande de fusion et sur `main` (workflow « Construction ») :
+Les versions sorties sont sur la page [« Releases »](https://github.com/auborddulit/densitron/releases) : l'APK signé (`densitron-<numéro>-arm64.apk`), le paquet `.deb` et l'AppImage, à télécharger tels quels, sans compte GitHub.
+
+Entre deux sorties, GitHub construit l'appli à chaque demande de fusion et sur `main` (workflow « Construction ») :
 
 1. Onglet « Actions », puis la dernière exécution réussie de « Construction ».
 2. En bas de la page, section « Artifacts » :
@@ -53,6 +55,28 @@ gh secret set ANDROID_CLE_ALIAS --repo auborddulit/densitron --body densitron
 ```
 
 Sans `gh` : Settings › Secrets and variables › Actions › New repository secret, trois fois ; pour `ANDROID_CLE_BASE64`, coller la sortie de `base64 -w0 densitron.jks` (sur macOS : `base64 -i densitron.jks`). Garder `densitron.jks` et son mot de passe en lieu sûr, hors du dépôt : par exemple dans le gestionnaire de mots de passe et sur une clé USB.
+
+### Sortir une version
+
+Onglet « Actions », workflow « Sortie », « Run workflow », en laissant la branche `main`. GitHub vérifie d'abord que la version peut sortir, construit l'APK signé, le `.deb` et l'AppImage, puis publie la page de la version (étiquette `v<numéro>`, par exemple `v0.1.0`), avec les trois fichiers, le numéro dans leur nom, et pour texte la liste des demandes de fusion depuis la sortie précédente, que GitHub écrit seul.
+
+Rien ne sort, et le message de l'exécution dit pourquoi (`outils/sortie.ts`) : depuis une autre branche que `main` ; si les fichiers du dépôt ne disent pas tous le même numéro ; si ce numéro est déjà sorti ; sans la clé de signature de l'APK dans les secrets (un APK de développement ne se publie pas).
+
+### Changer de numéro
+
+Le numéro se lit dans trois fichiers, qui disent tous le même (l'essai `outils/sortie.test.ts` le vérifie, avec les fichiers verrouillés qui les suivent) :
+
+```bash
+npm version 0.2.0 --no-git-tag-version                    # package.json et package-lock.json
+```
+
+Puis, à la main, `"version"` dans `src-tauri/tauri.conf.json` et `version` dans la partie `[package]` de `src-tauri/Cargo.toml`, et enfin :
+
+```bash
+cargo update --workspace --manifest-path src-tauri/Cargo.toml   # ne change dans Cargo.lock que le numéro de Densitron
+```
+
+Le changement passe par une demande de fusion, comme le reste ; une fois fusionné, « Sortie » publie ce numéro. Les mentions des bibliothèques Rust ne dépendent pas du numéro de Densitron : `npm run mentions` n'est pas à relancer pour lui.
 
 ## Documentation
 

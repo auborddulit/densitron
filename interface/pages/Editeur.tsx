@@ -42,6 +42,8 @@ interface Proprietes {
   /** « Général » déplié ou replié à la main pendant cette édition ; sans lui, replié sauf recette nouvelle ou sans nom. */
   generalDeplie?: boolean | undefined;
   surGeneral?: (deplie: boolean) => void;
+  /** La recette à l'ouverture (son fichier) et ses réglages de l'eau d'alors : l'onglet Eau dit si ses sels ont été recalculés. */
+  depart?: { recette: RecetteBeerJson; reglages: ReglagesEau } | undefined;
 }
 
 // ── Le moment d'un ajout ──────────────────────────────────────────────────────────────────────────────────────────
@@ -310,13 +312,13 @@ function OngletFermentation({ ed, surModifier }: { ed: ReturnType<typeof prepare
 }
 
 // ── L'éditeur ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export function Editeur({ recette, titre, onglet, surOnglet, surModifier, reglages, surReglages, surAjouter, surAnnuler, surEnregistrer, contexte = {}, hubeau = false, annoncer = () => {}, nouvelle = false, generalDeplie, surGeneral }: Proprietes) {
+export function Editeur({ recette, titre, onglet, surOnglet, surModifier, reglages, surReglages, surAjouter, surAnnuler, surEnregistrer, contexte = {}, hubeau = false, annoncer = () => {}, nouvelle = false, generalDeplie, surGeneral, depart }: Proprietes) {
   // « Général » : replié à l'ouverture, sauf recette nouvelle ou sans nom ; la règle se lit une fois, pour qu'un nom
   // qu'on tape ne le replie pas sous les doigts. Sans gardien au-dessus (surGeneral), l'éditeur le garde lui-même.
   const [aLOuverture] = useState(() => generalDeplieALOuverture(recette.name, nouvelle));
   const [aLaMain, setALaMain] = useState<boolean | undefined>(undefined);
   const deplie = generalDeplie ?? aLaMain ?? aLOuverture;
-  const ed = useMemo(() => preparerEditeur(recette, contexteEau(reglages, contexte)), [recette, reglages, contexte]);
+  const ed = useMemo(() => preparerEditeur(recette, contexteEau(reglages, contexte), depart?.recette, depart && contexteEau(depart.reglages, contexte)), [recette, reglages, contexte, depart?.recette, depart?.reglages]);
   const [versAlertes, setVersAlertes] = useState(false);
   useEffect(() => {
     if (versAlertes && onglet === "recette") {

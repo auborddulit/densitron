@@ -11,7 +11,7 @@ import { dureeEbullition, momentAjout } from "./ajouts.ts";
 import { analyserRecette, type Analyse, type Contexte } from "./analyse.ts";
 import { calculerRecette, REGLAGES_CALCUL, type CalculRecette } from "./calculs.ts";
 import { lireFermentescibles } from "./densites.ts";
-import { CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, LIMITES, PRODUITS_PAR_DEFAUT, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel } from "./eau.ts";
+import { ACIDES, CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, LIMITES, PRODUITS_PAR_DEFAUT, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel, type TraitementEau } from "./eau.ts";
 import type { PrelevementEau } from "./reference.ts";
 import { roueDeLEau, type Roue } from "./roue.ts";
 import type { Tri } from "./liste.ts";
@@ -121,17 +121,34 @@ export interface FicheAffichee {
   calcul: CalculRecette;
 }
 
+/** Ce qu'il faut ajouter à une eau (empâtage ou rinçage), comme une liste de courses. */
+export interface Courses { titre: string; lignes: Ligne[] }
+
 export interface EauAffichee {
   depart: { nom: string; source: string; durete: string; ions: Ions; historique?: PrelevementEau[] };
-  aAjouter: { titre: string; lignes: Ligne[] }[];
+  aAjouter: Courses[];
   ph: string;
   phJuste: boolean;
-  style: { rangee: string; plages: Ligne[]; acidifier: string; source: string };
+  /** « eau de rinçage encore trop alcaline (63 mg/L) », à la suite du pH (prototype) ; null quand elle ne l'est pas. */
+  rincageAlcalin: string | null;
+  /** « Aucun produit coché… » quand aucun sel ni acide ne l'est (prototype) ; null sinon. */
+  aucunProduit: string | null;
+  /** « Tout est dans les plages du style ✓ » quand chaque ion de l'eau traitée y est (prototype) ; null sinon. */
+  bilan: string | null;
+  /**
+   * `pour` : le style, ou « Sans style » ; `raison` : pourquoi cette rangée, à la suite de son nom (prototype) ;
+   * `deuxRangees` : la phrase d'un style que le livre range dans deux rangées (ticket n° 51), null pour les autres.
+   */
+  style: { pour: string; rangee: string; raison: string; deuxRangees: string | null; plages: Ligne[]; acidifier: string; source: string };
   verification: { ion: string; symbole: string; depart: string; traitee: string; plage: string; etat: "ok" | "limite" | "hors" }[];
   /** D'où viennent les sels : du calcul de Densitron, ou écrits dans la recette (à la main, ou par un autre logiciel). */
   origine: "calcul" | "recette";
-  /** Quand les sels écrits dans la recette ne conviennent pas à votre eau : ce que Densitron calculerait. */
-  proposition: { aAjouter: { titre: string; lignes: Ligne[] }[]; ph: string } | null;
+  /**
+   * Quand les sels écrits dans la recette ne sont plus ceux que Densitron proposerait aujourd'hui, quelle que soit leur
+   * origine, à l'arrondi affiché près (ticket n° 52) : la proposition du jour. `appuyee` : les sels écrits sortent en plus
+   * des plages du style ou du bon pH.
+   */
+  proposition: { texte: string; appuyee: boolean; aAjouter: Courses[]; ph: string } | null;
   /**
    * Ce qu'aucun sel ne corrige : un ion déjà trop haut dans votre eau (seule une dilution le ferait baisser) ; et ce
    * que le calcium minimum des réglages fait sortir de la plage du style, ou que les produits cochés n'atteignent pas.
@@ -147,6 +164,56 @@ export interface EauAffichee {
 export const SYMBOLES: Record<Ion, string> = { ca: "Ca", mg: "Mg", na: "Na", so4: "SO₄", cl: "Cl", hco3: "HCO₃" };
 
 const EBC_NUANCIER = [4, 8, 12, 18, 26, 35, 50, 70, 110];
+
+// ── Les sels, tels que l'écran les montre ─────────────────────────────────────────────────────────────────────────
+/** Ce qu'il faut ajouter à chaque eau, d'après un traitement, aux volumes du jour. */
+function coursesDe(t: TraitementEau, volumes: { eauEmpatage: number; eauRincage: number }): Courses[] {
+  const liste = (sels: Partial<Record<Sel, number>>, ml: number): Ligne[] => [
+    ...(Object.entries(sels) as [Sel, number][]).filter(([, g]) => g > 0).map(([k, g]) => ({ nom: SELS[k].nom, detail: SELS[k].formule, valeur: formaterGrammes(g) })),
+    ...(ml > 0 ? [{ nom: nomDeLAcide(t.acide, t.concentration ?? CONCENTRATIONS_PAR_DEFAUT[t.acide]), detail: "", valeur: `${formaterNombre(ml, ml < 10 ? 1 : 0)}\u00a0mL` }] : []),
+  ];
+  return [
+    { titre: `Eau d’empâtage · ${formaterLitres(volumes.eauEmpatage)}`, lignes: liste(t.empatage, t.acideEmpatage) },
+    { titre: `Eau de rinçage · ${formaterLitres(volumes.eauRincage)}`, lignes: liste(t.rincage, t.acideRincage) },
+  ];
+}
+
+/**
+ * Un traitement à l'arrondi de l'écran (`formaterGrammes`, et l'acide au dixième de millilitre sous 10 mL) : deux
+ * traitements qui s'affichent pareil donnent la même clé. Un écart qui disparaît à l'arrondi ne compte pas (ticket n° 52).
+ */
+function cleDesSels(t: TraitementEau): string {
+  const arrondi = (x: number) => (x >= 1000 ? Math.round(x / 100) * 100 : x < 10 ? Math.round(x * 10) / 10 : Math.round(x));
+  const sels = (s: Partial<Record<Sel, number>>) => (Object.entries(s) as [Sel, number][]).filter(([, g]) => g > 0).map(([k, g]) => [k, arrondi(g)] as const).sort(([a], [b]) => a.localeCompare(b));
+  const acide = (ml: number) => (ml > 0 ? [nomDeLAcide(t.acide, t.concentration ?? CONCENTRATIONS_PAR_DEFAUT[t.acide]), arrondi(ml)] : []);
+  return JSON.stringify([sels(t.empatage), acide(t.acideEmpatage), sels(t.rincage), acide(t.acideRincage)]);
+}
+
+/** La phrase de l'éditeur quand il a recalculé les sels d'une recette pour l'eau du jour (ticket n° 52). */
+export const SELS_RECALCULES = "Sels recalculés pour votre eau d’aujourd’hui : ils remplaceront ceux de la recette à l’enregistrement. Ceux d’avant :";
+
+/**
+ * Les sels écrits dans `recette` (à son ouverture dans l'éditeur), quand le calcul automatique du jour en donne
+ * d'autres, à l'arrondi affiché ; null sans sels écrits, à la main (`contexte.eauAuto` faux), ou sans écart.
+ */
+export function selsRecalcules(recette: RecetteBeerJson, contexte: Contexte): Courses[] | null {
+  if (contexte.eauAuto === false) return null;
+  const ecrite = analyserRecette(recette, { ...contexte, eauAuto: false });
+  const calculee = analyserRecette(recette, { ...contexte, eauAuto: true }).eau;
+  const v = ecrite.calcul.volumes;
+  if (!ecrite.eau || ecrite.eau.auto || !calculee || !v) return null;
+  return cleDesSels(ecrite.eau.traitement) === cleDesSels(calculee.traitement) ? null : coursesDe(ecrite.eau.traitement, v);
+}
+
+/**
+ * Comment écrire la proposition du jour dans la recette, d'après ce que propose le bouton de la fiche (`modifier` de la
+ * carte du statut) : une recette en production est figée, le recalcul passe par une nouvelle version.
+ */
+export function pourEcrireLaProposition(modifier: { libelle: string; action: "modifier" | "version" }): string {
+  return modifier.action === "version"
+    ? `La recette est en production, figée : le recalcul passe par une nouvelle version (${modifier.libelle} › Eau).`
+    : "Pour l’écrire dans la recette : Modifier, puis Enregistrer. Réglée à la main : Modifier › Eau › « Revenir au calcul automatique ».";
+}
 
 /** `analyse` : celle que l'appelant a déjà faite (l'éditeur la partage avec les points d'attention). */
 export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {}, analyse: Analyse = analyserRecette(recette, contexte)): FicheAffichee {
@@ -219,14 +286,7 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
   let eau: EauAffichee | null = null;
   if (analyse.eau && v) {
     const { depart, rangee: rg, objectif: o, traitement: t, resultat: w } = analyse.eau;
-    const liste = (sels: Partial<Record<Sel, number>>, ml: number, tt = t): Ligne[] => [
-      ...(Object.entries(sels) as [Sel, number][]).filter(([, g]) => g > 0).map(([k, g]) => ({ nom: SELS[k].nom, detail: SELS[k].formule, valeur: formaterGrammes(g) })),
-      ...(ml > 0 ? [{ nom: nomDeLAcide(tt.acide, tt.concentration ?? CONCENTRATIONS_PAR_DEFAUT[tt.acide]), detail: "", valeur: `${formaterNombre(ml, ml < 10 ? 1 : 0)}\u00a0mL` }] : []),
-    ];
-    const aAjouterDe = (tt: typeof t): { titre: string; lignes: Ligne[] }[] => [
-      { titre: `Eau d’empâtage · ${formaterLitres(v.eauEmpatage)}`, lignes: liste(tt.empatage, tt.acideEmpatage, tt) },
-      { titre: `Eau de rinçage · ${formaterLitres(v.eauRincage)}`, lignes: liste(tt.rincage, tt.acideRincage, tt) },
-    ];
+    const aAjouterDe = (tt: typeof t): Courses[] => coursesDe(tt, v);
     const dedans = (k: Ion, val: number) => val >= o.plages[k][0] - 0.5 && val <= o.plages[k][1] + 0.5;
     const proche = (k: Ion, val: number) => { const [b, h] = o.plages[k]; return val >= b - Math.max(5, b * 0.1) && val <= h + Math.max(5, h * 0.1); };
     const phJuste = w.ph !== null && w.ph >= 5.2 && w.ph <= 5.6;
@@ -245,14 +305,26 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
         ? `Le calcul s’arrête aux plafonds de « Water » (sulfates ${formaterNombre(LIMITES.so4, 0)}\u00a0mg/L, chlorures ${formaterNombre(LIMITES.cl, 0)}\u00a0mg/L), qu’il ne dépasse jamais.`
         : "Aucun sel de calcium n’est coché : cochez le gypse ou le chlorure de calcium dans Réglages › Produits pour l’eau."}`
       : null;
+    // L'alcalinité qui reste dans l'eau de rinçage, en CaCO₃ : au-delà de 50 mg/L, le rinçage tire des tanins (prototype).
+    const alcalinRincage = v.eauRincage > 0 ? (w.rincageTraitee.hco3 * 50.04) / 61.02 : 0;
+    const couleur = formaterCouleur(c.ebc, contexte.uniteCouleur);
     const sortis = (["ca", "so4", "cl"] as Ion[]).filter((k) => sansMinimum && w.empatageTraitee[k] > o.plages[k][1] + 0.5 && sansMinimum[k] <= o.plages[k][1] + 0.5);
     eau = {
       depart: { nom: depart.nom, source: depart.source, durete: dure, ions: depart.ions, ...(depart.historique?.length ? { historique: depart.historique } : {}) },
       aAjouter: aAjouterDe(t),
       ph: w.ph !== null ? formaterNombre(w.ph, 2) : "—",
       phJuste,
+      rincageAlcalin: alcalinRincage > 50 ? `eau de rinçage encore trop alcaline (${formaterNombre(alcalinRincage, 0)}\u00a0mg/L)` : null,
+      aucunProduit: [...Object.keys(SELS), ...Object.keys(ACIDES)].some((k) => produits[k as keyof typeof produits])
+        ? null : "Aucun produit coché : dites ce que vous avez dans Réglages › Produits pour l’eau.",
+      bilan: null,
       style: {
+        pour: recette.style?.name?.trim() || "Sans style",
         rangee: `${rg.fermentation === "ale" ? "Ale" : "Lager"} ${rg.force} et ${rg.couleur}`,
+        raison: rg.selon === "livre" ? ", comme le classe le livre"
+          : rg.selon === "style" ? ", d’après le milieu des plages du style"
+          : `, d’après sa densité, son amertume et sa couleur (${couleur})`,
+        deuxRangees: rg.deuxRangees ? `Le livre range ce style dans deux rangées, une claire et une foncée : le profil suit la couleur de la recette (${couleur}).` : null,
         plages: [
           { nom: "Calcium", detail: "", valeur: pl(rg.ca) },
           { nom: "Sulfates", detail: "", valeur: pl(rg.so4) },
@@ -285,10 +357,22 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
         ...(rg.selon === "recette" ? [`${recette.style?.name?.trim() ? `Le style « ${recette.style.name.trim()} » ne donne pas ses plages (densité, amertume, couleur) : l’eau` : "Sans style, l’eau"} se décide d’après les chiffres de la recette elle-même, et peut changer avec eux.`] : []),
       ],
     };
-    // Les sels écrits dans la recette ne conviennent pas à votre eau : on montre aussi ce que Densitron calculerait.
-    if (!analyse.eau.auto && (!phJuste || eau.verification.some((x) => x.etat === "hors"))) {
+    if (eau.verification.every((x) => x.etat === "ok")) eau.bilan = "Tout est dans les plages du style ✓";
+    // Les sels écrits dans la recette ne sont plus ceux du jour (ticket n° 52) : on montre aussi la proposition du jour,
+    // plus appuyée quand ces sels sortent en plus des plages du style ou du bon pH.
+    if (!analyse.eau.auto) {
       const calcule = analyserRecette(recette, { ...contexte, eauAuto: true }).eau;
-      if (calcule) eau.proposition = { aAjouter: aAjouterDe(calcule.traitement), ph: calcule.resultat.ph !== null ? formaterNombre(calcule.resultat.ph, 2) : "—" };
+      if (calcule && cleDesSels(calcule.traitement) !== cleDesSels(t)) {
+        const appuyee = !phJuste || eau.verification.some((x) => x.etat === "hors");
+        eau.proposition = {
+          texte: appuyee
+            ? `Avec votre eau, les sels de la recette sortent des plages du style${phJuste ? "" : " et du bon pH"}. Calculé pour elle :`
+            : "Les sels de la recette ne sont plus ceux que Densitron proposerait aujourd’hui, avec votre eau, vos produits et vos réglages. Calculé aujourd’hui :",
+          appuyee,
+          aAjouter: aAjouterDe(calcule.traitement),
+          ph: calcule.resultat.ph !== null ? formaterNombre(calcule.resultat.ph, 2) : "—",
+        };
+      }
     }
   }
 

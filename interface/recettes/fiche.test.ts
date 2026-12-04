@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exemple, CONTEXTE_ESSAI, EAU_ESSAI, MATERIELS_ESSAI, PILOTE } from "./essais.ts";
-import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
+import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, pourEcrireLaProposition, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
 import { choisirMateriel } from "./reference.ts";
 import { REGLAGES_PAR_DEFAUT, contexteDesReglages } from "./reglages.ts";
 import { EAUX_DE_DEPART, lireTraitement } from "./traitement.ts";
@@ -408,4 +408,116 @@ test("densité après filtration : les densités d'avant ébullition, DI et DF d
   }
   // Sans son dextrose, la West Coast IPA donnait déjà cette densité d'avant ébullition sur main.
   assert.ok(Math.abs(preparerFiche(ipa(false), CONTEXTE_ESSAI).calcul.densites.avantEbullition! - 11.949500) < 1e-6);
+});
+
+// ── Les quatre phrases du prototype, et les sels d'un autre jour (ticket n° 52) ──────────────────────────────────────
+const TOUT_DANS_LES_PLAGES = "Tout est dans les plages du style ✓";
+
+test("eau : « Tout est dans les plages du style ✓ » quand chaque ion y est, et seulement alors", () => {
+  // Eau dure : le calcium de l'Oatmeal Stout est déjà trop haut, la phrase ne vient pas.
+  const dure = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).eau!;
+  assert.ok(dure.verification.some((v) => v.etat !== "ok"));
+  assert.equal(dure.bilan, null);
+  // Eau douce, sels calculés : tout est dans les plages.
+  const douce = preparerFiche(exemple("cascade-pale-ale"), CONTEXTE_DOUX).eau!;
+  assert.ok(douce.verification.every((v) => v.etat === "ok"), douce.verification.map((v) => `${v.symbole} ${v.etat}`).join(", "));
+  assert.equal(douce.bilan, TOUT_DANS_LES_PLAGES);
+  for (const nom of NOMS) for (const contexte of [CONTEXTE_ESSAI, CONTEXTE_DOUX]) {
+    const w = preparerFiche(exemple(nom), contexte).eau!;
+    assert.equal(w.bilan, w.verification.every((v) => v.etat === "ok") ? TOUT_DANS_LES_PLAGES : null, nom);
+  }
+});
+
+test("eau : sans aucun produit coché, l'onglet Eau dit d'aller les cocher dans les Réglages", () => {
+  const phrase = "Aucun produit coché : dites ce que vous avez dans Réglages › Produits pour l’eau.";
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: {} }).eau!.aucunProduit, phrase);
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: { gypse: false, lactique: false } }).eau!.aucunProduit, phrase);
+  // Un seul produit coché, sel ou acide, suffit ; sans réglage, ceux par défaut le sont.
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: { lactique: true } }).eau!.aucunProduit, null);
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: { gypse: true } }).eau!.aucunProduit, null);
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), CONTEXTE_DOUX).eau!.aucunProduit, null);
+});
+
+test("eau : une eau de rinçage encore trop alcaline se signale, au-delà de 50 mg/L en CaCO₃", () => {
+  // Eau dure et aucun acide coché : rien ne neutralise les bicarbonates du rinçage.
+  const sansAcide = preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_ESSAI, produits: { gypse: true, chlorure: true, epsom: true, sel: true } }).eau!;
+  assert.match(sansAcide.rincageAlcalin ?? "", /^eau de rinçage encore trop alcaline \(\d+\smg\/L\)$/);
+  // L'acide coché la neutralise ; une eau douce n'en a pas besoin.
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), CONTEXTE_ESSAI).eau!.rincageAlcalin, null);
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_DOUX, produits: { gypse: true, chlorure: true } }).eau!.rincageAlcalin, null);
+});
+
+test("eau : « Ce que demande le style » dit pourquoi ce profil d'eau", () => {
+  // Un style que le livre nomme dans une seule rangée.
+  const livre = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).eau!.style;
+  assert.deepEqual([livre.pour, livre.raison, livre.deuxRangees], ["Oatmeal Stout", ", comme le classe le livre", null]);
+  // Deux rangées, une claire et une foncée : une courte phrase dit que le profil suit la couleur de la recette.
+  const stout = exemple("oatmeal-stout");
+  stout.style = { ...stout.style!, name: "American Stout", category_number: 20, style_letter: "B" };
+  const deux = preparerFiche(stout, CONTEXTE_ESSAI).eau!.style;
+  assert.equal(deux.raison, ", comme le classe le livre");
+  assert.match(deux.deuxRangees ?? "", /^Le livre range ce style dans deux rangées, une claire et une foncée : le profil suit la couleur de la recette \(\d+\sEBC\)\.$/);
+  assert.match(preparerFiche(stout, { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" }).eau!.style.deuxRangees ?? "", /\(\d+\sSRM\)\.$/);
+  // Un style que le livre ne nomme pas : le milieu de ses plages.
+  const neipa = preparerFiche(exemple("mosaic-smash-neipa"), CONTEXTE_ESSAI).eau!.style;
+  assert.deepEqual([neipa.raison, neipa.deuxRangees], [", d’après le milieu des plages du style", null]);
+  // Sans plages de style, ou sans style : les chiffres de la recette.
+  const sansStyle = exemple("cascade-pale-ale");
+  delete sansStyle.style;
+  const s = preparerFiche(sansStyle, CONTEXTE_ESSAI).eau!.style;
+  assert.equal(s.pour, "Sans style");
+  assert.match(s.raison, /^, d’après sa densité, son amertume et sa couleur \(\d+\sEBC\)$/);
+});
+
+test("eau : une recette enregistrée, puis le calcium minimum monté, signale l'écart et montre la nouvelle proposition", () => {
+  const enregistree = finaliserEau(exemple("cascade-pale-ale"), { auto: true, rapport: null }, CONTEXTE_DOUX);
+  // Les sels conviennent encore : rien n'est signalé.
+  assert.equal(preparerFiche(enregistree, CONTEXTE_DOUX).eau!.proposition, null);
+  const a100 = preparerFiche(enregistree, { ...CONTEXTE_DOUX, calciumMinimum: 100 }).eau!;
+  const p = a100.proposition!;
+  assert.ok(p, "l'écart se signale");
+  assert.equal(p.appuyee, false, "les sels d'hier restent dans les plages du style");
+  assert.match(p.texte, /^Les sels de la recette ne sont plus ceux que Densitron proposerait aujourd’hui/);
+  assert.notDeepEqual(p.aAjouter, a100.aAjouter, "la proposition du jour, à côté des sels écrits");
+  assert.deepEqual(a100.aAjouter, preparerFiche(enregistree, CONTEXTE_DOUX).eau!.aAjouter, "la fiche garde les sels écrits");
+  // Une fois enregistrée avec les réglages du jour, plus rien.
+  const recalculee = finaliserEau(enregistree, { auto: true, rapport: null }, { ...CONTEXTE_DOUX, calciumMinimum: 100 });
+  assert.equal(preparerFiche(recalculee, { ...CONTEXTE_DOUX, calciumMinimum: 100 }).eau!.proposition, null);
+});
+
+test("eau : chaque recette enregistrée avec les réglages du jour ne signale rien", () => {
+  for (const nom of NOMS) for (const contexte of [CONTEXTE_ESSAI, CONTEXTE_DOUX, { ...CONTEXTE_DOUX, calciumMinimum: 120 }]) {
+    const r = finaliserEau(exemple(nom), { auto: true, rapport: null }, contexte);
+    assert.equal(preparerFiche(r, contexte).eau!.proposition, null, nom);
+  }
+});
+
+test("eau : des sels réglés à la main ou écrits ailleurs se signalent dès qu'ils diffèrent à l'arrondi affiché", () => {
+  const enregistree = finaliserEau(exemple("cascade-pale-ale"), { auto: true, rapport: null }, CONTEXTE_DOUX);
+  const traitement = lireTraitement(enregistree)!;
+  const sel = Object.keys(traitement.empatage)[0]!;
+  const nom = preparerFiche(enregistree, CONTEXTE_DOUX).eau!.aAjouter[0]!.lignes[0]!.nom;
+  /** Le fichier, sel d'empâtage changé de `ecart` grammes, comme l'écrirait un autre logiciel. */
+  const changee = (ecart: number) => {
+    const r = structuredClone(enregistree);
+    const d = r.ingredients.miscellaneous_additions!.find((m) => m.name === nom)!;
+    d.amount = { ...d.amount, value: (d.amount as { value: number }).value + ecart } as typeof d.amount;
+    return r;
+  };
+  assert.ok(sel);
+  // 0,04 g de plus : invisible à l'arrondi affiché (le dixième de gramme), rien ne se signale.
+  assert.equal(preparerFiche(changee(0.04), CONTEXTE_DOUX).eau!.proposition, null);
+  // Un gramme de plus : l'écart se voit, la proposition s'affiche.
+  assert.ok(preparerFiche(changee(1), CONTEXTE_DOUX).eau!.proposition);
+  // Des sels qui sortent des plages du style : la remarque est plus appuyée.
+  const ipa = preparerFiche(exemple("west-coast-ipa"), CONTEXTE_ESSAI).eau!.proposition!;
+  assert.equal(ipa.appuyee, true);
+  assert.match(ipa.texte, /^Avec votre eau, les sels de la recette sortent des plages du style/);
+});
+
+test("eau : la fiche dit comment écrire la proposition, et une recette en production passe par une nouvelle version", () => {
+  assert.equal(pourEcrireLaProposition({ libelle: "Modifier", action: "modifier" }),
+    "Pour l’écrire dans la recette : Modifier, puis Enregistrer. Réglée à la main : Modifier › Eau › « Revenir au calcul automatique ».");
+  assert.equal(pourEcrireLaProposition({ libelle: "Créer la version 3", action: "version" }),
+    "La recette est en production, figée : le recalcul passe par une nouvelle version (Créer la version 3 › Eau).");
 });

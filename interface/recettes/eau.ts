@@ -168,7 +168,11 @@ const couleurDe = (srm: number): Rangee["couleur"] => (srm < 9 ? "pâle" : srm <
  * D'où vient la rangée : `livre` (le style y est nommé), `style` (le milieu des plages du style, lues dans le fichier ou
  * retrouvées par l'appli d'après le style) ou `recette` (le style n'a pas de plages : les chiffres de la recette).
  */
-export type RangeeChoisie = Rangee & { selon: "livre" | "style" | "recette" };
+export type RangeeChoisie = Rangee & {
+  selon: "livre" | "style" | "recette";
+  /** Le livre range ce style dans deux rangées, une claire et une foncée : la couleur de la recette a départagé. */
+  deuxRangees: boolean;
+};
 
 /** Le milieu des plages du style : celles du fichier, ou celles du style quand l'appli le connaît (ticket n° 51). */
 function milieuDuStyle(recette: RecetteBeerJson): { points: number | null; ibu: number | null; srm: number | null } {
@@ -193,7 +197,7 @@ export function rangeeDe(recette: RecetteBeerJson, chiffres: { di: number; ibu: 
   const nommees = code ? STYLES_DU_LIVRE[code] : undefined;
   if (nommees) {
     const couleur = couleurDe(chiffres.srm);
-    return { ...rangee(nommees.find((id) => rangee(id).couleur === couleur) ?? nommees[0]!), selon: "livre" };
+    return { ...rangee(nommees.find((id) => rangee(id).couleur === couleur) ?? nommees[0]!), selon: "livre", deuxRangees: nommees.length > 1 };
   }
   const style = milieuDuStyle(recette);
   const selon = style.points !== null && style.ibu !== null && style.srm !== null ? "style" : "recette";
@@ -207,7 +211,7 @@ export function rangeeDe(recette: RecetteBeerJson, chiffres: { di: number; ibu: 
   const id = estLager
     ? (c === "pale" ? (force === "legere" ? "lager-legere-pale" : "lager-moyenne-pale") : `lager-${force === "forte" ? "forte" : "moyenne"}-${c}`)
     : force === "moyenne" && c === "pale" ? (ibu > 35 ? "ale-moyenne-pale-amere" : "ale-moyenne-pale-douce") : `ale-${force}-${c}`;
-  return { ...rangee(id), selon };
+  return { ...rangee(id), selon, deuxRangees: false };
 }
 function platoVersPoints(g: { unit: string; value: number }): number {
   const sg = g.unit === "sg" ? g.value : 1 + g.value / (258.6 - (g.value / 258.2) * 227.1);
