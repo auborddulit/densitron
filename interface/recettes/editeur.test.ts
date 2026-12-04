@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
-import { ajouterFermentescible, ajouterHoublon, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
+import { DIVERS, FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
+import { ajouterDivers, ajouterFermentescible, ajouterHoublon, changerMomentDivers, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteDivers, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
 import { choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 import { contexteEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
@@ -145,4 +145,77 @@ test("retirer un houblon puis « Annuler » : il revient à sa place, avec ses g
   assert.deepEqual(apres.map((h) => [h.nom, h.grammes, h.alpha, h.moment]), avant.map((h) => [h.nom, h.grammes, h.alpha, h.moment]));
   // rien à retirer hors de la liste
   assert.equal(retrait(stout, "houblon", 12), null);
+});
+
+// ── Un divers tient en une ligne, comme un malt (ticket n° 32, décidé le 4 décembre 2026) ─────────────────────────────
+/** Le même divers, sans moment d'ajout. */
+const sansMoment = (i: number) => (r: ReturnType<typeof exemple>): ReturnType<typeof exemple> => {
+  const x = structuredClone(r);
+  delete x.ingredients.miscellaneous_additions![i]!.timing;
+  return x;
+};
+
+test("le petit texte d'un divers : son moment, puis son genre ; un divers sans moment le dit", () => {
+  const stout = exemple("oatmeal-stout");
+  const [mousse] = preparerEditeur(stout, CONTEXTE_ESSAI).divers;
+  assert.deepEqual(
+    { nom: mousse!.nom, texte: mousse!.texte, ouvrable: mousse!.ouvrable, quantite: mousse!.quantite, unite: mousse!.unite, moment: mousse!.moment },
+    { nom: "Irish Moss", texte: "Ébullition, 15 min · clarifiant", ouvrable: true, quantite: 5, unite: "g", moment: { etape: "ebullition", minutesAvantFin: 15 } },
+  );
+  // en fermentation, le jour de l'ajout ; au conditionnement, le moment seul
+  const ferm = changerMomentDivers(0, { etape: "fermentation", declencheur: { type: "jour", jour: 3 } })(stout);
+  assert.equal(preparerEditeur(ferm, CONTEXTE_ESSAI).divers[0]!.texte, "Fermentation, jour 3 · clarifiant");
+  assert.equal(preparerEditeur(changerMomentDivers(0, { etape: "conditionnement" })(stout), CONTEXTE_ESSAI).divers[0]!.texte, "Conditionnement · clarifiant");
+  // sans moment : la ligne s'ouvre quand même, sur « Donner un moment »
+  const sans = preparerEditeur(sansMoment(0)(stout), CONTEXTE_ESSAI).divers[0]!;
+  assert.deepEqual([sans.texte, sans.ouvrable, sans.moment], ["Sans moment · clarifiant", true, null]);
+  // le genre suit le type du divers
+  const vanille = ajouterDivers({ ...DIVERS.find((d) => d.type === "flavor")!, moment: "conditionnement" }, 10)(stout);
+  const v = preparerEditeur(vanille, CONTEXTE_ESSAI).divers.at(-1)!;
+  assert.equal(v.texte, "Conditionnement · arôme");
+});
+
+test("retirer un divers puis « Annuler » : il revient à sa place, avec sa quantité et son moment", () => {
+  const stout = ajouterDivers({ ...DIVERS.find((d) => d.type === "spice")!, moment: "fermentation" }, 12)(changerQuantiteDivers(0, 7.5)(exemple("oatmeal-stout")));
+  const avant = preparerEditeur(stout, CONTEXTE_ESSAI).divers;
+  assert.equal(avant.length, 2);
+  const r = retrait(stout, "divers", avant[0]!.indice)!;
+  assert.equal(r.annonce, "Irish Moss retiré");
+  assert.equal(r.remis, "Irish Moss remis");
+  const sans = r.retirer(stout);
+  assert.deepEqual(preparerEditeur(sans, CONTEXTE_ESSAI).divers.map((d) => d.nom), [avant[1]!.nom]);
+  assert.deepEqual(r.annuler(sans), stout);
+  const apres = preparerEditeur(r.annuler(sans), CONTEXTE_ESSAI).divers;
+  assert.deepEqual(apres.map((d) => [d.nom, d.quantite, d.unite, d.moment]), avant.map((d) => [d.nom, d.quantite, d.unite, d.moment]));
+  assert.deepEqual(apres[0]!.moment, { etape: "ebullition", minutesAvantFin: 15 });
+  assert.equal(apres[0]!.quantite, 7.5);
+  // le second divers, retiré puis remis, reprend son jour de fermentation
+  const r2 = retrait(stout, "divers", avant[1]!.indice)!;
+  assert.deepEqual(r2.annuler(r2.retirer(stout)), stout);
+  // rien à retirer hors de la liste
+  assert.equal(retrait(stout, "divers", 12), null);
+});
+
+test("« Annuler » remet aussi un divers sans moment, et suit les sels écrits de l'eau, absents de la liste", () => {
+  const stout = sansMoment(0)(exemple("oatmeal-stout"));
+  const r = retrait(stout, "divers", 0)!;
+  const remis = r.annuler(r.retirer(stout));
+  // retirer réécrit les étapes d'ébullition (comme toute modification) : le divers, lui, revient tel quel
+  assert.deepEqual(remis.ingredients.miscellaneous_additions, stout.ingredients.miscellaneous_additions);
+  assert.equal(remis.ingredients.miscellaneous_additions![0]!.timing, undefined);
+  assert.deepEqual(preparerEditeur(remis, CONTEXTE_ESSAI).divers, preparerEditeur(stout, CONTEXTE_ESSAI).divers);
+  // à la main, les sels sont des divers de la recette, absents de la liste : une ligne retire le divers de son rang dans le fichier
+  const brut = exemple("oatmeal-stout");
+  const ctx = contexteEau({ auto: false, rapport: null }, CONTEXTE_ESSAI);
+  const main = ajouterDivers({ ...DIVERS.find((d) => d.type === "spice")!, moment: "ebullition" }, 12)(passerALaMain(reglagesParDefaut(brut), CONTEXTE_ESSAI)(brut));
+  const lignes = preparerEditeur(main, ctx).divers;
+  assert.equal(lignes.length, 2);
+  const epice = lignes[1]!;
+  assert.ok(epice.indice > 1, "des sels sont écrits entre les deux divers");
+  const r2 = retrait(main, "divers", epice.indice)!;
+  assert.equal(r2.annonce, `${epice.nom} retiré`);
+  const sans = r2.retirer(main);
+  assert.deepEqual(preparerEditeur(sans, ctx).divers.map((d) => d.nom), ["Irish Moss"]);
+  assert.deepEqual(r2.annuler(sans).ingredients.miscellaneous_additions!.map((d) => d.name), main.ingredients.miscellaneous_additions!.map((d) => d.name));
+  assert.deepEqual(preparerEditeur(r2.annuler(sans), ctx).divers, lignes);
 });

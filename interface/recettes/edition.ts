@@ -196,6 +196,15 @@ export const retirerDivers = (i: number): Modification => (r) => {
   return avecMoments(x);
 };
 
+/** Remet un divers retiré à son rang, avec sa quantité et son moment (« Annuler » de l'annonce, ticket n° 32). */
+export const remettreDivers = (i: number, ajout: AjoutDivers, moment: MomentAjout | null): Modification => (r) => {
+  const x = copie(r);
+  const liste = x.ingredients.miscellaneous_additions ?? [];
+  const ou = Math.min(Math.max(i, 0), liste.length);
+  x.ingredients.miscellaneous_additions = [...liste.slice(0, ou), structuredClone(ajout), ...liste.slice(ou)];
+  return avecMoments(x, (m) => { m.divers[ou] = moment; });
+};
+
 export const changerMomentDivers = (i: number, moment: MomentAjout): Modification => (r) => avecMoments(r, (m) => { m.divers[i] = moment; });
 
 // ── Levure ────────────────────────────────────────────────────────────────────────────────────────────────────────
