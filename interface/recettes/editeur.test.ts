@@ -40,6 +40,31 @@ test("changer de moment garde ce qui vaut encore, et prend des valeurs habituell
   assert.deepEqual(choixMoments("fermentescible", { name: "Sucre blanc", type: "sugar", amount: { unit: "kg", value: 1 } } as never), ["ebullition", "fermentation", "conditionnement"]);
 });
 
+test("un sucre passé en fermentation puis ramené à « Ébullition » est à 15 minutes ; un houblon ou un divers reste à 10", () => {
+  const fermentation = momentChoisi("fermentation", { etape: "ebullition", minutesAvantFin: 15 }, "fermentescible", "sugar");
+  assert.deepEqual(momentChoisi("ebullition", fermentation, "fermentescible", "sugar"), { etape: "ebullition", minutesAvantFin: 15 });
+  // depuis le conditionnement aussi
+  assert.deepEqual(momentChoisi("ebullition", { etape: "conditionnement" }, "fermentescible", "sugar"), { etape: "ebullition", minutesAvantFin: 15 });
+  // les autres ingrédients gardent 10, les autres fermentescibles aussi
+  assert.deepEqual(momentChoisi("ebullition", { etape: "fermentation", jours: 4 }, "houblon"), { etape: "ebullition", minutesAvantFin: 10 });
+  assert.deepEqual(momentChoisi("ebullition", { etape: "fermentation" }, "divers"), { etape: "ebullition", minutesAvantFin: 10 });
+  for (const genre of ["honey", "extract", "dry extract", "fruit", "juice", "other"] as const) {
+    assert.deepEqual(momentChoisi("ebullition", fermentation, "fermentescible", genre), { etape: "ebullition", minutesAvantFin: 10 }, genre);
+  }
+  // le même moment ne change rien : un sucre à 10 minutes y reste
+  const dix = { etape: "ebullition" as const, minutesAvantFin: 10 };
+  assert.equal(momentChoisi("ebullition", dix, "fermentescible", "sugar"), dix);
+  // dans la recette : le sucre du catalogue, passé en fermentation puis ramené à l'ébullition
+  const r = ajouterFermentescible(FERMENTESCIBLES.find((f) => f.name === "Sucre blanc")!, 0.3)(exemple("oatmeal-stout"));
+  let x = r;
+  const ligne = () => preparerEditeur(x, CONTEXTE_ESSAI).fermentescibles.at(-1)!;
+  const i = x.ingredients.fermentable_additions.length - 1;
+  x = changerMomentFermentescible(i, momentChoisi("fermentation", ligne().moment, "fermentescible", ligne().genre))(x);
+  assert.equal(ligne().moment.etape, "fermentation");
+  x = changerMomentFermentescible(i, momentChoisi("ebullition", ligne().moment, "fermentescible", ligne().genre))(x);
+  assert.deepEqual(ligne().moment, { etape: "ebullition", minutesAvantFin: 15 });
+});
+
 test("avant d'ajouter, l'éditeur dit ce que l'ajout change et les alertes qu'il ferait apparaître", () => {
   const r = exemple("oatmeal-stout");
   const effet = effetAjout(r, ajouterFermentescible(FERMENTESCIBLES.find((f) => f.name === "Crystal 60L")!, 1));

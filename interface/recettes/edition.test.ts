@@ -302,6 +302,33 @@ test("un sucre saisi à la main avec le genre « sucre » va à l'ébullition, 1
   assert.deepEqual(e.fermentescibleSaisi("Malt du voisin", e.GENRE_PAR_DEFAUT, 10, 78), { name: "Malt du voisin", type: "grain", color: { unit: "EBC", value: 10 }, yield: { fine_grind: { unit: "%", value: 78 } } });
 });
 
+test("choisir « sucre » à la saisie propose 0 EBC et 100 % ; une valeur déjà modifiée à la main n'est pas remplacée", () => {
+  const depart = e.saisieDeDepart();
+  assert.equal(depart.genre, "grain");
+  assert.deepEqual([depart.ebc, depart.rendement], [10, 78]);
+  const sucre = e.saisieAvecGenre(depart, "sugar");
+  assert.deepEqual([sucre.genre, sucre.ebc, sucre.rendement], ["sugar", 0, 100]);
+  // chaque genre a ses valeurs de départ (tableau du ticket n° 82)
+  const attendu: Record<e.GenreFermentescible, [number, number]> = {
+    grain: [10, 78], other: [2, 70], sugar: [0, 100], extract: [10, 78], "dry extract": [15, 95], honey: [4, 76], fruit: [10, 10], juice: [10, 10],
+  };
+  for (const [genre, valeurs] of Object.entries(attendu) as [e.GenreFermentescible, [number, number]][]) {
+    const s = e.saisieAvecGenre(sucre, genre);
+    assert.deepEqual([s.ebc, s.rendement], valeurs, genre);
+  }
+  // une couleur modifiée à la main reste ; le rendement, pas touché, suit le genre
+  const couleur = e.saisieAvecGenre(e.saisieAvecCouleur(depart, 25), "sugar");
+  assert.deepEqual([couleur.ebc, couleur.rendement], [25, 100]);
+  // un rendement modifié à la main reste, même s'il vaut la valeur d'un autre genre ; la couleur suit le genre
+  const rendement = e.saisieAvecGenre(e.saisieAvecGenre(e.saisieAvecRendement(depart, 95), "dry extract"), "honey");
+  assert.deepEqual([rendement.ebc, rendement.rendement], [4, 95]);
+  // tout reste modifiable, et le fermentescible saisi porte ce qui est affiché
+  const fini = e.saisieAvecCouleur(e.saisieAvecRendement(sucre, 98), 3);
+  assert.deepEqual(e.fermentescibleSaisi("Sucre roux", fini.genre, fini.ebc, fini.rendement), { name: "Sucre roux", type: "sugar", color: { unit: "EBC", value: 3 }, yield: { fine_grind: { unit: "%", value: 98 } } });
+  // rien n'est modifié en place
+  assert.deepEqual([depart.genre, depart.ebc, depart.rendement], ["grain", 10, 78]);
+});
+
 test("un sucre ajouté depuis le catalogue arrive 15 minutes avant la fin de l'ébullition ; une recette existante garde son moment", () => {
   for (const nom of ["Sucre blanc", "Sucre candi brun", "Dextrose"]) {
     const r = e.ajouterFermentescible(cat(FERMENTESCIBLES, nom), 0.3)(exemple("oatmeal-stout"));

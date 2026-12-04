@@ -95,6 +95,15 @@ const MOMENT_PAR_TYPE: Record<TypeFermentescible, MomentAjout> = {
   juice: { etape: "fermentation", declencheur: { type: "jour", jour: 3 } },
 };
 
+/**
+ * Le moment habituel d'un genre, celui du catalogue, dans une ébullition de `duree` minutes : un ajout prévu plus tôt
+ * que son début y entre à son début. L'import le donne à un fermentescible sans moment (ticket n° 82).
+ */
+export function momentHabituel(genre: TypeFermentescible, duree: number): MomentAjout {
+  const m = MOMENT_PAR_TYPE[genre];
+  return m.etape === "ebullition" ? { ...m, minutesAvantFin: Math.min(m.minutesAvantFin, duree) } : structuredClone(m);
+}
+
 /** Ce qu'il faut pour ajouter un fermentescible : une entrée du catalogue, ou un fermentescible saisi à la main. */
 export type NouveauFermentescible = Pick<FermentescibleCatalogue, "name" | "type" | "color" | "yield"> & Partial<Pick<FermentescibleCatalogue, "grain_group">>;
 
@@ -116,6 +125,39 @@ export const GENRE_PAR_DEFAUT: GenreFermentescible = "grain";
 export const fermentescibleSaisi = (nom: string, genre: GenreFermentescible, ebc: number, rendement: number): NouveauFermentescible => ({
   name: nom, type: genre, color: { unit: "EBC", value: ebc }, yield: { fine_grind: { unit: "%", value: rendement } },
 });
+
+/**
+ * Les valeurs de départ d'un fermentescible saisi à la main, selon son genre (ticket n° 82) : la valeur du milieu de
+ * chaque genre au catalogue, arrondie, sauf le sucre ; le jus, absent du catalogue, prend celles du fruit.
+ */
+export const VALEURS_DE_DEPART: Record<GenreFermentescible, { ebc: number; rendement: number }> = {
+  grain: { ebc: 10, rendement: 78 },
+  other: { ebc: 2, rendement: 70 },
+  sugar: { ebc: 0, rendement: 100 },
+  extract: { ebc: 10, rendement: 78 },
+  "dry extract": { ebc: 15, rendement: 95 },
+  honey: { ebc: 4, rendement: 76 },
+  fruit: { ebc: 10, rendement: 10 },
+  juice: { ebc: 10, rendement: 10 },
+};
+
+/**
+ * La saisie à la main d'un fermentescible, en cours : son genre, sa couleur (EBC) et son rendement (%), et ce qu'on a
+ * modifié soi-même. Changer de genre remplace la couleur et le rendement par ceux du nouveau genre, sauf ceux qu'on a
+ * modifiés ; tout reste modifiable.
+ */
+export interface SaisieFermentescible { genre: GenreFermentescible; ebc: number; rendement: number; ebcAMain: boolean; rendementAMain: boolean }
+
+export const saisieDeDepart = (genre: GenreFermentescible = GENRE_PAR_DEFAUT): SaisieFermentescible =>
+  ({ genre, ...VALEURS_DE_DEPART[genre], ebcAMain: false, rendementAMain: false });
+
+export const saisieAvecGenre = (s: SaisieFermentescible, genre: GenreFermentescible): SaisieFermentescible => ({
+  ...s, genre,
+  ebc: s.ebcAMain ? s.ebc : VALEURS_DE_DEPART[genre].ebc,
+  rendement: s.rendementAMain ? s.rendement : VALEURS_DE_DEPART[genre].rendement,
+});
+export const saisieAvecCouleur = (s: SaisieFermentescible, ebc: number): SaisieFermentescible => ({ ...s, ebc, ebcAMain: true });
+export const saisieAvecRendement = (s: SaisieFermentescible, rendement: number): SaisieFermentescible => ({ ...s, rendement, rendementAMain: true });
 
 /**
  * Change le genre d'un fermentescible (ticket n° 39) : il prend le moment habituel de son nouveau genre, et les calculs

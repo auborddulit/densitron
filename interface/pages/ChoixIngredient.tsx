@@ -36,8 +36,8 @@ function entrees(quoi: QuoiAjouter): EntreeCatalogue[] {
   }
 }
 
-/** Un ingrédient saisi à la main : ce que BeerJSON garde de lui dans la recette. */
-interface Libre { nom: string; genre: e.GenreFermentescible; ebc: number; rendement: number; alpha: number; attenuation: number; typeDivers: TypeDivers }
+/** Un ingrédient saisi à la main : ce que BeerJSON garde de lui dans la recette (un fermentescible : `e.SaisieFermentescible`). */
+interface Libre extends e.SaisieFermentescible { nom: string; alpha: number; attenuation: number; typeDivers: TypeDivers }
 
 function modification(quoi: QuoiAjouter, choix: EntreeCatalogue | Libre, quantite: number): e.Modification {
   if ("entree" in choix) {
@@ -99,7 +99,7 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
         </section>
       ))}
       {q && !existe && (
-        <button type="button" className="lien" onClick={() => setChoix({ nom: recherche.trim(), genre: e.GENRE_PAR_DEFAUT, ebc: 10, rendement: 78, alpha: 8, attenuation: 78, typeDivers: "other" })}>
+        <button type="button" className="lien" onClick={() => setChoix({ nom: recherche.trim(), ...e.saisieDeDepart(), alpha: 8, attenuation: 78, typeDivers: "other" })}>
           + Créer « {recherche.trim()} »
         </button>
       )}
@@ -116,12 +116,12 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
             <div className="grille2">
               {quoi === "fermentescible" && <>
                 <label className="champ">Genre
-                  <select value={choix.genre} onChange={(ev) => setChoix({ ...choix, genre: ev.target.value as e.GenreFermentescible })}>
+                  <select value={choix.genre} onChange={(ev) => setChoix({ ...choix, ...e.saisieAvecGenre(choix, ev.target.value as e.GenreFermentescible) })}>
                     {GENRES_FERMENTESCIBLE.map((g) => <option key={g} value={g}>{LIBELLES_GENRE[g]}</option>)}
                   </select>
                 </label>
-                <ChampNombre etiquette="Couleur (EBC)" valeur={choix.ebc} decimales={0} max={3000} surValeur={(v) => setChoix({ ...choix, ebc: v })} />
-                <ChampNombre etiquette="Rendement (%)" valeur={choix.rendement} decimales={0} max={100} surValeur={(v) => setChoix({ ...choix, rendement: v })} />
+                <ChampNombre etiquette="Couleur (EBC)" valeur={choix.ebc} decimales={0} max={3000} surValeur={(v) => setChoix({ ...choix, ...e.saisieAvecCouleur(choix, v) })} />
+                <ChampNombre etiquette="Rendement (%)" valeur={choix.rendement} decimales={0} max={100} surValeur={(v) => setChoix({ ...choix, ...e.saisieAvecRendement(choix, v) })} />
               </>}
               {quoi === "houblon" && <ChampNombre etiquette="Acides alpha (%)" valeur={choix.alpha} decimales={1} max={30} surValeur={(v) => setChoix({ ...choix, alpha: v })} />}
               {quoi === "levure" && <ChampNombre etiquette="Atténuation (%)" valeur={choix.attenuation} decimales={0} min={40} max={100} surValeur={(v) => setChoix({ ...choix, attenuation: v })} />}

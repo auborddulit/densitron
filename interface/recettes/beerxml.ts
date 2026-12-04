@@ -11,7 +11,7 @@ import { isMass, toCelsius, toKilograms, toLiters, toMinutes } from "#adapters";
 import { diversEnUnitesDeLAppli } from "./unites.ts";
 import type { AjoutDivers, AjoutFermentescible, AjoutHoublon, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, etapesEbullition, momentAjout, timingDe, type MomentAjout } from "./ajouts.ts";
-import { MINUTES_DU_SUCRE } from "./edition.ts";
+import { MINUTES_DU_SUCRE, momentHabituel } from "./edition.ts";
 import { verifierAvantEnregistrement } from "./fichiers.ts";
 
 // ── Lire le XML ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -77,44 +77,65 @@ const cleDuGenre = (mot: string) => mot.normalize("NFD").replace(/\p{Diacritic}/
 /** Le genre que dit un mot (« Sucre », « EXTRAIT SEC », « Céréale ») ; null quand il manque ou ne se reconnaît pas. */
 export const genreLu = (mot: string): AjoutFermentescible["type"] | null => TYPES_FERMENTESCIBLE[cleDuGenre(mot)] ?? null;
 
-// ── Le moment d'un sucre importé ──────────────────────────────────────────────────────────────────────────────────
+// ── Le moment d'un fermentescible importé ─────────────────────────────────────────────────────────────────────────
 // Un sucre ne s'empâte pas (ticket n° 39, décidé le 4 décembre 2026). Celui que le fichier place à l'empâtage passe à
-// l'ébullition, 15 minutes avant la fin, et l'import l'annonce ; de même pour un extrait ou du miel. Un sucre sans
-// moment y va aussi, sans rien annoncer.
+// l'ébullition, 15 minutes avant la fin, et l'import l'annonce ; de même pour un extrait ou du miel. Un fermentescible
+// sans moment prend le moment habituel de son genre, celui du catalogue (`momentHabituel`), et l'import l'annonce aussi,
+// sauf pour un grain, qui reste empâté (ticket n° 82, décidé le 4 décembre 2026).
 
-const SUCRES_DEPLACES: { nom: string; pluriel: string; types: AjoutFermentescible["type"][] }[] = [
-  { nom: "sucre", pluriel: "sucres", types: ["sugar"] },
-  { nom: "extrait", pluriel: "extraits", types: ["extract", "dry extract"] },
-  { nom: "miel", pluriel: "miels", types: ["honey"] },
+/** Les genres que l'import ne fait jamais empâter : leur place hors de l'empâtage, une fois corrigée, s'annonce. */
+const SUCRES_DEPLACES: AjoutFermentescible["type"][] = ["sugar", "extract", "dry extract", "honey"];
+
+/** Les phrases des annonces, une par sorte, dans cet ordre (ticket n° 82). */
+const SORTES_DEPLACEES: { nom: string; pluriel: string; ou: string; types: AjoutFermentescible["type"][] }[] = [
+  { nom: "sucre placé", pluriel: "sucres placés", ou: "à l’ébullition", types: ["sugar"] },
+  { nom: "extrait placé", pluriel: "extraits placés", ou: "à l’ébullition", types: ["extract", "dry extract"] },
+  { nom: "miel placé", pluriel: "miels placés", ou: "à l’ébullition", types: ["honey"] },
+  { nom: "fruit placé", pluriel: "fruits placés", ou: "en fermentation", types: ["fruit"] },
+  { nom: "jus placé", pluriel: "jus placés", ou: "en fermentation", types: ["juice"] },
+  { nom: "ingrédient (flocons et autres) placé", pluriel: "ingrédients (flocons et autres) placés", ou: "à l’empâtage", types: ["other"] },
 ];
 
 /** Le moment d'un sucre importé : 15 minutes avant la fin, ou le début d'une ébullition plus courte. */
 const momentDuSucre = (duree: number): MomentAjout => ({ etape: "ebullition", minutesAvantFin: Math.min(MINUTES_DU_SUCRE, duree) });
 
-/** « 1 sucre placé à l'ébullition : Sucre candi », un signalement par sorte, qui nomme chaque ingrédient déplacé. */
+/** « 1 sucre placé à l'ébullition : Sucre candi », un signalement par sorte, qui nomme chaque ingrédient placé. */
 function signalerDeplaces(deplaces: AjoutFermentescible[]): string[] {
-  return SUCRES_DEPLACES.flatMap(({ nom, pluriel, types }) => {
+  return SORTES_DEPLACEES.flatMap(({ nom, pluriel, ou, types }) => {
     const noms = deplaces.filter((f) => types.includes(f.type)).map((f) => f.name);
-    return noms.length ? [`${noms.length} ${noms.length > 1 ? `${pluriel} placés` : `${nom} placé`} à l’ébullition : ${noms.join(", ")}`] : [];
+    return noms.length ? [`${noms.length} ${noms.length > 1 ? pluriel : nom} ${ou} : ${noms.join(", ")}`] : [];
   });
 }
 
-/** Une recette BeerJSON importée : ses sucres quittent l'empâtage, ceux qui n'ont pas de moment en reçoivent un. */
+/** Un genre que l'import connaît, autre qu'un grain : sans moment, il reçoit le sien, et l'import l'annonce. */
+const recoitSonMoment = (f: AjoutFermentescible) => f.type !== "grain" && SORTES_DEPLACEES.some((s) => s.types.includes(f.type));
+
+/**
+ * Une recette BeerJSON importée : ses sucres quittent l'empâtage, et un fermentescible sans moment reçoit celui de son
+ * genre (un grain reste tel quel : sans moment, il est empâté).
+ */
 function placerLesSucres(recette: RecetteBeerJson): { recette: RecetteBeerJson; signalements: string[] } {
   const telle = { recette, signalements: [] };
   const liste = recette?.ingredients?.fermentable_additions;
   if (!Array.isArray(liste)) return telle;
-  const aPlacer = (f: AjoutFermentescible) => !!f && typeof f === "object"
-    && (f.timing ? f.timing.use === "add_to_mash" && SUCRES_DEPLACES.some((s) => s.types.includes(f.type)) : f.type === "sugar");
-  if (!liste.some(aPlacer)) return telle;
+  const valable = (f: AjoutFermentescible) => !!f && typeof f === "object";
+  const sortDeLEmpatage = (f: AjoutFermentescible) => valable(f) && f.timing?.use === "add_to_mash" && SUCRES_DEPLACES.includes(f.type);
+  const sansMoment = (f: AjoutFermentescible) => valable(f) && !f.timing && recoitSonMoment(f);
+  if (!liste.some((f) => sortDeLEmpatage(f) || sansMoment(f))) return telle;
   try {
     const etapes = recette.boil?.boil_steps ?? [];
-    const timing = timingDe(momentDuSucre(dureeEbullition(recette)), etapes);
-    // Sans étapes d'ébullition dans le fichier, le renvoi à une étape n'a pas de sens : le moment se dit en minutes seules.
-    if (!etapes.length) delete timing.step;
+    const duree = dureeEbullition(recette);
+    const timing = (m: MomentAjout) => {
+      const t = timingDe(m, etapes);
+      // Sans étapes d'ébullition dans le fichier, le renvoi à une étape n'a pas de sens : le moment se dit en minutes seules.
+      if (!etapes.length) delete t.step;
+      return t;
+    };
+    const place = (f: AjoutFermentescible): AjoutFermentescible =>
+      sortDeLEmpatage(f) ? { ...f, timing: timing(momentDuSucre(duree)) } : sansMoment(f) ? { ...f, timing: timing(momentHabituel(f.type, duree)) } : f;
     return {
-      recette: { ...recette, ingredients: { ...recette.ingredients, fermentable_additions: liste.map((f) => (aPlacer(f) ? { ...f, timing: { ...timing } } : f)) } },
-      signalements: signalerDeplaces(liste.filter((f) => f.timing && aPlacer(f))),
+      recette: { ...recette, ingredients: { ...recette.ingredients, fermentable_additions: liste.map(place) } },
+      signalements: signalerDeplaces(liste.filter((f) => sortDeLEmpatage(f) || sansMoment(f))),
     };
   } catch {
     // Une ébullition illisible : le fichier reste tel quel, et le schéma dira ce qui ne va pas.
@@ -161,10 +182,20 @@ export function recetteDeBeerXml(r: Noeud): { recette: RecetteBeerJson; signalem
   const momentsH = houblons.map((h) => momentHoublon(texteDe(h, "USE"), nombreDe(h, "TIME") ?? 0));
   const nomsF = fermentescibles.map((f) => texteDe(f, "NAME") || "Fermentescible");
   const genresF = fermentescibles.map((f) => genreLu(texteDe(f, "TYPE")));
-  const signalements = genresF.flatMap((g, i) => (g ? [] : [`Genre inconnu pour "${nomsF[i]!}" : lu comme un grain, à vérifier`]));
-  // BeerXML ne donne pas de moment à un fermentescible, sauf « après l'ébullition » : un sucre sans moment va à
-  // l'ébullition, 15 minutes avant la fin.
-  const momentsF = fermentescibles.map((f, i): MomentAjout | null => (vrai(f, "ADD_AFTER_BOIL") ? { etape: "ebullition", minutesAvantFin: 0 } : genresF[i] === "sugar" ? momentDuSucre(duree) : null));
+  // BeerXML ne donne pas de moment à un fermentescible, sauf « après l'ébullition » : sans moment, chacun prend celui
+  // de son genre (un sucre, 15 minutes avant la fin ; du miel, à la fin), et l'import l'annonce ; un grain reste empâté.
+  const momentsF = fermentescibles.map((f, i): MomentAjout | null => {
+    const g = genresF[i];
+    if (vrai(f, "ADD_AFTER_BOIL")) return { etape: "ebullition", minutesAvantFin: 0 };
+    return g && g !== "grain" ? momentHabituel(g, duree) : null;
+  });
+  const signalements = [
+    ...genresF.flatMap((g, i) => (g ? [] : [`Genre inconnu pour "${nomsF[i]!}" : lu comme un grain, à vérifier`])),
+    ...signalerDeplaces(fermentescibles.flatMap((f, i) => {
+      const g = genresF[i];
+      return g && g !== "grain" && !vrai(f, "ADD_AFTER_BOIL") ? [{ name: nomsF[i]!, type: g } as AjoutFermentescible] : [];
+    })),
+  ];
   const momentsD = divers.map((d) => momentDivers(texteDe(d, "USE"), nombreDe(d, "TIME") ?? 0));
   const etapes = etapesEbullition(duree, [...momentsH, ...momentsD, ...momentsF.filter((m): m is MomentAjout => !!m)]);
   const paliers = enfants(enfant(enfant(r, "MASH"), "MASH_STEPS"), "MASH_STEP");

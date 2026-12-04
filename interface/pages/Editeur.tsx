@@ -63,13 +63,13 @@ function ChampDeclencheur({ declencheur, optionnel, nom, surDeclencheur }: { dec
 }
 
 /** `avant` : un champ qui précède le moment dans la ligne ouverte (le genre d'un fermentescible, ticket n° 39). */
-function ChampsMoment({ moment, quoi, nom, choix, explications, surMoment, avant }: { moment: MomentAjout; quoi: Quoi; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; surMoment: (m: MomentAjout) => void; avant?: ReactNode }) {
+function ChampsMoment({ moment, quoi, genre, nom, choix, explications, surMoment, avant }: { moment: MomentAjout; quoi: Quoi; genre?: e.GenreFermentescible; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; surMoment: (m: MomentAjout) => void; avant?: ReactNode }) {
   return (
     <div className="moment">
       {avant}
       {choix.length > 1 && (
         <label className="champ">Moment
-          <select value={moment.etape} onChange={(ev) => surMoment(momentChoisi(ev.target.value as ChoixMoment, moment, quoi))}>
+          <select value={moment.etape} onChange={(ev) => surMoment(momentChoisi(ev.target.value as ChoixMoment, moment, quoi, genre))}>
             {choix.map((c) => <option key={c} value={c}>{libelleChoix(c, quoi)}</option>)}
           </select>
         </label>
@@ -194,7 +194,7 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
                   </div>
                   {ouvert && (
                     <div id={`fermentescible-${i}`} className="sous-ligne">
-                      <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))}
+                      <ChampsMoment moment={f.moment} quoi="fermentescible" genre={f.genre} nom={f.nom} choix={f.choix} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))}
                         avant={(
                           <label className="champ">Genre
                             <select value={f.genre} onChange={(ev) => surModifier(e.changerGenreFermentescible(i, ev.target.value as e.GenreFermentescible))}>
