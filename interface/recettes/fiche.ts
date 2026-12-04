@@ -14,6 +14,7 @@ import { lireFermentescibles } from "./densites.ts";
 import { CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, IONS, LIMITES, PRODUITS_PAR_DEFAUT, SELS, calciumMinimumPermis, codeStyle, nomDeLAcide, type Ion, type Ions, type Sel } from "./eau.ts";
 import type { PrelevementEau } from "./reference.ts";
 import { roueDeLEau, type Roue } from "./roue.ts";
+import type { Tri } from "./liste.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
 import { plagesDe, styleDe } from "./styles.ts";
 import { indicesTraitement } from "./traitement.ts";
@@ -367,11 +368,23 @@ export function preparerCarte(recette: RecetteBeerJson, contexte: Contexte = {})
 /** Pour la recherche : sans majuscules ni accents. */
 export const sansAccents = (texte: string): string => texte.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function filtrerEtTrier<T extends { recette: RecetteBeerJson }>(liste: T[], recherche: string, tri: "nom" | "style"): T[] {
+/**
+ * La liste, cherchée puis triée. « Récentes » : les dernières modifiées d'abord, d'après `dateDe` (en millisecondes) ;
+ * à date égale, par nom ; une recette sans date connue (null) se range après les autres, par nom.
+ */
+export function filtrerEtTrier<T extends { recette: RecetteBeerJson }>(liste: T[], recherche: string, tri: Tri, dateDe: (x: T) => number | null = () => null): T[] {
   const q = sansAccents(recherche.trim());
   const textes = (r: RecetteBeerJson) => sansAccents([r.name, r.style?.name ?? "", ...r.ingredients.fermentable_additions.map((f) => f.name), ...(r.ingredients.hop_additions ?? []).map((h) => h.name), ...(r.ingredients.culture_additions ?? []).map((l) => l.name), ...(r.ingredients.miscellaneous_additions ?? []).map((d) => d.name)].join(" "));
   const gardes = q ? liste.filter((x) => textes(x.recette).includes(q)) : [...liste];
   const nom = (x: T) => x.recette.name, style = (x: T) => x.recette.style?.name ?? "~";
+  if (tri === "recentes") {
+    const dates = new Map(gardes.map((x) => [x, dateDe(x)]));
+    return gardes.sort((a, b) => {
+      const da = dates.get(a) ?? null, db = dates.get(b) ?? null;
+      if (da === null || db === null) return (da === null ? 1 : 0) - (db === null ? 1 : 0) || nom(a).localeCompare(nom(b), "fr");
+      return db - da || nom(a).localeCompare(nom(b), "fr");
+    });
+  }
   return gardes.sort((a, b) => (tri === "style" ? style(a).localeCompare(style(b), "fr") || nom(a).localeCompare(nom(b), "fr") : nom(a).localeCompare(nom(b), "fr")));
 }
 

@@ -42,7 +42,10 @@ import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossie
 import { creerDossier, deplacerDensitron, listerDossier } from "./nextcloud/dossiers.ts";
 import { accorder } from "./nextcloud/connexion-commune.ts";
 import { annoncesDEnregistrement, cheminDuFichier, etatDEnvoi, suiteDeLEnvoi } from "./nextcloud/envoi.ts";
-import { attendEnvoi, renommerDansLEtat, resoudreConflit, supprimerDansLEtat, synchroniser, type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro } from "./nextcloud/synchro.ts";
+import {
+  attendEnvoi, dateDeLaRecette, datesGardees, noterEnregistrement, renommerDansLEtat, resoudreConflit, supprimerDansLEtat, synchroniser,
+  type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro,
+} from "./nextcloud/synchro.ts";
 import {
   annulerConnexion, attendreConnexion, configurerPasserelle, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
   reglerLesBarres, transportAppli, type CodeErreur,
@@ -381,7 +384,9 @@ export function Application() {
     setChoixAFaire(null);
     if (!connexionRef.current) {
       // Première connexion : seules vos recettes partent ; les exemples jamais touchés quittent l'appareil.
-      ecrireEtat({ fichiers: sansExemplesIntacts(etatRef.current.fichiers, recettesExemples), suivis: {}, conflits: [] }, true);
+      // Le suivi repart de zéro ; les dates notées par l'appareil restent, pour le tri « Récentes ».
+      const vos = sansExemplesIntacts(etatRef.current.fichiers, recettesExemples);
+      ecrireEtat({ fichiers: vos, suivis: datesGardees(etatRef.current.suivis, vos), conflits: [] }, true);
     }
     garderConnexion(stockageLocal(), nette);
     void garderConnexionCommune(nette);
@@ -702,7 +707,10 @@ export function Application() {
       noms.push(fichier);
       return { fichier, statut: "brouillon" as const, recette };
     });
-    if (!ecrireEtat({ ...etatRef.current, fichiers: [...etatRef.current.fichiers, ...nouveaux] })) {
+    // Chaque recette importée est enregistrée maintenant : sa date se note à côté, jamais dans son fichier.
+    const quand = Date.now();
+    const avecElles = { ...etatRef.current, fichiers: [...etatRef.current.fichiers, ...nouveaux] };
+    if (!ecrireEtat(nouveaux.reduce((e, n) => noterEnregistrement(e, n.fichier, quand), avecElles))) {
       annoncer("L’import n’a pas pu être gardé sur cet appareil : le stockage est plein ou refusé.", true);
       return;
     }
@@ -761,12 +769,11 @@ export function Application() {
     const tous = existe
       ? e.fichiers.map((x) => (x.fichier === fichier ? { ...x, recette: finale } : x))
       : [...e.fichiers, { fichier, statut: b.statut, recette: finale }];
-    const suivi = e.suivis[fichier];
-    const suivis = suivi ? { ...e.suivis, [fichier]: { ...suivi, aEnvoyer: true } } : e.suivis;
     // Le fichier suit le nom de la recette : si le nom a changé, toute la famille est renommée, versions comprises.
     const autresBrouillons = Object.keys(brouillonsRef.current).filter((f) => f !== fichier);
     const noms = renommage(fichier, finale.name, [...tous.map((x) => x.fichier), ...autresBrouillons]);
-    const avant = { ...e, fichiers: tous, suivis };
+    // Le contenu change : la recette est à envoyer, et l'appareil note la date à côté d'elle (tri « Récentes »).
+    const avant = noterEnregistrement({ ...e, fichiers: tous }, fichier, Date.now());
     const apres = noms ? renommerDansLEtat(avant, noms) : avant;
     const nomFinal = noms?.get(fichier) ?? fichier;
     if (!ecrireEtat(apres) || !garderReglages(stockageLocal(), fichier, { eau: b.reglages })) {
@@ -821,6 +828,8 @@ export function Application() {
     enCours: indicateurDeSynchro(etatConnexion),
     surAppui: () => (ligne.vers === "conflit" && etat.conflits[0] ? aller({ ecran: "conflit", fichier: etat.conflits[0].fichier }) : aller({ ecran: "nextcloud" })),
   };
+  /** La date de chaque recette, pour le tri « Récentes » : celle de l'appareil en attente d'envoi, celle du Nextcloud ensuite. */
+  const dates = Object.fromEntries(fichiers.map((f) => [f.fichier, dateDeLaRecette(etat, f.fichier)]));
   const marques: Record<string, Badge[]> = {};
   if (connexion) {
     for (const f of fichiers) {
@@ -1013,7 +1022,7 @@ export function Application() {
   } else {
     ecran = (
       <>
-        <div className="seul-telephone"><ListeRecettes recettes={recettes} surOuvrir={ouvrir} surNouvelle={nouvelle} synchro={synchro} marques={marques} contexte={contexte} surImporter={importer} surReglages={() => aller({ ecran: "reglages" })} /></div>
+        <div className="seul-telephone"><ListeRecettes recettes={recettes} surOuvrir={ouvrir} surNouvelle={nouvelle} synchro={synchro} marques={marques} dates={dates} contexte={contexte} surImporter={importer} surReglages={() => aller({ ecran: "reglages" })} /></div>
         {/* Sur ordinateur, sans recette ouverte : l'état de la synchronisation (décidé le 3 décembre 2026). */}
         <div className="invitation seul-ordinateur">
           <h1 className="masque">Recettes</h1>
@@ -1054,7 +1063,7 @@ export function Application() {
   return (
     <div className="appli">
       <aside className="cote" aria-label="Recettes">
-        <ListeRecettes recettes={recettes} active={active} surOuvrir={ouvrir} surNouvelle={nouvelle} synchro={synchro} marques={marques} compacte contexte={contexte} surImporter={importer} surReglages={() => aller({ ecran: "reglages" })} />
+        <ListeRecettes recettes={recettes} active={active} surOuvrir={ouvrir} surNouvelle={nouvelle} synchro={synchro} marques={marques} dates={dates} compacte contexte={contexte} surImporter={importer} surReglages={() => aller({ ecran: "reglages" })} />
       </aside>
       <main className="ecran">{ecran}</main>
       <Annonce texte={annonce?.texte ?? null} alerte={annonce?.alerte ?? false} action={annonce?.action} surFermer={() => setAnnonce(null)} />

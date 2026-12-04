@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // La liste des recettes, en cartes : recherche par nom, style ou ingrédient, filtre par statut (« Afficher »), tri
-// par nom ou par style. Chaque carte porte son statut, sa version et ses points d'attention.
+// par « Récentes » (à l'ouverture), par nom ou par style. Chaque carte porte son statut, sa version et ses points d'attention.
 
 import { useMemo, useState } from "react";
 import { Fenetre } from "../composants.tsx";
@@ -11,7 +11,7 @@ import { Logo } from "../Tourbillon.tsx";
 import { Importer } from "./Importer.tsx";
 import { filtrerEtTrier, preparerCarte } from "../recettes/fiche.ts";
 import type { FichierRecette } from "../recettes/fichiers.ts";
-import { badgesCarte, filtrerParStatut, FILTRES, marqueVersion, signeDuBadge, type Badge, type Filtre } from "../recettes/liste.ts";
+import { badgesCarte, filtrerParStatut, FILTRES, marqueVersion, signeDuBadge, TRIS, type Badge, type Filtre, type Tri } from "../recettes/liste.ts";
 
 interface Proprietes {
   recettes: FichierRecette[];
@@ -25,6 +25,8 @@ interface Proprietes {
   synchro?: { texte: string; niveau: string; surAppui: () => void; /** Elle tourne : l'indicateur compact (ticket n° 56). */ enCours?: boolean };
   /** Les badges de la synchronisation, par fichier : « À envoyer », « Deux versions ». */
   marques?: Record<string, Badge[]>;
+  /** La date de modification de chaque recette, par fichier, en millisecondes : le tri « Récentes ». */
+  dates?: Record<string, number | null>;
   /** Les réglages et le matériel : chiffres, unités et alertes des cartes. */
   contexte?: Contexte;
   surImporter?: (recettes: RecetteBeerJson[]) => void;
@@ -39,15 +41,15 @@ export const IconeReglages = () => (
   </svg>
 );
 
-export function ListeRecettes({ recettes, surOuvrir, active, compacte = false, surNouvelle, synchro, marques = {}, contexte, surImporter, surReglages }: Proprietes) {
+export function ListeRecettes({ recettes, surOuvrir, active, compacte = false, surNouvelle, synchro, marques = {}, dates = {}, contexte, surImporter, surReglages }: Proprietes) {
   const [importer, setImporter] = useState(false);
   const [nouvelle, setNouvelle] = useState(false);
   const [depuis, setDepuis] = useState("");
   const [recherche, setRecherche] = useState("");
-  const [tri, setTri] = useState<"nom" | "style">("nom");
+  const [tri, setTri] = useState<Tri>(TRIS[0][0]);
   const [filtre, setFiltre] = useState<Filtre>("actives");
   const cartes = useMemo(() => new Map(recettes.map((r) => [r.fichier, { ...preparerCarte(r.recette, contexte), badges: badgesCarte(r, contexte), version: marqueVersion(r.fichier) }])), [recettes, contexte]);
-  const visibles = filtrerEtTrier(filtrerParStatut(recettes, filtre), recherche, tri);
+  const visibles = filtrerEtTrier(filtrerParStatut(recettes, filtre), recherche, tri, (r) => dates[r.fichier] ?? null);
 
   return (
     <section className="liste">
@@ -79,9 +81,9 @@ export function ListeRecettes({ recettes, surOuvrir, active, compacte = false, s
         </select>
       </label>
       <div className="pastilles" role="group" aria-label="Trier">
-        {(["nom", "style"] as const).map((t) => (
+        {TRIS.map(([t, texte]) => (
           <button key={t} type="button" className="pastille" aria-pressed={tri === t} onClick={() => setTri(t)}>
-            {t === "nom" ? "Nom" : "Style"}
+            {texte}
           </button>
         ))}
         {surImporter && <button type="button" className="pastille a-droite" onClick={() => setImporter(true)}>Importer</button>}
