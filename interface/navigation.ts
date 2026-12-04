@@ -25,6 +25,8 @@ export type Adresse =
   /** Un matériel, par son chemin (« materiel/salle.beerjson ») ; null pour un nouveau. */
   | { ecran: "materiel"; chemin: string | null }
   | { ecran: "conflit"; fichier: string }
+  /** Comparer une version d'une recette avec une autre de ses versions (ticket n° 6). */
+  | { ecran: "comparer"; fichier: string }
   | { ecran: "recette"; fichier: string; onglet: Onglet }
   | { ecran: "editer"; fichier: string; onglet: Onglet }
   | { ecran: "ajouter"; fichier: string; onglet: Onglet; quoi: QuoiAjouter };
@@ -44,6 +46,7 @@ export function lireAdresse(etat: unknown): Adresse {
   }
   if (!a || typeof a.fichier !== "string") return LISTE;
   if (a.ecran === "conflit") return { ecran: "conflit", fichier: a.fichier };
+  if (a.ecran === "comparer") return { ecran: "comparer", fichier: a.fichier };
   const onglet = ONGLETS.some(([k]) => k === a.onglet) ? (a.onglet as Onglet) : "recette";
   if (a.ecran === "recette" || a.ecran === "editer") return { ecran: a.ecran, fichier: a.fichier, onglet };
   if (a.ecran === "ajouter" && QUOI_AJOUTER.includes(a.quoi as QuoiAjouter)) return { ecran: "ajouter", fichier: a.fichier, onglet, quoi: a.quoi as QuoiAjouter };

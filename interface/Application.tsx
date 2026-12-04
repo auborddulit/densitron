@@ -46,6 +46,8 @@ import {
 } from "./nextcloud/transport.ts";
 import { ChoixIngredient } from "./pages/ChoixIngredient.tsx";
 import { Conflit } from "./pages/Conflit.tsx";
+import { ComparerVersions } from "./pages/ComparerVersions.tsx";
+import { peutComparer, versionsDeLaFamille, versionsParDefaut } from "./recettes/versions.ts";
 import { Nextcloud } from "./pages/Nextcloud.tsx";
 import { Editeur } from "./pages/Editeur.tsx";
 import { FicheRecette } from "./pages/FicheRecette.tsx";
@@ -866,6 +868,22 @@ export function Application() {
         surChoisir={(choix) => { void choisirVersion(conflitOuvert.copie, choix); }}
       />
     );
+  } else if (adresse.ecran === "comparer" && fichierDe(adresse.fichier) && versionsParDefaut(adresse.fichier, fichiers)) {
+    const ouverteIci = fichierDe(adresse.fichier)!;
+    ecran = (
+      <ComparerVersions
+        key={adresse.fichier}
+        nom={ouverteIci.recette.name}
+        versions={versionsDeLaFamille(adresse.fichier, fichiers)}
+        depart={versionsParDefaut(adresse.fichier, fichiers)!}
+        versionDe={(f) => {
+          // Chaque version avec son contexte : les réglages, et son goût visé, gardé à côté du fichier.
+          const x = fichierDe(f);
+          return x ? { recette: x.recette, version: versionDe(x.fichier), contexte: contexteEau(reglagesDe(x.fichier, x.recette), contexte) } : null;
+        }}
+        surRetour={retourOuListe}
+      />
+    );
   } else if (edite && adresse.ecran === "editer") {
     ecran = (
       <Editeur
@@ -924,6 +942,7 @@ export function Application() {
             surDupliquer={() => nouvelle(ouverte.fichier)}
             surEchelle={(v) => echelle(ouverte.fichier, v)}
             surSupprimer={() => supprimer(ouverte.fichier)}
+            surComparer={peutComparer(ouverte.fichier, fichiers) ? () => aller({ ecran: "comparer", fichier: ouverte.fichier }) : undefined}
             annoncer={annoncer}
           />
         }
@@ -957,7 +976,7 @@ export function Application() {
       </>
     );
   }
-  const active = ouverte?.fichier ?? (edite && "fichier" in adresse ? adresse.fichier : undefined);
+  const active = ouverte?.fichier ?? (edite && "fichier" in adresse ? adresse.fichier : adresse.ecran === "comparer" ? adresse.fichier : undefined);
 
   return (
     <div className="appli">

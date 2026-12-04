@@ -72,3 +72,11 @@ test("« À propos » a son adresse : on y entre par les réglages, et le retour
   assert.deepEqual(lireAdresse({ ecran: "a-propos" }), { ecran: "a-propos" });
   assert.equal(maniereDAller({ ecran: "reglages" }, { ecran: "a-propos" }), "ajouter");
 });
+
+test("comparer les versions d'une recette est un écran : y aller ajoute une entrée, que le retour quitte", () => {
+  const fiche = { ecran: "recette" as const, fichier: "stout-v3.beerjson", onglet: "recette" as const };
+  const comparer = { ecran: "comparer" as const, fichier: "stout-v3.beerjson" };
+  assert.equal(maniereDAller(fiche, comparer), "ajouter");
+  assert.deepEqual(lireAdresse(comparer), comparer);
+  assert.deepEqual(lireAdresse({ ecran: "comparer" }), LISTE);
+});
