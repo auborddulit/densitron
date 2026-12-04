@@ -34,9 +34,9 @@ L'APK Android ne se construit pas sur un poste de développement : GitHub le con
 
 ## Les règles du code
 
-- **Le français** pour le code métier, les commentaires, les titres des tests, les messages de commit et la documentation. Le moteur (`moteur/`) garde son anglais, pour rester comparable à Werb.
+- **Le français** pour le code métier, les commentaires, les titres des tests, les messages de commit et la documentation. Le moteur (`moteur/`) reste en anglais, comme le code repris de Werb ; ses essais neufs et sa documentation sont en français.
 - **Un en-tête de licence** en tête de chaque fichier de code neuf : `// SPDX-License-Identifier: AGPL-3.0-or-later`.
-- **Le moteur se modifie le moins possible.** Tout changement s'y note dans `moteur/LISEZMOI.md`, et se propose à Werb.
+- **Le moteur évolue de son côté.** Densitron ne reprend plus les versions de Werb. Modifier le moteur demande l'accord de l'administrateur, dans le ticket, et chaque modification se note d'une ligne dans `moteur/LISEZMOI.md`. Proposer une correction à Werb se fait au cas par cas, sans obligation.
 - **Le moins de bibliothèques possible.** Chaque ajout se justifie dans le tableau du `README.md` (rôle, licence compatible avec l'AGPL), en version figée, et se nomme dans l'écran « À propos » (`interface/a-propos.ts`, avec tout ce qui est repris d'un autre projet : auteur et licence ; un essai compare la liste à `package.json` et à `Cargo.toml`).
 - **Un fichier recette est du BeerJSON valide**, et rien d'autre : le schéma refuse tout champ inconnu, et le logiciel de brassage importe le fichier tel quel. Ce qui est propre à Densitron se garde à côté.
 - **Les écrans ne calculent pas.** Ce qu'un écran affiche se prépare dans `interface/recettes/`, sans React ni réseau, et se teste là.
