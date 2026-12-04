@@ -22,6 +22,12 @@
 //
 // L'état local se lit et s'écrit par un « magasin », à chaque étape : une modification faite pendant la
 // synchronisation n'est pas perdue, et un fichier modifié entre son envoi et la réponse reste « à envoyer ».
+//
+// La date d'une recette, pour le tri « Récentes » (ticket n° 72), se garde dans le suivi, jamais dans le fichier :
+// celle de l'appareil à chaque enregistrement (`enregistree`), celle du Nextcloud (`getlastmodified`) pour la version
+// vue là-bas (`distant.modifie`). La liste la demande pour chaque fichier ; après un envoi, elle se relit (la réponse
+// d'un PUT ne la porte pas). Un déplacement (statut, nom du fichier) n'est pas un changement de contenu : la date
+// d'avant reste, même si le serveur la change.
 
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import {
@@ -37,10 +43,13 @@ export interface Suivi {
   /**
    * Le dossier (statut) et l'ETag de la dernière version vue sur le Nextcloud ; null si le fichier n'y est pas encore.
    * `nom` : le nom du fichier là-bas, quand la recette a été renommée ici et que le renommage n'est pas encore envoyé.
+   * `modifie` : la date de modification de cette version sur le Nextcloud, en millisecondes, quand elle est connue.
    */
-  distant: { statut: Statut; etag: string | null; nom?: string } | null;
+  distant: { statut: Statut; etag: string | null; nom?: string; modifie?: number } | null;
   /** Des modifications faites sur l'appareil attendent d'être envoyées. */
   aEnvoyer: boolean;
+  /** La date du dernier enregistrement du contenu sur cet appareil, en millisecondes (son horloge). */
+  enregistree?: number;
   /**
    * Disparue du Nextcloud en masse (`retraitEnMasse`) : gardée sur l'appareil tant que l'utilisateur n'a pas choisi de
    * la retirer ou de la renvoyer, même si elle finit seule dans ce cas. La marque tombe si le fichier reparaît là-bas.
@@ -103,6 +112,36 @@ export function retraitEnMasse(disparues: number, suivies: number, dossierAbsent
 
 export const suiviDe = (e: EtatSynchro, fichier: string): Suivi => e.suivis[fichier] ?? { distant: null, aEnvoyer: true };
 
+/**
+ * La date de modification d'une recette, en millisecondes : celle de l'appareil tant que son contenu attend d'être
+ * envoyé, celle du Nextcloud ensuite, pour que deux appareils synchronisés trient pareil. Changer de statut ou de nom
+ * de fichier n'y touche pas. null quand aucune date n'est connue (recette d'avant ce suivi, jamais synchronisée).
+ */
+export function dateDeLaRecette(e: EtatSynchro, fichier: string): number | null {
+  const s = e.suivis[fichier];
+  if (!s) return null;
+  const ici = s.enregistree ?? null, labas = s.distant?.modifie ?? null;
+  return s.aEnvoyer || !s.distant ? ici ?? labas : labas ?? ici;
+}
+
+/** Le contenu d'une recette vient d'être enregistré sur l'appareil : elle est à envoyer, et sa date est notée. */
+export function noterEnregistrement(e: EtatSynchro, fichier: string, quand: number): EtatSynchro {
+  return { ...e, suivis: { ...e.suivis, [fichier]: { ...(e.suivis[fichier] ?? { distant: null }), aEnvoyer: true, enregistree: quand } } };
+}
+
+/**
+ * À la première connexion, le suivi repart de zéro ; seules restent les dates notées par l'appareil, pour les fichiers
+ * gardés : la liste ne se mélange pas, et chaque recette prendra la date du Nextcloud une fois envoyée.
+ */
+export function datesGardees(suivis: Record<string, Suivi>, fichiers: { fichier: string }[]): Record<string, Suivi> {
+  const gardes: Record<string, Suivi> = {};
+  for (const { fichier } of fichiers) {
+    const quand = suivis[fichier]?.enregistree;
+    if (quand !== undefined) gardes[fichier] = { distant: null, aEnvoyer: true, enregistree: quand };
+  }
+  return gardes;
+}
+
 /** Le nom du fichier sur le Nextcloud : l'ancien, tant qu'un renommage fait ici n'est pas envoyé. */
 const nomLabas = (s: Suivi, fichier: string): string => s.distant?.nom ?? fichier;
 
@@ -160,6 +199,34 @@ function controler(r: ReponseDav, attendus: number[], quoi: string): void {
 }
 
 const etagDe = (r: ReponseDav) => etagNet(enTete(r, "etag") ?? enTete(r, "oc-etag"));
+const PROFONDEUR_0: [string, string][] = [["Depth", "0"], ["Content-Type", "application/xml; charset=utf-8"]];
+
+/** Ce que la liste dit d'un fichier du Nextcloud. `modifie` manque quand la version n'a pas été vue dans la liste. */
+interface Distant { statut: Statut; etag: string | null; modifie?: number | null }
+/** La date de la liste, si elle est bien celle de la version qu'on garde (même ETag) ; rien sinon. */
+const dateSi = (d: Distant, etag: string | null): { modifie?: number } => (d.modifie != null && etag === d.etag ? { modifie: d.modifie } : {});
+/** La date de l'appareil reste dans le suivi d'un fichier envoyé : elle sert tant que celle du Nextcloud n'est pas lue. */
+const dateIci = (s: Suivi | undefined): { enregistree?: number } => (s?.enregistree !== undefined ? { enregistree: s.enregistree } : {});
+
+/**
+ * Après un envoi, relit la date du fichier sur le Nextcloud (la réponse d'un PUT ne la porte pas) et la note dans le
+ * suivi, si la version là-bas est bien celle qu'on vient d'envoyer. Sans réponse lisible, la date de l'appareil reste,
+ * et la liste de la synchronisation suivante donnera celle du Nextcloud.
+ */
+async function noterDateLabas(t: Transport, m: Magasin, nom: string, cheminDistant: string, etag: string | null): Promise<void> {
+  const p = await t.requete({ methode: "PROPFIND", chemin: cheminDistant, enTetes: PROFONDEUR_0, corps: CORPS_PROPFIND });
+  if (p.statut !== 207) return;
+  const nomLabas = cheminDistant.slice(cheminDistant.lastIndexOf("/") + 1);
+  const x = lireEntrees(p.corps).find((y) => y.nom === nomLabas);
+  if (!x || x.modifie === null || (etag !== null && x.etag !== etag)) return;
+  const date = x.modifie;
+  m.modifier((e) => {
+    const s = e.suivis[nom];
+    return s?.distant && s.distant.etag === etag ? avecSuivi(e, nom, { ...s, distant: { ...s.distant, modifie: date } }) : e;
+  });
+}
+/** Le suivi d'un fichier dont une nouvelle version vient de partir : la date de la version d'avant ne vaut plus. */
+const sansDate = ({ modifie: _avant, ...d }: NonNullable<Suivi["distant"]>): NonNullable<Suivi["distant"]> => d;
 const avecFichier = (e: EtatSynchro, nom: string, f: (x: FichierRecette) => FichierRecette): EtatSynchro => ({ ...e, fichiers: e.fichiers.map((x) => (x.fichier === nom ? f(x) : x)) });
 const avecSuivi = (e: EtatSynchro, nom: string, s: Suivi): EtatSynchro => ({ ...e, suivis: { ...e.suivis, [nom]: s } });
 
@@ -182,9 +249,9 @@ async function creerDossiers(t: Transport, o: OptionsSynchro, statut: Statut): P
   }
 }
 
-/** Liste les quatre dossiers : les fichiers recettes et les copies de conflit, avec leur statut et leur ETag. */
+/** Liste les quatre dossiers : les fichiers recettes et les copies de conflit, avec leur statut, leur ETag et leur date. */
 async function lister(t: Transport, o: OptionsSynchro) {
-  const fichiers = new Map<string, { statut: Statut; etag: string | null }>();
+  const fichiers = new Map<string, Distant>();
   const copies = new Map<string, { statut: Statut; etag: string | null; fichier: string; appareil: string; date: string }>();
   /** Les dossiers de statut qui n'existaient pas (ou plus) sur le Nextcloud. */
   const absents = new Set<Statut>();
@@ -201,7 +268,7 @@ async function lister(t: Transport, o: OptionsSynchro) {
       if (x.dossier || !x.nom.endsWith(".beerjson")) continue;
       const c = lireCopieDeConflit(x.nom);
       if (c) copies.set(x.nom, { statut, etag: x.etag, ...c });
-      else if (!fichiers.has(x.nom)) fichiers.set(x.nom, { statut, etag: x.etag });
+      else if (!fichiers.has(x.nom)) fichiers.set(x.nom, { statut, etag: x.etag, modifie: x.modifie });
     }
   }
   return { fichiers, copies, absents };
@@ -220,7 +287,7 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
   const { fichiers: distants, copies, absents } = await lister(t, o);
 
   /** Enregistre la version de l'appareil en copie de conflit, à côté du fichier, et prend celle du Nextcloud. */
-  const diverger = async (nom: string, d: { statut: Statut; etag: string | null }, recu: { texte: string; recette: RecetteBeerJson | null; etag: string | null }, labas = nom) => {
+  const diverger = async (nom: string, d: Distant, recu: { texte: string; recette: RecetteBeerJson | null; etag: string | null }, labas = nom) => {
     const ici = m.lire().fichiers.find((x) => x.fichier === nom);
     if (!ici) return;
     if (!recu.recette) {
@@ -237,7 +304,7 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     const etagCopie = etagDe(r);
     copies.set(copie, { statut: d.statut, etag: etagCopie, fichier: nom, appareil: o.appareil, date: o.aujourdhui });
     m.modifier((e) => ({
-      ...avecSuivi(avecFichier(e, nom, (x) => ({ ...x, statut: d.statut, recette: recu.recette! })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...(labas !== nom ? { nom: labas } : {}) }, aEnvoyer: false }),
+      ...avecSuivi(avecFichier(e, nom, (x) => ({ ...x, statut: d.statut, recette: recu.recette! })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...(labas !== nom ? { nom: labas } : {}), ...dateSi(d, recu.etag ?? d.etag) }, aEnvoyer: false }),
       conflits: [...e.conflits, { fichier: nom, copie, statut: d.statut, recette: ici.recette, etag: etagCopie, appareil: o.appareil, date: o.aujourdhui }],
     }));
     rapport.conflits++;
@@ -263,9 +330,10 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     const etag = etagDe(r);
     m.modifier((e) => {
       const ici = e.fichiers.find((x) => x.fichier === nom);
-      return avecSuivi(e, nom, { distant: { statut: f.statut, etag }, aEnvoyer: !!ici && texteDuFichier(ici.recette) !== texte });
+      return avecSuivi(e, nom, { distant: { statut: f.statut, etag }, aEnvoyer: !!ici && texteDuFichier(ici.recette) !== texte, ...dateIci(e.suivis[nom]) });
     });
     rapport.envoyees++;
+    await noterDateLabas(t, m, nom, chemin(o, f.statut, nom), etag);
   };
 
   /** Envoie les modifications d'un fichier que le Nextcloud a, dans la version que l'appareil connaît. */
@@ -298,9 +366,10 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     const nouvelEtag = etagDe(r);
     m.modifier((x) => {
       const ici = x.fichiers.find((y) => y.fichier === nom);
-      return avecSuivi(x, nom, { distant: { ...suiviDe(x, nom).distant!, etag: nouvelEtag }, aEnvoyer: !!ici && texteDuFichier(ici.recette) !== texte });
+      return avecSuivi(x, nom, { distant: { ...sansDate(suiviDe(x, nom).distant!), etag: nouvelEtag }, aEnvoyer: !!ici && texteDuFichier(ici.recette) !== texte, ...dateIci(x.suivis[nom]) });
     });
     rapport.envoyees++;
+    await noterDateLabas(t, m, nom, chemin(o, s.distant.statut, labas), nouvelEtag);
   };
 
   /** Déplace le fichier dans le dossier de son nouveau statut, ou sous son nouveau nom, sans le recréer (MOVE). */
@@ -321,10 +390,15 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
     }
     if (r.statut === 412 || r.statut === 404) return; // il a changé, bougé, ou le nom est pris là-bas : la prochaine synchronisation verra
     controler(r, [201, 204], "de déplacer une recette");
-    // L'ETag peut changer avec le déplacement : on relit celui du fichier arrivé.
-    const p = await t.requete({ methode: "PROPFIND", chemin: chemin(o, vers, nom), enTetes: [["Depth", "0"], ["Content-Type", "application/xml; charset=utf-8"]], corps: CORPS_PROPFIND });
-    const etag = p.statut === 207 ? (lireEntrees(p.corps).find((x) => x.nom === nom)?.etag ?? s.distant.etag) : s.distant.etag;
-    m.modifier((x) => avecSuivi(x, nom, { ...suiviDe(x, nom), distant: { statut: vers, etag } }));
+    // L'ETag peut changer avec le déplacement : on relit celui du fichier arrivé. Sa date aussi, mais un déplacement
+    // n'est pas un changement de contenu : la date d'avant reste ; celle du fichier arrivé ne sert que s'il n'en avait pas.
+    const p = await t.requete({ methode: "PROPFIND", chemin: chemin(o, vers, nom), enTetes: PROFONDEUR_0, corps: CORPS_PROPFIND });
+    const arrive = p.statut === 207 ? lireEntrees(p.corps).find((x) => x.nom === nom) : undefined;
+    const etag = arrive?.etag ?? s.distant.etag;
+    m.modifier((x) => {
+      const date = suiviDe(x, nom).distant?.modifie ?? arrive?.modifie;
+      return avecSuivi(x, nom, { ...suiviDe(x, nom), distant: { statut: vers, etag, ...(date != null ? { modifie: date } : {}) } });
+    });
     rapport.envoyees++;
   };
 
@@ -367,7 +441,7 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
       else {
         // Un fichier du même nom est déjà là-bas : si c'est le même texte, il suffit de le noter.
         const recu = await lire(t, chemin(o, d.statut, nom));
-        if (recu && recu.texte === texteDuFichier(f.recette)) m.modifier((x) => avecSuivi(avecFichier(x, nom, (y) => ({ ...y, statut: d.statut })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag }, aEnvoyer: false }));
+        if (recu && recu.texte === texteDuFichier(f.recette)) m.modifier((x) => avecSuivi(avecFichier(x, nom, (y) => ({ ...y, statut: d.statut })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...dateSi(d, recu.etag ?? d.etag) }, aEnvoyer: false }));
         else if (recu) await diverger(nom, d, recu);
       }
       await deplacer(nom);
@@ -401,7 +475,10 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
       } else {
         // On prend la version du Nextcloud ; un changement de statut fait ici est gardé, et envoyé ensuite.
         const deplaceIci = ici.statut !== s.distant.statut;
-        m.modifier((x) => avecSuivi(avecFichier(x, nom, (y) => ({ ...y, recette: recu.recette!, statut: deplaceIci ? y.statut : d.statut })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...(labas !== nom ? { nom: labas } : {}) }, aEnvoyer: false }));
+        // Un nouvel ETag pour le même texte que la version déjà vue n'est pas un changement de contenu : la date reste.
+        const avant = memeTexte && !s.aEnvoyer ? s.distant.modifie : undefined;
+        const date = avant !== undefined ? { modifie: avant } : dateSi(d, recu.etag ?? d.etag);
+        m.modifier((x) => avecSuivi(avecFichier(x, nom, (y) => ({ ...y, recette: recu.recette!, statut: deplaceIci ? y.statut : d.statut })), nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...(labas !== nom ? { nom: labas } : {}), ...date }, aEnvoyer: false }));
         if (!memeTexte) rapport.recues++;
       }
     } else {
@@ -412,6 +489,13 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
       } else if (d.statut !== s.distant.statut) {
         m.modifier((x) => avecSuivi(x, nom, { ...s, distant: { ...s.distant!, statut: d.statut } }));
       }
+      // Sa date, si l'appareil ne l'avait pas encore, se note ; celle qu'il avait reste (un déplacement a pu la
+      // changer là-bas, sans que le contenu change).
+      const date = d.modifie;
+      if (date != null) m.modifier((x) => {
+        const c = x.suivis[nom];
+        return c?.distant && c.distant.modifie === undefined ? avecSuivi(x, nom, { ...c, distant: { ...c.distant, modifie: date } }) : x;
+      });
       if (s.aEnvoyer) await envoyer(nom);
     }
     await deplacer(nom);
@@ -427,7 +511,7 @@ export async function synchroniser(t: Transport, m: Magasin, o: OptionsSynchro):
       rapport.illisibles.push(nom);
       continue;
     }
-    m.modifier((x) => avecSuivi({ ...x, fichiers: [...x.fichiers, { fichier: nom, statut: d.statut, recette: recu.recette! }] }, nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag }, aEnvoyer: false }));
+    m.modifier((x) => avecSuivi({ ...x, fichiers: [...x.fichiers, { fichier: nom, statut: d.statut, recette: recu.recette! }] }, nom, { distant: { statut: d.statut, etag: recu.etag ?? d.etag, ...dateSi(d, recu.etag ?? d.etag) }, aEnvoyer: false }));
     rapport.recues++;
   }
 
@@ -469,7 +553,9 @@ export async function resoudreConflit(t: Transport, m: Magasin, o: OptionsSynchr
     if (r.statut === 412) throw new ErreurNextcloud("serveur", "La recette a encore changé sur le Nextcloud : synchronisez, puis choisissez de nouveau.");
     controler(r, [200, 201, 204], "d’enregistrer la version choisie");
     const etag = etagDe(r);
-    m.modifier((x) => avecSuivi(avecFichier(x, c.fichier, (y) => ({ ...y, recette: c.recette })), c.fichier, { distant: { ...s.distant!, statut, etag }, aEnvoyer: false }));
+    m.modifier((x) => avecSuivi(avecFichier(x, c.fichier, (y) => ({ ...y, recette: c.recette })), c.fichier, { distant: { ...sansDate(s.distant!), statut, etag }, aEnvoyer: false }));
+    // La version choisie est un nouveau contenu sur le Nextcloud : sa date se relit.
+    await noterDateLabas(t, m, c.fichier, chemin(o, statut, nomLabas(s, c.fichier)), etag);
   } else if (choix === "les-deux") {
     const recette = { ...c.recette, name: `${c.recette.name} (${c.appareil})` };
     const nom = nouveauFichier(recette.name, m.lire().fichiers.map((x) => x.fichier));
@@ -478,6 +564,7 @@ export async function resoudreConflit(t: Transport, m: Magasin, o: OptionsSynchr
     controler(r, [201], "d’enregistrer la seconde recette");
     const etag = etagDe(r);
     m.modifier((x) => avecSuivi({ ...x, fichiers: [...x.fichiers, { fichier: nom, statut: c.statut, recette }] }, nom, { distant: { statut: c.statut, etag }, aEnvoyer: false }));
+    await noterDateLabas(t, m, nom, chemin(o, c.statut, nom), etag);
   }
   await supprimerCopie();
   m.modifier((x) => ({ ...x, conflits: x.conflits.filter((y) => y.copie !== copie) }));

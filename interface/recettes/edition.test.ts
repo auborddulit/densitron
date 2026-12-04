@@ -229,6 +229,93 @@ test("chaque levure du catalogue, une fois choisie, donne un fichier qui passe l
   }
 });
 
+// ── Ticket n° 39 : le genre d'un fermentescible ───────────────────────────────────────────────────────────────────
+const calculs = (r: RecetteBeerJson) => analyserRecette(r, CONTEXTE_ESSAI).calcul;
+const momentsF = (r: RecetteBeerJson) => r.ingredients.fermentable_additions.map((f) => momentAjout(r, f.timing, { grain: f.type === "grain" }));
+
+test("passer un ingrédient de « grain » à « sucre » le retire de l'eau d'empâtage et du rendement, et lui donne le moment d'un sucre", () => {
+  const stout = exemple("oatmeal-stout");
+  const i = stout.ingredients.fermentable_additions.length;
+  // un sucre lu comme un grain (import d'un genre inconnu, ou saisie d'avant ce ticket) : empâté
+  const grain = e.ajouterFermentescible(e.fermentescibleSaisi("Sucre candi", "grain", 2, 100), 0.5)(stout);
+  assert.deepEqual(momentsF(grain)[i], { etape: "empatage" });
+  const avant = calculs(stout), enGrain = calculs(grain);
+  assert.equal(Math.round((enGrain.volumes!.grainKg - avant.volumes!.grainKg) * 1000), 500, "en grain, il compte dans la maische");
+  const sucre = e.changerGenreFermentescible(i, "sugar")(grain);
+  valide(sucre, "grain devenu sucre");
+  assert.notEqual(sucre, grain);
+  const f = sucre.ingredients.fermentable_additions[i]!;
+  assert.equal(f.type, "sugar");
+  assert.deepEqual(momentsF(sucre)[i], { etape: "ebullition", minutesAvantFin: 15 });
+  assert.equal(f.timing?.use, "add_to_boil");
+  const enSucre = calculs(sucre);
+  // l'eau d'empâtage et la maische redeviennent celles de la recette sans lui
+  assert.equal(enSucre.volumes!.grainKg, avant.volumes!.grainKg);
+  assert.equal(enSucre.volumes!.eauEmpatage, avant.volumes!.eauEmpatage);
+  assert.ok(enGrain.volumes!.eauEmpatage > avant.volumes!.eauEmpatage);
+  // il ne passe plus par le rendement de la cuve : tout son extrait compte, la DI monte
+  assert.ok(enSucre.densites.di > enGrain.densites.di, `${enSucre.densites.di} > ${enGrain.densites.di}`);
+  // et la densité à viser après filtration ne le compte plus
+  assert.equal(enSucre.densites.avantEbullition, avant.densites.avantEbullition);
+  // revenir à « grain » le remet à l'empâtage
+  assert.deepEqual(momentsF(e.changerGenreFermentescible(i, "grain")(sucre))[i], { etape: "empatage" });
+  // le même genre ne change rien, pas même le moment qu'on avait choisi
+  const tard = e.changerMomentFermentescible(i, { etape: "ebullition", minutesAvantFin: 5 })(sucre);
+  assert.deepEqual(momentsF(e.changerGenreFermentescible(i, "sugar")(tard))[i], { etape: "ebullition", minutesAvantFin: 5 });
+});
+
+test("changer de genre donne le moment habituel de chaque genre, dans un fichier valide ; un grain qui ne l'est plus perd son groupe de grain", () => {
+  const stout = exemple("oatmeal-stout");
+  const attendus: [e.GenreFermentescible, unknown][] = [
+    ["other", { etape: "empatage" }],
+    ["sugar", { etape: "ebullition", minutesAvantFin: 15 }],
+    ["extract", { etape: "ebullition", minutesAvantFin: 60 }],
+    ["dry extract", { etape: "ebullition", minutesAvantFin: 60 }],
+    ["honey", { etape: "ebullition", minutesAvantFin: 0 }],
+    ["fruit", { etape: "fermentation", declencheur: { type: "jour", jour: 3 } }],
+    ["juice", { etape: "fermentation", declencheur: { type: "jour", jour: 3 } }],
+    ["grain", { etape: "empatage" }],
+  ];
+  let r = e.ajouterFermentescible(cat(FERMENTESCIBLES, "Crystal 60L"), 0.2)(stout);
+  const i = r.ingredients.fermentable_additions.length - 1;
+  assert.equal((r.ingredients.fermentable_additions[i] as { grain_group?: string }).grain_group, "caramel");
+  for (const [genre, moment] of attendus) {
+    r = e.changerGenreFermentescible(i, genre)(r);
+    valide(r, genre);
+    assert.equal(r.ingredients.fermentable_additions[i]!.type, genre);
+    assert.deepEqual(momentsF(r)[i], moment, genre);
+    if (genre !== "grain") assert.equal("grain_group" in r.ingredients.fermentable_additions[i]!, false, genre);
+  }
+  // les autres ingrédients n'ont pas bougé
+  assert.deepEqual(r.ingredients.fermentable_additions.slice(0, i), stout.ingredients.fermentable_additions.map((f) => ({ ...f, timing: { use: "add_to_mash" } })));
+});
+
+test("un sucre saisi à la main avec le genre « sucre » va à l'ébullition, 15 minutes avant la fin ; sans rien choisir, c'est un grain", () => {
+  const stout = exemple("oatmeal-stout");
+  const i = stout.ingredients.fermentable_additions.length;
+  const r = e.ajouterFermentescible(e.fermentescibleSaisi("Sucre du placard", "sugar", 0, 100), 0.3)(stout);
+  valide(r, "sucre saisi à la main");
+  assert.equal(r.ingredients.fermentable_additions[i]!.type, "sugar");
+  assert.deepEqual(momentsF(r)[i], { etape: "ebullition", minutesAvantFin: 15 });
+  assert.equal(calculs(r).volumes!.grainKg, calculs(stout).volumes!.grainKg);
+  assert.equal(e.GENRE_PAR_DEFAUT, "grain");
+  assert.deepEqual(e.fermentescibleSaisi("Malt du voisin", e.GENRE_PAR_DEFAUT, 10, 78), { name: "Malt du voisin", type: "grain", color: { unit: "EBC", value: 10 }, yield: { fine_grind: { unit: "%", value: 78 } } });
+});
+
+test("un sucre ajouté depuis le catalogue arrive 15 minutes avant la fin de l'ébullition ; une recette existante garde son moment", () => {
+  for (const nom of ["Sucre blanc", "Sucre candi brun", "Dextrose"]) {
+    const r = e.ajouterFermentescible(cat(FERMENTESCIBLES, nom), 0.3)(exemple("oatmeal-stout"));
+    assert.deepEqual(momentsF(r).at(-1), { etape: "ebullition", minutesAvantFin: 15 }, nom);
+  }
+  // une recette enregistrée avec son sucre à 10 minutes : modifier autre chose, ou ajouter un autre sucre, ne le déplace pas
+  const ipa = exemple("west-coast-ipa");
+  const k = ipa.ingredients.fermentable_additions.findIndex((f) => f.type === "sugar");
+  ipa.ingredients.fermentable_additions[k]!.timing = { use: "add_to_boil", time: { unit: "min", value: 10 } };
+  const apres = appliquer(ipa, e.changerNom("IPA du dimanche"), e.changerVolume(22), e.ajouterHoublon(cat(HOUBLONS, "Citra"), 20), e.ajouterFermentescible(cat(FERMENTESCIBLES, "Sucre blanc"), 0.2));
+  assert.deepEqual(momentsF(apres)[k], { etape: "ebullition", minutesAvantFin: 10 });
+  assert.deepEqual(momentsF(apres).at(-1), { etape: "ebullition", minutesAvantFin: 15 });
+});
+
 test("le style choisi s'écrit avec ses plages du BJCP, et le fichier reste valide au schéma (ticket n° 51)", () => {
   const r = e.changerStyle("21C")(e.recetteVide());
   assert.deepEqual(r.style, {

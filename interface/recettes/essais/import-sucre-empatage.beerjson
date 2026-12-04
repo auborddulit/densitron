@@ -1,0 +1,35 @@
+{
+  "beerjson": {
+    "version": 1,
+    "recipes": [
+      {
+        "name": "Blonde forte des Essais",
+        "type": "all grain",
+        "author": "Camille",
+        "batch_size": { "unit": "l", "value": 20 },
+        "efficiency": { "brewhouse": { "unit": "%", "value": 72 } },
+        "ingredients": {
+          "fermentable_additions": [
+            { "name": "Pilsner", "type": "grain", "yield": { "fine_grind": { "unit": "%", "value": 80 } }, "color": { "unit": "EBC", "value": 3 }, "amount": { "unit": "kg", "value": 5 }, "timing": { "use": "add_to_mash" } },
+            { "name": "Sucre candi", "type": "sugar", "yield": { "fine_grind": { "unit": "%", "value": 95 } }, "color": { "unit": "EBC", "value": 2 }, "amount": { "unit": "kg", "value": 0.5 }, "timing": { "use": "add_to_mash" } },
+            { "name": "Extrait clair", "type": "extract", "yield": { "fine_grind": { "unit": "%", "value": 78 } }, "color": { "unit": "EBC", "value": 8 }, "amount": { "unit": "kg", "value": 0.4 }, "timing": { "use": "add_to_mash" } },
+            { "name": "Miel du rucher", "type": "honey", "yield": { "fine_grind": { "unit": "%", "value": 75 } }, "color": { "unit": "EBC", "value": 3 }, "amount": { "unit": "kg", "value": 0.3 }, "timing": { "use": "add_to_mash" } },
+            { "name": "Dextrose", "type": "sugar", "yield": { "fine_grind": { "unit": "%", "value": 100 } }, "color": { "unit": "EBC", "value": 0 }, "amount": { "unit": "kg", "value": 0.2 } },
+            { "name": "Sucre de garde", "type": "sugar", "yield": { "fine_grind": { "unit": "%", "value": 100 } }, "color": { "unit": "EBC", "value": 0 }, "amount": { "unit": "kg", "value": 0.1 }, "timing": { "use": "add_to_fermentation", "time": { "unit": "day", "value": 3 } } }
+          ],
+          "hop_additions": [
+            { "name": "Saaz", "alpha_acid": { "unit": "%", "value": 3.5 }, "amount": { "unit": "g", "value": 40 }, "timing": { "use": "add_to_boil", "time": { "unit": "min", "value": 60 } } }
+          ]
+        },
+        "mash": {
+          "name": "Empâtage",
+          "grain_temperature": { "unit": "C", "value": 18 },
+          "mash_steps": [
+            { "name": "Saccharification", "type": "infusion", "step_temperature": { "unit": "C", "value": 65 }, "step_time": { "unit": "min", "value": 60 }, "water_grain_ratio": { "unit": "l/kg", "value": 3 } }
+          ]
+        },
+        "boil": { "boil_time": { "unit": "min", "value": 60 } }
+      }
+    ]
+  }
+}

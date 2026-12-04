@@ -101,7 +101,7 @@ Tout est dans le stockage local de la page (`localStorage`), sous ces clés :
 | Clé | Contenu | Module |
 | --- | --- | --- |
 | `densitron.fichiers.v1` | Toutes les recettes : chemin → texte du fichier | `recettes/depot.ts` |
-| `densitron.synchro.v1` | Ce que l'appareil sait du Nextcloud : ETags, conflits, suppressions en attente | `recettes/depot.ts` |
+| `densitron.synchro.v1` | Ce que l'appareil sait du Nextcloud : ETags, conflits, suppressions en attente ; et la date de modification de chaque recette (celle de l'appareil, celle du Nextcloud), pour le tri « Récentes » | `recettes/depot.ts` |
 | `densitron.documents.v1` | Le matériel et les réglages, avec leur suivi | `recettes/depot.ts` |
 | `densitron.reglages-recettes.v1` | Par recette : traitement de l'eau automatique ou à la main, goût voulu | `recettes/depot.ts` |
 | `densitron.connexion.v1` | Adresse, compte et dossier du Nextcloud, jamais le mot de passe | `recettes/depot.ts` |
@@ -122,7 +122,7 @@ Sur l'ordinateur, la fenêtre de l'appli et l'onglet du navigateur ont chacun le
 
 ### Un import
 
-`lireImport` (`beerxml.ts`) reçoit le texte d'un fichier et rend des recettes BeerJSON, une par fichier à créer. Un format nouveau s'y reconnaît et s'y convertit ; `pages/Importer.tsx` n'a qu'à accepter son extension dans le choix du fichier.
+`lireImport` (`beerxml.ts`) reçoit le texte d'un fichier et rend des recettes BeerJSON, une par fichier à créer. Un format nouveau s'y reconnaît et s'y convertit ; `pages/Importer.tsx` n'a qu'à accepter son extension dans le choix du fichier. Ce que l'import devine ou corrige (un genre inconnu, un sucre sorti de l'empâtage) se rend à côté de la recette, dans `Importee.signalements` : chaque signalement nomme l'ingrédient, s'affiche sous la recette et passe dans l'annonce de l'import (`annonceDesSignalements`).
 
 ### Un autre mode de synchronisation
 

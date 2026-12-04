@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// La lecture d'une réponse PROPFIND (« multistatus » WebDAV) : le nom, la nature (dossier ou fichier) et l'ETag de
-// chaque entrée d'un dossier. Lu par expressions régulières, sans analyseur XML : la réponse est simple, et l'interface
+// La lecture d'une réponse PROPFIND (« multistatus » WebDAV) : le nom, la nature (dossier ou fichier), l'ETag et la
+// date de modification de chaque entrée d'un dossier. Lu par expressions régulières, sans analyseur XML : la réponse est simple, et l'interface
 // comme les essais (Node) la lisent de la même façon. Le préfixe des balises (d:, D:, aucun) est indifférent.
 
 import { etagNet } from "./transport.ts";
 
-export interface EntreeDav { nom: string; dossier: boolean; etag: string | null }
+export interface EntreeDav {
+  nom: string; dossier: boolean; etag: string | null;
+  /** La date de modification sur le Nextcloud (`getlastmodified`), en millisecondes ; null si elle manque ou ne se lit pas. */
+  modifie: number | null;
+}
 
 const balise = (nom: string) => new RegExp(`<(?:[\\w.-]+:)?${nom}\\b[^>]*>([\\s\\S]*?)</(?:[\\w.-]+:)?${nom}>`, "g");
 const premiere = (texte: string, nom: string): string | null => balise(nom).exec(texte)?.[1] ?? null;
+/** Une date HTTP (« Fri, 04 Dec 2026 12:00:00 GMT ») en millisecondes ; null si elle ne se lit pas. */
+function dateHttp(texte: string | null): number | null {
+  const t = texte?.trim();
+  if (!t || !/^[A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(t)) return null;
+  const ms = Date.parse(t);
+  return Number.isFinite(ms) ? ms : null;
+}
 const entites = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n))).replace(/&amp;/g, "&");
 
 /** Toutes les entrées d'une réponse, avec leur chemin décodé. */
@@ -32,6 +43,7 @@ export function lireEntrees(xml: string): (EntreeDav & { chemin: string })[] {
       nom: chemin.slice(chemin.lastIndexOf("/") + 1),
       dossier: /<(?:[\w.-]+:)?collection\b/.test(typeRessource),
       etag: etagNet(entites(premiere(trouvees, "getetag") ?? "").trim() || null),
+      modifie: dateHttp(premiere(trouvees, "getlastmodified")),
     });
   }
   return entrees;
@@ -43,9 +55,9 @@ export function lireEntrees(xml: string): (EntreeDav & { chemin: string })[] {
  */
 export function lireDossier(xml: string, dossier: string): EntreeDav[] {
   const fin = `/${dossier.replace(/^\/+|\/+$/g, "")}`;
-  return lireEntrees(xml).filter((x) => !x.chemin.endsWith(fin)).map(({ nom, dossier: d, etag }) => ({ nom, dossier: d, etag }));
+  return lireEntrees(xml).filter((x) => !x.chemin.endsWith(fin)).map(({ nom, dossier: d, etag, modifie }) => ({ nom, dossier: d, etag, modifie }));
 }
 
-/** Le corps d'une requête PROPFIND : l'ETag et la nature de chaque entrée, rien d'autre. */
+/** Le corps d'une requête PROPFIND : l'ETag, la date de modification et la nature de chaque entrée, rien d'autre. */
 export const CORPS_PROPFIND = `<?xml version="1.0" encoding="utf-8"?>
-<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>`;
+<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:getlastmodified/><d:resourcetype/></d:prop></d:propfind>`;

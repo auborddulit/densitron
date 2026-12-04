@@ -41,7 +41,7 @@ test("première synchronisation : les dossiers sont créés et chaque fichier pa
   assert.equal(nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)?.contenu, texteDuFichier(exemple("oatmeal-stout")));
   assert.ok(nc.fichiers.has(`${R}/production/west-coast-ipa-4f20-v3.beerjson`));
   assert.ok(nc.journal.filter((l) => l.startsWith("PUT")).length === 2);
-  assert.deepEqual(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"], { distant: { statut: "test", etag: nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)!.etag }, aEnvoyer: false });
+  assert.deepEqual(m.etat.suivis["oatmeal-stout-91bc-v2.beerjson"], { distant: { statut: "test", etag: nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)!.etag, modifie: nc.fichiers.get(`${R}/essais/oatmeal-stout-91bc-v2.beerjson`)!.modifie }, aEnvoyer: false });
   assert.ok(!m.etat.fichiers.some((f) => attendEnvoi(m.etat, f)), "plus rien à envoyer");
   // La suivante ne fait que lister les quatre dossiers.
   nc.journal = [];

@@ -5,9 +5,10 @@ import { test } from "node:test";
 import { toGrams } from "#adapters";
 import { analyserRecette } from "./analyse.ts";
 import { momentAjout } from "./ajouts.ts";
-import { beerxmlDe, lireImport, lireXml } from "./beerxml.ts";
+import type { RecetteBeerJson } from "./beerjson.ts";
+import { annonceDesSignalements, beerxmlDe, genreLu, lireImport, lireXml } from "./beerxml.ts";
 import { exemple, CONTEXTE_ESSAI } from "./essais.ts";
-import { texteDuFichier } from "./fichiers.ts";
+import { texteDuFichier, verifierAvantEnregistrement } from "./fichiers.ts";
 
 const xml = readFileSync(new URL("./essais/import-brewtarget.xml", import.meta.url), "utf8");
 
@@ -65,4 +66,103 @@ test("BeerJSON : un divers importé à 2 cuillères à café arrive en millilitr
   const [lue] = lireImport(JSON.stringify({ beerjson: { version: 1, recipes: [r] } }));
   assert.equal(lue!.erreur, null);
   assert.deepEqual(lue!.recette.ingredients.miscellaneous_additions!.map((d) => d.amount), [{ unit: "ml", value: 9.9 }, { unit: "g", value: 28.3 }]);
+});
+
+// ── Ticket n° 39 : le genre et le moment d'un sucre importé ───────────────────────────────────────────────────────
+const lire = (nom: string) => readFileSync(new URL(`./essais/${nom}`, import.meta.url), "utf8");
+const fermentescibles = (r: RecetteBeerJson) => r.ingredients.fermentable_additions.map((f) => [f.name, f.type, momentAjout(r, f.timing, { grain: f.type === "grain" })]);
+
+test("BeerXML : le genre se lit en français, sans souci des majuscules ni des accents", () => {
+  const [lue] = lireImport(lire("import-sucres.xml"));
+  assert.equal(lue!.erreur, null);
+  assert.deepEqual(lue!.recette.ingredients.fermentable_additions.slice(0, 4).map((f) => [f.name, f.type]), [
+    ["Pilsner", "grain"], ["Sucre blanc", "sugar"], ["Extrait clair", "extract"], ["Extrait en poudre", "dry extract"],
+  ]);
+  for (const [mot, genre] of [["Céréale", "grain"], ["cereale", "grain"], ["Sucre", "sugar"], ["Extrait", "extract"], ["EXTRAIT SEC", "dry extract"], ["Grain", "grain"], ["Sugar", "sugar"], ["Extract", "extract"], ["Dry Extract", "dry extract"], ["Adjunct", "other"], ["Miel", "honey"]] as const) {
+    assert.equal(genreLu(mot), genre, mot);
+  }
+  assert.equal(genreLu("Candi"), null);
+  assert.equal(genreLu(""), null);
+});
+
+test("BeerXML : un genre absent ou inconnu reste un grain, et l'import le signale en nommant l'ingrédient", () => {
+  const [lue] = lireImport(lire("import-sucres.xml"));
+  const r = lue!.recette;
+  assert.deepEqual(fermentescibles(r).slice(5), [["Sucre candi", "grain", { etape: "empatage" }], ["Flocons du placard", "grain", { etape: "empatage" }]]);
+  assert.deepEqual(lue!.signalements, [
+    "Genre inconnu pour \"Sucre candi\" : lu comme un grain, à vérifier",
+    "Genre inconnu pour \"Flocons du placard\" : lu comme un grain, à vérifier",
+  ]);
+  // un fichier sans rien à signaler ne signale rien
+  assert.deepEqual(lireImport(xml).map((x) => x.signalements), [[], []]);
+});
+
+test("BeerXML : un sucre sans moment va à l'ébullition, 15 minutes avant la fin, et ne compte pas dans l'eau d'empâtage", () => {
+  const [lue] = lireImport(lire("import-sucres.xml"));
+  const r = lue!.recette;
+  const m = Object.fromEntries(fermentescibles(r).map(([nom, , moment]) => [nom, moment]));
+  assert.deepEqual(m["Sucre blanc"], { etape: "ebullition", minutesAvantFin: 15 });
+  // celui que le fichier met après l'ébullition garde son moment ; un extrait sans moment reste au début de l'ébullition
+  assert.deepEqual(m["Sucre de fin"], { etape: "ebullition", minutesAvantFin: 0 });
+  assert.deepEqual(m["Extrait clair"], { etape: "ebullition", minutesAvantFin: 60 });
+  assert.deepEqual(r.ingredients.fermentable_additions[1]!.timing, { use: "add_to_boil", step: 1, time: { unit: "min", value: 15 }, duration: { unit: "min", value: 15 } });
+  // l'eau d'empâtage ne compte que les grains : Pilsner, et les deux ingrédients lus comme des grains faute de genre
+  assert.equal(analyserRecette(r, CONTEXTE_ESSAI).calcul.volumes!.grainKg, 5.8);
+  // une ébullition plus courte que 15 minutes : le sucre entre à son début
+  const courte = lireImport(lire("import-sucres.xml").replace("<BOIL_TIME>60</BOIL_TIME>", "<BOIL_TIME>10</BOIL_TIME>").replace("<TIME>60</TIME>", "<TIME>10</TIME>"))[0]!.recette;
+  assert.deepEqual(fermentescibles(courte)[1], ["Sucre blanc", "sugar", { etape: "ebullition", minutesAvantFin: 10 }]);
+});
+
+test("BeerJSON : un sucre, un extrait ou du miel que le fichier place à l'empâtage passent à l'ébullition, 15 minutes avant la fin, et l'import l'annonce", () => {
+  const [lue] = lireImport(lire("import-sucre-empatage.beerjson"));
+  assert.equal(lue!.erreur, null);
+  const r = lue!.recette;
+  const quinze = { etape: "ebullition", minutesAvantFin: 15 };
+  assert.deepEqual(fermentescibles(r), [
+    ["Pilsner", "grain", { etape: "empatage" }],
+    ["Sucre candi", "sugar", quinze],
+    ["Extrait clair", "extract", quinze],
+    ["Miel du rucher", "honey", quinze],
+    // sans moment : à l'ébullition, 15 minutes avant la fin, sans rien annoncer
+    ["Dextrose", "sugar", quinze],
+    // un moment qui n'est pas l'empâtage se garde
+    ["Sucre de garde", "sugar", { etape: "fermentation", declencheur: { type: "jour", jour: 3 } }],
+  ]);
+  assert.deepEqual(lue!.signalements, [
+    "1 sucre placé à l’ébullition : Sucre candi",
+    "1 extrait placé à l’ébullition : Extrait clair",
+    "1 miel placé à l’ébullition : Miel du rucher",
+  ]);
+  assert.equal(analyserRecette(r, CONTEXTE_ESSAI).calcul.volumes!.grainKg, 5);
+  // deux sucres : un seul signalement, qui les nomme tous les deux
+  const deux = JSON.parse(lire("import-sucre-empatage.beerjson")) as { beerjson: { recipes: RecetteBeerJson[] } };
+  deux.beerjson.recipes[0]!.ingredients.fermentable_additions[4]!.timing = { use: "add_to_mash" };
+  assert.equal(lireImport(JSON.stringify(deux))[0]!.signalements[0], "2 sucres placés à l’ébullition : Sucre candi, Dextrose");
+});
+
+test("import : le fichier BeerJSON enregistré porte le genre et le moment corrigés, et reste valide au schéma", () => {
+  for (const nom of ["import-sucres.xml", "import-sucre-empatage.beerjson"]) {
+    const [lue] = lireImport(lire(nom));
+    assert.equal(verifierAvantEnregistrement(lue!.recette).valide, true, nom);
+    const relue = (JSON.parse(texteDuFichier(lue!.recette)) as { beerjson: { recipes: RecetteBeerJson[] } }).beerjson.recipes[0]!;
+    const sucre = relue.ingredients.fermentable_additions.find((f) => f.name === (nom.endsWith(".xml") ? "Sucre blanc" : "Sucre candi"))!;
+    assert.equal(sucre.type, "sugar", nom);
+    assert.equal(sucre.timing?.use, "add_to_boil", nom);
+    assert.deepEqual(sucre.timing?.time, { unit: "min", value: 15 }, nom);
+    assert.ok(!texteDuFichier(lue!.recette).includes("add_to_whirlpool"));
+  }
+});
+
+test("import : chaque signalement nomme l'ingrédient, et l'annonce de l'import les porte tous", () => {
+  const [xmlLue] = lireImport(lire("import-sucres.xml"));
+  const [jsonLue] = lireImport(lire("import-sucre-empatage.beerjson"));
+  for (const s of xmlLue!.signalements) assert.match(s, /"(Sucre candi|Flocons du placard)"/);
+  for (const s of jsonLue!.signalements) assert.match(s, / : (Sucre candi|Extrait clair|Miel du rucher)$/);
+  // une seule recette : ses signalements, en phrases
+  assert.equal(annonceDesSignalements([jsonLue!]), "1 sucre placé à l’ébullition : Sucre candi. 1 extrait placé à l’ébullition : Extrait clair. 1 miel placé à l’ébullition : Miel du rucher.");
+  // plusieurs recettes : chaque signalement dit sa recette
+  assert.equal(annonceDesSignalements([xmlLue!, { recette: jsonLue!.recette, signalements: [jsonLue!.signalements[0]!] }]),
+    "« Triple des Essais » : Genre inconnu pour \"Sucre candi\" : lu comme un grain, à vérifier. « Triple des Essais » : Genre inconnu pour \"Flocons du placard\" : lu comme un grain, à vérifier. « Blonde forte des Essais » : 1 sucre placé à l’ébullition : Sucre candi.");
+  // rien à signaler : rien à annoncer
+  assert.equal(annonceDesSignalements(lireImport(xml)), "");
 });

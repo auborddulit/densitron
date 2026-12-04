@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Ce que la liste des recettes ajoute aux cartes : le filtre « Afficher » par statut, et les badges de chaque carte
-// (statut, points d'attention, hors style), comme dans le prototype.
+// Ce que la liste des recettes ajoute aux cartes : le filtre « Afficher » par statut, les boutons de tri, et les
+// badges de chaque carte (statut, points d'attention, hors style), comme dans le prototype.
 
 import { pointsDAttention } from "./alertes.ts";
 import type { Contexte } from "./analyse.ts";
@@ -17,6 +17,17 @@ export const FILTRES = [
   ["toutes", "Toutes"],
 ] as const;
 export type Filtre = (typeof FILTRES)[number][0];
+
+/**
+ * Les boutons de tri, dans l'ordre du prototype. Le premier, « Récentes », est le tri d'ouverture de la liste : les
+ * dernières modifiées d'abord (ticket n° 72). Le tri lui-même est dans `filtrerEtTrier` (fiche.ts).
+ */
+export const TRIS = [
+  ["recentes", "Récentes"],
+  ["nom", "Nom"],
+  ["style", "Style"],
+] as const;
+export type Tri = (typeof TRIS)[number][0];
 
 /** Les recettes que le filtre garde ; par défaut, tout sauf les archives. */
 export function filtrerParStatut<T extends { statut: Statut }>(liste: T[], filtre: Filtre): T[] {

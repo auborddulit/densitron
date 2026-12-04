@@ -79,10 +79,15 @@ export const changerRendement = (pourcent: number): Modification => (r) => {
 export const changerEbullition = (minutes: number): Modification => (r) => avecMoments(r, () => {}, Math.round(minutes));
 
 // ── Fermentescibles ───────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * Le moment habituel de chaque genre. Un sucre s'ajoute 15 minutes avant la fin de l'ébullition, partout : choisi dans
+ * le catalogue, saisi à la main, importé (`MINUTES_DU_SUCRE`, ticket n° 39). Une recette déjà enregistrée garde le sien.
+ */
+export const MINUTES_DU_SUCRE = 15;
 const MOMENT_PAR_TYPE: Record<TypeFermentescible, MomentAjout> = {
   grain: { etape: "empatage" },
   other: { etape: "empatage" },
-  sugar: { etape: "ebullition", minutesAvantFin: 10 },
+  sugar: { etape: "ebullition", minutesAvantFin: MINUTES_DU_SUCRE },
   extract: { etape: "ebullition", minutesAvantFin: 60 },
   "dry extract": { etape: "ebullition", minutesAvantFin: 60 },
   honey: { etape: "ebullition", minutesAvantFin: 0 },
@@ -101,6 +106,29 @@ export const ajouterFermentescible = (f: NouveauFermentescible, kg: number): Mod
   const x = copie(r);
   x.ingredients.fermentable_additions = [...x.ingredients.fermentable_additions, ajout];
   return avecMoments(x, (m) => { m.fermentescibles[m.fermentescibles.length - 1] = MOMENT_PAR_TYPE[f.type]; });
+};
+
+/** Le genre d'un fermentescible : son `type` BeerJSON. Une saisie à la main part d'un grain. */
+export type GenreFermentescible = TypeFermentescible;
+export const GENRE_PAR_DEFAUT: GenreFermentescible = "grain";
+
+/** Un fermentescible saisi à la main : son nom, son genre, sa couleur (EBC) et son rendement (%). */
+export const fermentescibleSaisi = (nom: string, genre: GenreFermentescible, ebc: number, rendement: number): NouveauFermentescible => ({
+  name: nom, type: genre, color: { unit: "EBC", value: ebc }, yield: { fine_grind: { unit: "%", value: rendement } },
+});
+
+/**
+ * Change le genre d'un fermentescible (ticket n° 39) : il prend le moment habituel de son nouveau genre, et les calculs
+ * suivent (seuls les grains et les « flocons et autres » passent par l'empâtage et son rendement). Le groupe de grain
+ * (`grain_group`) ne vaut que pour un grain : il s'en va avec lui. Le même genre ne change rien.
+ */
+export const changerGenreFermentescible = (i: number, genre: GenreFermentescible): Modification => (r) => {
+  const x = copie(r);
+  const f = x.ingredients.fermentable_additions[i];
+  if (!f || f.type === genre) return x;
+  f.type = genre;
+  if (genre !== "grain") delete (f as { grain_group?: unknown }).grain_group;
+  return avecMoments(x, (m) => { m.fermentescibles[i] = MOMENT_PAR_TYPE[genre]; });
 };
 
 export const changerQuantiteFermentescible = (i: number, kg: number): Modification => (r) => {

@@ -6,14 +6,14 @@
 // 4 décembre 2026 (tickets n° 31 et 32).
 // Tout ce qui s'affiche vient de `recettes/editeur.ts` ; chaque saisie appelle une modification d'`edition.ts`.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChampNombre, ListeAlertes, type Annoncer } from "../composants.tsx";
 import { ONGLETS, type Onglet, type QuoiAjouter } from "../navigation.ts";
 import type { Declencheur, MomentAjout } from "../recettes/ajouts.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import * as e from "../recettes/edition.ts";
 import {
-  LIBELLES_DECLENCHEUR, choixMoments, declencheurChoisi, fleche, generalDeplieALOuverture, libelleChoix, momentChoisi, preparerEditeur, retrait,
+  GENRES_FERMENTESCIBLE, LIBELLES_DECLENCHEUR, LIBELLES_GENRE, choixMoments, declencheurChoisi, fleche, generalDeplieALOuverture, libelleChoix, momentChoisi, preparerEditeur, retrait,
   type ChoixDeclencheur, type ChoixMoment, type EditeurAffiche, type Quoi,
 } from "../recettes/editeur.ts";
 import type { Contexte } from "../recettes/analyse.ts";
@@ -62,9 +62,11 @@ function ChampDeclencheur({ declencheur, optionnel, nom, surDeclencheur }: { dec
   );
 }
 
-function ChampsMoment({ moment, quoi, nom, choix, explications, surMoment }: { moment: MomentAjout; quoi: Quoi; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; surMoment: (m: MomentAjout) => void }) {
+/** `avant` : un champ qui précède le moment dans la ligne ouverte (le genre d'un fermentescible, ticket n° 39). */
+function ChampsMoment({ moment, quoi, nom, choix, explications, surMoment, avant }: { moment: MomentAjout; quoi: Quoi; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; surMoment: (m: MomentAjout) => void; avant?: ReactNode }) {
   return (
     <div className="moment">
+      {avant}
       {choix.length > 1 && (
         <label className="champ">Moment
           <select value={moment.etape} onChange={(ev) => surMoment(momentChoisi(ev.target.value as ChoixMoment, moment, quoi))}>
@@ -184,17 +186,22 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
               return (
                 <li key={i} className={`ligne-ing${ouvert ? " ouvert" : ""}`}>
                   <div className="tete">
-                    {f.ouvrable ? (
-                      <button type="button" className="ouvrir-ligne" aria-expanded={ouvert} aria-controls={`fermentescible-${i}`} onClick={() => basculer(cle)}>
-                        <TexteDeLigne nom={f.nom} texte={f.texte} ouvert={ouvert} />
-                      </button>
-                    ) : <TexteDeLigne nom={f.nom} texte={f.texte} />}
+                    <button type="button" className="ouvrir-ligne" aria-expanded={ouvert} aria-controls={`fermentescible-${i}`} onClick={() => basculer(cle)}>
+                      <TexteDeLigne nom={f.nom} texte={f.texte} ouvert={ouvert} />
+                    </button>
                     <ChampNombre compact etiquette={`Quantité de ${f.nom}, en ${f.unite === "kg" ? "kilogrammes" : "litres"}`} valeur={f.quantite} decimales={3} min={0.001} unite={f.unite} surValeur={(v) => surModifier(e.changerQuantiteFermentescible(i, v))} />
                     <button type="button" className="croix" aria-label={`Retirer ${f.nom}`} onClick={() => retirer("fermentescible", i)}><span aria-hidden="true">×</span></button>
                   </div>
                   {ouvert && (
                     <div id={`fermentescible-${i}`} className="sous-ligne">
-                      <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))} />
+                      <ChampsMoment moment={f.moment} quoi="fermentescible" nom={f.nom} choix={f.choix} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentFermentescible(i, m))}
+                        avant={(
+                          <label className="champ">Genre
+                            <select value={f.genre} onChange={(ev) => surModifier(e.changerGenreFermentescible(i, ev.target.value as e.GenreFermentescible))}>
+                              {GENRES_FERMENTESCIBLE.map((g) => <option key={g} value={g}>{LIBELLES_GENRE[g]}</option>)}
+                            </select>
+                          </label>
+                        )} />
                     </div>
                   )}
                 </li>

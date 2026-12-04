@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
-import { ajouterDivers, ajouterFermentescible, ajouterHoublon, changerMomentDivers, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteDivers, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
-import { choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
+import { ajouterDivers, ajouterFermentescible, ajouterHoublon, changerGenreFermentescible, changerMomentDivers, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteDivers, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
+import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 import { contexteEau, finaliserEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
 import { preparerFiche } from "./fiche.ts";
@@ -20,7 +20,7 @@ test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", ()
   assert.deepEqual(preparerEditeur(stoutTropFonce(), CONTEXTE_ESSAI).tuiles.map((t) => t.hors), [false, false, false, false, true]);
   assert.deepEqual(ed.general, { nom: "Oatmeal Stout", style: "16B", volume: 20, rendement: 70, ebullition: 60, materiel: "Pilote 25 L, choisi d’après le volume", resume: "Oatmeal Stout · 16B · 20\u00a0L · 70\u00a0% · 60\u00a0min" });
   assert.equal(ed.fermentescibles.length, 5);
-  assert.deepEqual(ed.fermentescibles[0], { nom: "Maris Otter Pale", detail: "6 EBC · 75 %", texte: "6 EBC · 75 %", ouvrable: false, quantite: 3.8, unite: "kg", moment: { etape: "empatage" }, choix: ["empatage"] });
+  assert.deepEqual(ed.fermentescibles[0], { nom: "Maris Otter Pale", detail: "6 EBC · 75 %", texte: "6 EBC · 75 % · Empâté", ouvrable: true, genre: "grain", quantite: 3.8, unite: "kg", moment: { etape: "empatage" }, choix: ["empatage"] });
   // le crystal et les torréfiés peuvent s'infuser
   assert.deepEqual(ed.fermentescibles[2]!.choix, ["empatage", "infusion"]);
   assert.match(ed.houblons[0]!.ibu, /^\d+ IBU$/);
@@ -118,8 +118,8 @@ test("« Général » s'ouvre replié, sauf pour une recette nouvelle ou sans no
 test("le petit texte d'une ligne : ce qu'est l'ingrédient, puis son moment quand la ligne peut s'ouvrir", () => {
   const stout = exemple("oatmeal-stout");
   const ed = preparerEditeur(stout, CONTEXTE_ESSAI);
-  // un malt de base n'a pas le choix du moment : sa ligne ne s'ouvre pas, et ne dit pas « Empâté »
-  assert.deepEqual([ed.fermentescibles[0]!.texte, ed.fermentescibles[0]!.ouvrable], ["6\u00a0EBC · 75\u00a0%", false]);
+  // un malt de base n'a pas le choix du moment, mais sa ligne s'ouvre sur son genre (ticket n° 39) : elle dit « Empâté »
+  assert.deepEqual([ed.fermentescibles[0]!.texte, ed.fermentescibles[0]!.ouvrable, ed.fermentescibles[0]!.choix], ["6\u00a0EBC · 75\u00a0% · Empâté", true, ["empatage"]]);
   // un crystal peut s'infuser : sa ligne dit son moment et s'ouvre
   const crystal = ed.fermentescibles[2]!;
   assert.equal(crystal.ouvrable, true);
@@ -276,6 +276,20 @@ test("changer la quantité d'un divers mesuré en cuillères écrit des millilit
   // une masse en onces s'écrit en grammes, avec le chiffre saisi
   stout.ingredients.miscellaneous_additions![0]!.amount = { unit: "oz", value: 1 };
   assert.deepEqual(changerQuantiteDivers(0, 30)(stout).ingredients.miscellaneous_additions![0]!.amount, { unit: "g", value: 30 });
+});
+
+test("la ligne ouverte d'un fermentescible montre son genre, et les genres qu'on peut lui donner (ticket n° 39)", () => {
+  const stout = exemple("oatmeal-stout");
+  const ed = preparerEditeur(stout, CONTEXTE_ESSAI);
+  assert.deepEqual(GENRES_FERMENTESCIBLE.map((g) => LIBELLES_GENRE[g]), ["Grain", "Flocons et autres", "Sucre", "Extrait liquide", "Extrait sec", "Miel", "Fruit", "Jus"]);
+  // toute ligne s'ouvre, même celle d'un malt de base : c'est là que le genre se change
+  assert.deepEqual(ed.fermentescibles.map((f) => [f.ouvrable, f.genre]), stout.ingredients.fermentable_additions.map(() => [true, "grain"]));
+  // un grain devenu sucre : les moments d'un sucre, et son moment dans le petit texte
+  const sucre = preparerEditeur(changerGenreFermentescible(0, "sugar")(stout), CONTEXTE_ESSAI).fermentescibles[0]!;
+  assert.equal(sucre.genre, "sugar");
+  assert.deepEqual(sucre.choix, ["ebullition", "fermentation", "conditionnement"]);
+  assert.deepEqual(sucre.moment, { etape: "ebullition", minutesAvantFin: 15 });
+  assert.match(sucre.texte, / · Ébullition, 15 min$/);
 });
 
 // ── Les sels recalculés à l'ouverture (ticket n° 52) ──────────────────────────────────────────────────────────────
