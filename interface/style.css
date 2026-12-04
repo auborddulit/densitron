@@ -341,8 +341,8 @@ table.comparaison th[scope="row"] { width: 24%; }
 .sel .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lignes li.reglage { align-items: center; flex-wrap: wrap; gap: var(--dn-space-4); }
 .lignes li.reglage .grand { display: flex; flex-direction: column; }
-/* Un long texte à côté d'un choix : il demande plus de la moitié de la ligne, et le choix passe dessous quand la place manque. */
-.lignes li.reglage.texte-large .grand { flex: 1 1 60%; }
+/* Un long texte à côté d'un choix : il demande la largeur où il se lit, et le choix passe dessous quand la place manque. */
+.lignes li.reglage.texte-large .grand { flex: 1 1 20em; }
 .apercu-md { max-height: 40vh; overflow: auto; white-space: pre-wrap; font-family: var(--dn-font-mono); font-size: var(--dn-text-sm); line-height: 1.45; background: var(--dn-bg); border: 1px solid var(--dn-line); border-radius: var(--dn-radius-md); padding: var(--dn-space-5) var(--dn-space-6); margin: 0; }
 .icone { min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; border-radius: var(--dn-radius-lg); color: var(--dn-ink); cursor: pointer; font: inherit; font-size: var(--dn-text-xl); }
 .icone:hover { background: var(--dn-soft); }

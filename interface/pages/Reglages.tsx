@@ -202,7 +202,7 @@ export function Reglages(p: Proprietes) {
         <h2 className="souligne">Apparence</h2>
         <p className="discret">Le thème et la couleur d’accent de cet appareil ; le logo garde le taupe.</p>
         <ul className="lignes carte">
-          <li className="reglage">
+          <li className="reglage texte-large">
             <span className="grand"><span>Thème</span><span className="petit">« Système » suit le réglage clair ou sombre du téléphone ou de l’ordinateur.</span></span>
             <span className="segment" role="group" aria-label="Thème">
               {THEMES.map(([k, nom]) => <button key={k} type="button" aria-pressed={p.theme === k} onClick={() => p.surTheme(k)}>{nom}</button>)}
@@ -222,13 +222,13 @@ export function Reglages(p: Proprietes) {
       <details className="avance">
         <summary><h2 className="souligne">Avancé</h2><span className="petit">Formules de calcul et amertume des houblons hors ébullition</span></summary>
         <ul className="lignes carte">
-          <li className="reglage"><span className="grand"><span>Formule de l’amertume</span><span className="petit">Ce qui calcule les IBU à partir des houblons et de l’ébullition.</span></span><Segment nom="Formule de l’amertume" choix={["Tinseth", "Rager"] as const} valeur={r.amertume} surChoix={(v) => surReglage("amertume", v)} /></li>
-          <li className="reglage"><span className="grand"><span>Formule de la couleur</span><span className="petit">Ce qui tire la couleur de la bière de celle des malts.</span></span><Segment nom="Formule de la couleur" choix={["Morey", "Daniels"] as const} valeur={r.couleurCalculee} surChoix={(v) => surReglage("couleurCalculee", v)} /></li>
-          <li className="reglage">
+          <li className="reglage texte-large"><span className="grand"><span>Formule de l’amertume</span><span className="petit">Ce qui calcule les IBU à partir des houblons et de l’ébullition.</span></span><Segment nom="Formule de l’amertume" choix={["Tinseth", "Rager"] as const} valeur={r.amertume} surChoix={(v) => surReglage("amertume", v)} /></li>
+          <li className="reglage texte-large"><span className="grand"><span>Formule de la couleur</span><span className="petit">Ce qui tire la couleur de la bière de celle des malts.</span></span><Segment nom="Formule de la couleur" choix={["Morey", "Daniels"] as const} valeur={r.couleurCalculee} surChoix={(v) => surReglage("couleurCalculee", v)} /></li>
+          <li className="reglage texte-large">
             <span className="grand"><span>Houblon à l’empâtage</span><span className="petit">Ce qu’un houblon mis dans la maische donne d’amertume, en part de celle d’une ébullition complète ({PLAGES_REGLAGES.houblonEmpatage[0]} à {PLAGES_REGLAGES.houblonEmpatage[1]} %). Mesuré à Ballast Point : environ 20 % ; Brewtarget compte 0.</span></span>
             <ChampNombre compact etiquette="Houblon à l’empâtage, en pourcentage" valeur={r.houblonEmpatage} decimales={0} min={PLAGES_REGLAGES.houblonEmpatage[0]} max={PLAGES_REGLAGES.houblonEmpatage[1]} unite="%" surValeur={(v) => surReglage("houblonEmpatage", v)} />
           </li>
-          <li className="reglage">
+          <li className="reglage texte-large">
             <span className="grand"><span>Houblon de premier moût</span><span className="petit">L’amertume en plus d’un houblon mis dans la chaudière dès le rinçage, par rapport à une ébullition complète ({PLAGES_REGLAGES.premierMout[0]} à {PLAGES_REGLAGES.premierMout[1]} %). Brewtarget compte 10 %.</span></span>
             <ChampNombre compact etiquette="Houblon de premier moût, en pourcentage" valeur={r.premierMout} decimales={0} min={PLAGES_REGLAGES.premierMout[0]} max={PLAGES_REGLAGES.premierMout[1]} unite="%" surValeur={(v) => surReglage("premierMout", v)} />
           </li>
