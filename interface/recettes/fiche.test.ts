@@ -149,6 +149,37 @@ test("eau : le curseur du goût se place au rapport visé ; un autre goût chang
   assert.notDeepEqual(amer.aAjouter, style.aAjouter, "les sels suivent le goût");
 });
 
+test("la recherche regarde aussi les levures et les divers (ticket n° 53)", () => {
+  const liste = NOMS.map((fichier) => ({ fichier, recette: exemple(fichier) }));
+  const noms = (l: typeof liste) => l.map((x) => x.fichier);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "US-05", "nom")), ["cascade-pale-ale", "west-coast-ipa"]);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "s-04", "nom")), ["oatmeal-stout"]);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "irish moss", "nom")), ["oatmeal-stout"]);
+  assert.deepEqual(noms(filtrerEtTrier(liste, "Whirlfloc", "nom")), ["west-coast-ipa"]);
+  // une recette sans levure ni divers se cherche comme avant
+  const sans = exemple("oatmeal-stout");
+  delete (sans.ingredients as { culture_additions?: unknown }).culture_additions;
+  delete (sans.ingredients as { miscellaneous_additions?: unknown }).miscellaneous_additions;
+  assert.equal(filtrerEtTrier([{ fichier: "x", recette: sans }], "oatmeal", "nom").length, 1);
+});
+
+test("la couleur des malts suit l'unité réglée sur la fiche (ticket n° 53)", () => {
+  const ebc = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).recette.fermentescibles;
+  assert.match(ebc[0]!.detail, /^6\u00a0EBC/);
+  const srm = preparerFiche(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" }).recette.fermentescibles;
+  // 6 EBC = 3 SRM ; 1 300 EBC = 660 SRM
+  assert.match(srm[0]!.detail, /^3\u00a0SRM/);
+  assert.match(srm[4]!.detail, /^660\u00a0SRM/);
+  assert.ok(srm.every((l) => !l.detail.includes("EBC")), JSON.stringify(srm.map((l) => l.detail)));
+});
+
+test("le nuancier a sa légende, comme le prototype : le plus clair, la recette, le plus foncé (ticket n° 53)", () => {
+  const ebc = preparerFiche(exemple("oatmeal-stout"), CONTEXTE_ESSAI).nuancier.legende;
+  assert.deepEqual(ebc, { debut: "4\u00a0EBC", recette: "68\u00a0EBC", fin: "110\u00a0EBC+" });
+  const srm = preparerFiche(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" }).nuancier.legende;
+  assert.deepEqual(srm, { debut: "2\u00a0SRM", recette: "34\u00a0SRM", fin: "56\u00a0SRM+" });
+});
+
 test("fiche : sous chaque chiffre, la plage du style, pour que la couleur ne porte pas seule l'information (décidé le 3 décembre 2026)", () => {
   const t = Object.fromEntries(preparerFiche(exemple("west-coast-ipa"), CONTEXTE_ESSAI).tuiles.map((x) => [x.titre, x]));
   assert.deepEqual(t.Amertume, { titre: "Amertume", valeur: "34 IBU", hors: true, style: "40 à 70 IBU" });
