@@ -14,7 +14,7 @@ import {
   LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
-import { remettreFermentescible, remettreHoublon, retirerFermentescible, retirerHoublon, type Modification } from "./edition.ts";
+import { remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type Modification } from "./edition.ts";
 import { formaterCouleur, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -70,11 +70,13 @@ export function declencheurChoisi(c: ChoixDeclencheur): Declencheur | undefined 
 /**
  * Une ligne de malt ou de houblon (ticket n° 31, décidé le 4 décembre 2026) : le nom, un petit texte (`texte`), la
  * quantité et une croix. Quand la ligne peut s'ouvrir (`ouvrable`), le petit texte finit par son moment, et l'écran le
- * termine par la flèche (`fleche`).
+ * termine par la flèche (`fleche`). Un divers prend le même dessin (ticket n° 32) : son petit texte dit son moment, puis
+ * son genre (« Ébullition, 15 min · clarifiant »), et sa ligne s'ouvre toujours, sur son moment ou sur « Donner un moment ».
  */
 export interface LigneFermentescible { nom: string; detail: string; texte: string; ouvrable: boolean; quantite: number; unite: "kg" | "L"; moment: MomentAjout; choix: ChoixMoment[] }
 export interface LigneHoublon { nom: string; detail: string; texte: string; ouvrable: true; grammes: number; alpha: number; moment: MomentAjout; ibu: string }
-export interface LigneDivers { indice: number; nom: string; detail: string; quantite: number; unite: string; moment: MomentAjout | null }
+/** `indice` : le rang du divers dans le fichier (les sels de l'eau, comptés là, ne sont pas dans la liste). */
+export interface LigneDivers { indice: number; nom: string; detail: string; texte: string; ouvrable: true; quantite: number; unite: string; moment: MomentAjout | null }
 export interface EtapeFermentationAffichee { nom: string; temperature: number | null; jours: number | null }
 
 export interface EditeurAffiche {
@@ -184,13 +186,17 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
     const a = d.amount as { unit: string; value: number };
     const masse = isMass(a as never);
     const volume = !masse && ["ml", "l"].includes(a.unit);
+    const moment = d.timing ? momentAjout(recette, d.timing) : null;
+    const genre = LIBELLES_DIVERS[d.type as TypeDivers] ?? "";
     return [{
       indice,
       nom: d.name,
-      detail: LIBELLES_DIVERS[d.type as TypeDivers] ?? "",
+      detail: genre,
+      texte: [moment ? libelleMoment(moment, "divers") : "Sans moment", genre].filter(Boolean).join(" · "),
+      ouvrable: true,
       quantite: masse ? toGrams(a as never) : volume ? (a.unit === "l" ? a.value * 1000 : a.value) : a.value,
       unite: masse ? "g" : volume ? "mL" : a.unit === "each" ? "unités" : a.unit,
-      moment: d.timing ? momentAjout(recette, d.timing) : null,
+      moment,
     }];
   });
   const l = ing.culture_additions?.[0];
@@ -295,12 +301,19 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
 
 // ── Retirer un ingrédient, et l'annuler ───────────────────────────────────────────────────────────────────────────
 /**
- * Retirer un malt ou un houblon ne demande pas de confirmation : l'annonce (« Maris Otter Pale retiré ») porte un
- * bouton « Annuler », qui le remet à sa place avec sa quantité et son moment (ticket n° 31, décidé le 4 décembre 2026).
+ * Retirer un malt, un houblon ou un divers ne demande pas de confirmation : l'annonce (« Maris Otter Pale retiré ») porte
+ * un bouton « Annuler », qui le remet à sa place avec sa quantité et son moment (tickets n° 31 et 32, décidé le
+ * 4 décembre 2026). Pour un divers, `i` est son rang dans le fichier (`LigneDivers.indice`).
  */
 export interface Retrait { retirer: Modification; annonce: string; annuler: Modification; remis: string }
 
-export function retrait(recette: RecetteBeerJson, quoi: "fermentescible" | "houblon", i: number): Retrait | null {
+export function retrait(recette: RecetteBeerJson, quoi: "fermentescible" | "houblon" | "divers", i: number): Retrait | null {
+  if (quoi === "divers") {
+    const d = recette.ingredients.miscellaneous_additions?.[i];
+    if (!d) return null;
+    const moment = d.timing ? momentAjout(recette, d.timing) : null;
+    return { retirer: retirerDivers(i), annonce: `${d.name} retiré`, annuler: remettreDivers(i, d, moment), remis: `${d.name} remis` };
+  }
   if (quoi === "fermentescible") {
     const f = recette.ingredients.fermentable_additions[i];
     if (!f) return null;

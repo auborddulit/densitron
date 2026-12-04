@@ -231,10 +231,7 @@ button.badge { position: relative; min-height: 32px; cursor: pointer; }
 
 .lignes-edition { list-style: none; margin: 0; padding: 0; }
 .lignes-edition > li + li { border-top: 1px solid var(--dn-soft); }
-.houblon-edit { display: flex; flex-direction: column; gap: var(--dn-space-5); padding: var(--dn-space-5) var(--dn-space-7); }
 .entete-section .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.houblon-edit .tete { display: flex; justify-content: space-between; gap: var(--dn-space-4); font-weight: var(--dn-weight-semibold); }
-.houblon-edit .pied { display: flex; justify-content: flex-end; margin: calc(-1 * var(--dn-space-4)) 0; }
 /* Ce qui appartient à une ligne (moment d'un malt, champs d'un houblon) : en retrait, sous elle (3 décembre 2026). */
 .sous-ligne { display: flex; flex-direction: column; gap: var(--dn-space-5); margin: 0 0 0 var(--dn-space-4); padding: 0 0 0 var(--dn-space-6); border: 0; border-left: 2px solid var(--dn-line); min-width: 0; }
 .sous-ligne legend { padding: 0; margin-bottom: var(--dn-space-3); color: var(--dn-ink-2); }
@@ -245,7 +242,7 @@ button.badge { position: relative; min-height: 32px; cursor: pointer; }
 .ouvrir-ligne { flex: 1; min-width: 0; min-height: var(--dn-touch-min); display: flex; align-items: center; gap: var(--dn-space-4); border: 0; background: none; padding: 0; color: var(--dn-ink); font: inherit; text-align: left; cursor: pointer; }
 .ouvrir-ligne .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ouvrir-ligne .chevron { color: var(--dn-ink-2); }
-/* Malts et houblons de l'éditeur (ticket n° 31, 4 décembre 2026) : pas de cadre intérieur, les lignes vont d'un bord à
+/* Malts, houblons et divers de l'éditeur (tickets n° 31 et 32, 4 décembre 2026) : pas de cadre intérieur, les lignes vont d'un bord à
    l'autre de leur partie ; le nom, un petit texte, la quantité et une croix de 44 px qui retire. */
 .lignes-ing { list-style: none; margin: 0; padding: 0; }
 .lignes-ing > li + li { border-top: 1px solid var(--dn-soft); }

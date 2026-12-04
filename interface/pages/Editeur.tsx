@@ -2,8 +2,8 @@
 //
 // L'éditeur d'une recette : la barre (Annuler, Enregistrer, chiffres recalculés à chaque modification, badges des
 // points d'attention), puis les cinq onglets, tous modifiables (Empâtage et Eau : EditeurEmpatageEau.tsx). Modèle :
-// le prototype ; « Général » replié et les lignes de malts et de houblons suivent la maquette du 4 décembre 2026
-// (ticket n° 31).
+// le prototype ; « Général » replié et les lignes de malts, de houblons et de divers suivent la maquette du
+// 4 décembre 2026 (tickets n° 31 et 32).
 // Tout ce qui s'affiche vient de `recettes/editeur.ts` ; chaque saisie appelle une modification d'`edition.ts`.
 
 import { useEffect, useMemo, useState } from "react";
@@ -104,6 +104,9 @@ function TexteDeLigne({ nom, texte, ouvert }: { nom: string; texte: string; ouve
   );
 }
 
+/** L'unité d'un divers, dite en entier au lecteur d'écran. */
+const UNITES_EN_TOUTES_LETTRES: Record<string, string> = { g: "grammes", mL: "millilitres", "unités": "unités" };
+
 interface ProprietesRecette {
   recette: RecetteBeerJson;
   ed: ReturnType<typeof preparerEditeur>;
@@ -116,11 +119,11 @@ interface ProprietesRecette {
 
 function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie, surGeneral }: ProprietesRecette) {
   const g = ed.general;
-  /** Les lignes ouvertes : « f2 » pour le troisième fermentescible, « h0 » pour le premier houblon. */
+  /** Les lignes ouvertes : « f2 » pour le troisième fermentescible, « h0 » pour le premier houblon, « d0 » pour le divers de rang 0 du fichier. */
   const [ouverts, setOuverts] = useState<Set<string>>(() => new Set());
   const basculer = (cle: string) => setOuverts((o) => { const n = new Set(o); if (n.has(cle)) n.delete(cle); else n.add(cle); return n; });
   /** Retirer sans confirmation : l'annonce porte « Annuler », qui remet l'ingrédient à sa place. */
-  const retirer = (quoi: "fermentescible" | "houblon", i: number) => {
+  const retirer = (quoi: "fermentescible" | "houblon" | "divers", i: number) => {
     const r = retrait(recette, quoi, i);
     if (!r) return;
     // Les lignes suivantes changent de rang : aucune ne reste ouverte à la place d'une autre.
@@ -235,19 +238,31 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
       <section className="carte pad">
         <h2 className="souligne">Divers</h2>
         {ed.divers.length === 0 ? <p className="vide">Aucun divers.</p> : (
-          <ul className="carte lignes-edition">
-            {ed.divers.map((d) => (
-              <li key={d.indice} className="houblon-edit">
-                <div className="tete"><span>{d.nom}</span><span className="petit">{d.detail}</span></div>
-                <div className="grille2">
-                  <ChampNombre etiquette={`Quantité (${d.unite})`} valeur={d.quantite} decimales={2} min={0.01} surValeur={(v) => surModifier(e.changerQuantiteDivers(d.indice, v))} />
-                </div>
-                {d.moment
-                  ? <ChampsMoment moment={d.moment} quoi="divers" nom={d.nom} choix={choixMoments("divers")} surMoment={(m) => surModifier(e.changerMomentDivers(d.indice, m))} />
-                  : <button type="button" className="lien" onClick={() => surModifier(e.changerMomentDivers(d.indice, { etape: "ebullition", minutesAvantFin: 10 }))}>Donner un moment</button>}
-                <div className="pied"><button type="button" className="retirer" aria-label={`Retirer ${d.nom}`} onClick={() => surModifier(e.retirerDivers(d.indice))}>Retirer</button></div>
-              </li>
-            ))}
+          // Le dessin des malts et des houblons (ticket n° 32) : un appui sur le nom ouvre le moment d'ajout, ou
+          // « Donner un moment » pour un divers qui n'en a pas.
+          <ul className="lignes-ing">
+            {ed.divers.map((d) => {
+              const cle = `d${d.indice}`;
+              const ouvert = ouverts.has(cle);
+              return (
+                <li key={d.indice} className={`ligne-ing${ouvert ? " ouvert" : ""}`}>
+                  <div className="tete">
+                    <button type="button" className="ouvrir-ligne" aria-expanded={ouvert} aria-controls={`divers-${d.indice}`} onClick={() => basculer(cle)}>
+                      <TexteDeLigne nom={d.nom} texte={d.texte} ouvert={ouvert} />
+                    </button>
+                    <ChampNombre compact etiquette={`Quantité de ${d.nom}, en ${UNITES_EN_TOUTES_LETTRES[d.unite] ?? d.unite}`} valeur={d.quantite} decimales={2} min={0.01} unite={d.unite} surValeur={(v) => surModifier(e.changerQuantiteDivers(d.indice, v))} />
+                    <button type="button" className="croix" aria-label={`Retirer ${d.nom}`} onClick={() => retirer("divers", d.indice)}><span aria-hidden="true">×</span></button>
+                  </div>
+                  {ouvert && (
+                    <div id={`divers-${d.indice}`} className="sous-ligne">
+                      {d.moment
+                        ? <ChampsMoment moment={d.moment} quoi="divers" nom={d.nom} choix={choixMoments("divers")} surMoment={(m) => surModifier(e.changerMomentDivers(d.indice, m))} />
+                        : <button type="button" className="lien" onClick={() => surModifier(e.changerMomentDivers(d.indice, { etape: "ebullition", minutesAvantFin: 10 }))}>Donner un moment</button>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         <button type="button" className="lien" onClick={() => surAjouter("divers")}>+ Ajouter un divers</button>
