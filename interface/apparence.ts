@@ -3,7 +3,9 @@
 // L'apparence de cet appareil (Réglages › Apparence) : la couleur d'accent (étape 7 : quelques teintes lisibles en clair
 // et en sombre, aucune ambre ni bleu) et le thème, clair, sombre ou celui du système (décidé le 3 décembre 2026 :
 // propre à chaque appareil). Les couleurs vivent dans les jetons (docs/densitron-logo-kit/tokens/tokens.css,
-// `data-accent`, `data-theme`) ; ici, seulement les choix.
+// `data-accent`, `data-theme`) ; ici, seulement les choix. Sur Android, les icônes des barres du système (heure,
+// batterie, boutons du bas) suivent le thème affiché (décidé le 4 décembre 2026) : le choix se calcule ici, le module
+// Kotlin ne fait que l'appliquer (src-tauri/coffre/android/…/AffichagePlugin.kt).
 
 import type { Stockage } from "./recettes/depot.ts";
 
@@ -67,4 +69,42 @@ export function appliquerAccent(racine: { setAttribute(n: string, v: string): vo
 export function appliquerTheme(racine: { setAttribute(n: string, v: string): void; removeAttribute(n: string): void }, theme: Theme): void {
   if (theme === "systeme") racine.removeAttribute("data-theme");
   else racine.setAttribute("data-theme", theme === "clair" ? "light" : "dark");
+}
+
+/** Les icônes des barres du système d'Android : claires sur un fond sombre, foncées sur un fond clair. */
+export type Icones = "claires" | "foncees";
+
+/** Les icônes qui se lisent sur le thème affiché ; avec « Système », celui du téléphone. */
+export function iconesDesBarres(theme: Theme, telephoneSombre: boolean): Icones {
+  const sombre = theme === "systeme" ? telephoneSombre : theme === "sombre";
+  return sombre ? "claires" : "foncees";
+}
+
+/** Le thème du téléphone, tel que la page le voit : `matchMedia("(prefers-color-scheme: dark)")`. */
+export interface ThemeDuTelephone {
+  readonly matches: boolean;
+  addEventListener(type: "change", ecoute: () => void): void;
+  removeEventListener(type: "change", ecoute: () => void): void;
+}
+
+/**
+ * Règle les icônes des barres tout de suite, puis, avec « Système », à chaque changement de thème du téléphone. Rend
+ * de quoi arrêter l'écoute, pour le prochain thème choisi. Sans thème du téléphone à lire, « Système » vaut clair,
+ * comme les jetons.
+ */
+export function suivreLesBarres(theme: Theme, telephone: ThemeDuTelephone | null, regler: (icones: Icones) => void): () => void {
+  const reglerMaintenant = () => regler(iconesDesBarres(theme, telephone?.matches ?? false));
+  reglerMaintenant();
+  if (theme !== "systeme" || !telephone) return () => undefined;
+  telephone.addEventListener("change", reglerMaintenant);
+  return () => telephone.removeEventListener("change", reglerMaintenant);
+}
+
+/** Le thème du téléphone vu de cette page ; null là où la page ne sait pas le lire. */
+export function themeDuTelephone(): ThemeDuTelephone | null {
+  try {
+    return typeof globalThis.matchMedia === "function" ? globalThis.matchMedia("(prefers-color-scheme: dark)") : null;
+  } catch {
+    return null;
+  }
 }

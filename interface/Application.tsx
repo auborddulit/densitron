@@ -18,7 +18,7 @@
 // si on les abandonne.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme, type Accent, type Theme } from "./apparence.ts";
+import { appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme, suivreLesBarres, themeDuTelephone, type Accent, type Theme } from "./apparence.ts";
 import { CHEMIN_REGLAGES, DOSSIER_MATERIEL, ecrireDocument, supprimerDocument, synchroniserDocuments, type EtatDocuments, type MagasinDocuments } from "./nextcloud/documents.ts";
 import { ActionsRecette } from "./pages/ActionsRecette.tsx";
 import { Alertes } from "./pages/Alertes.tsx";
@@ -42,7 +42,7 @@ import { accorder } from "./nextcloud/connexion-commune.ts";
 import { attendEnvoi, renommerDansLEtat, resoudreConflit, supprimerDansLEtat, synchroniser, type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro } from "./nextcloud/synchro.ts";
 import {
   annulerConnexion, attendreConnexion, configurerPasserelle, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
-  transportAppli, type CodeErreur,
+  reglerLesBarres, transportAppli, type CodeErreur,
 } from "./nextcloud/transport.ts";
 import { ChoixIngredient } from "./pages/ChoixIngredient.tsx";
 import { Conflit } from "./pages/Conflit.tsx";
@@ -197,6 +197,8 @@ export function Application() {
   };
   useEffect(() => { appliquerAccent(document.documentElement, accent); }, [accent]);
   useEffect(() => { appliquerTheme(document.documentElement, theme); }, [theme]);
+  // Sur Android, les icônes des barres du système suivent le thème affiché, tout de suite et quand le téléphone change.
+  useEffect(() => suivreLesBarres(theme, themeDuTelephone(), (icones) => { void reglerLesBarres(icones); }), [theme]);
   /** Les réglages changent souvent (un champ, une touche) : on attend un peu avant de synchroniser. */
   const minuteurReglages = useRef<ReturnType<typeof setTimeout> | null>(null);
   const synchroniserBientot = () => {

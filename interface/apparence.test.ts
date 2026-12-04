@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ACCENTS, appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme } from "./apparence.ts";
+import { ACCENTS, appliquerAccent, appliquerTheme, garderAccent, garderTheme, iconesDesBarres, lireAccent, lireTheme, suivreLesBarres, type Icones } from "./apparence.ts";
 
 const css = readFileSync(new URL("../docs/densitron-logo-kit/tokens/tokens.css", import.meta.url), "utf8");
 
@@ -74,4 +74,60 @@ test("apparence : le thème se garde sur l'appareil à côté de l'accent ; Syst
 test("apparence : les jetons connaissent les deux thèmes forcés, et le thème clair forcé passe avant le sombre du système", () => {
   assert.match(css, /:root\[data-theme="dark"\]\s*\{/);
   assert.match(css, /:root:not\(\[data-theme="light"\]\)/);
+});
+
+test("apparence : les icônes des barres du système suivent le thème affiché, foncées sur clair et claires sur sombre", () => {
+  // Les trois thèmes de Densitron, les deux thèmes du téléphone.
+  assert.equal(iconesDesBarres("clair", false), "foncees");
+  assert.equal(iconesDesBarres("clair", true), "foncees", "Densitron en clair sur un téléphone sombre : le défaut du ticket 37");
+  assert.equal(iconesDesBarres("sombre", false), "claires", "Densitron en sombre sur un téléphone clair");
+  assert.equal(iconesDesBarres("sombre", true), "claires");
+  assert.equal(iconesDesBarres("systeme", false), "foncees", "« Système » suit le téléphone");
+  assert.equal(iconesDesBarres("systeme", true), "claires");
+});
+
+/** Le thème du téléphone, comme `matchMedia("(prefers-color-scheme: dark)")` : il se lit, et prévient quand il change. */
+function fauxTelephone(sombre: boolean) {
+  const ecoutes = new Set<() => void>();
+  return {
+    matches: sombre,
+    addEventListener(_: "change", f: () => void) { ecoutes.add(f); },
+    removeEventListener(_: "change", f: () => void) { ecoutes.delete(f); },
+    changer(s: boolean) { this.matches = s; for (const f of [...ecoutes]) f(); },
+    ecoutes,
+  };
+}
+
+test("apparence : les barres se règlent tout de suite, puis à chaque changement de thème du téléphone", () => {
+  const recues: Icones[] = [];
+  const telephone = fauxTelephone(true);
+  const arreter = suivreLesBarres("systeme", telephone, (i) => { recues.push(i); });
+  assert.deepEqual(recues, ["claires"], "réglées dès l'appel, sans attendre un changement");
+  telephone.changer(false);
+  assert.deepEqual(recues, ["claires", "foncees"], "le téléphone passe en clair pendant que l'appli est ouverte");
+  telephone.changer(true);
+  assert.deepEqual(recues, ["claires", "foncees", "claires"]);
+  arreter();
+  assert.equal(telephone.ecoutes.size, 0, "l'écoute s'arrête : un autre thème en posera une nouvelle");
+  telephone.changer(false);
+  assert.equal(recues.length, 3);
+});
+
+test("apparence : un thème forcé règle les barres une fois, et ne bouge plus quand le téléphone change", () => {
+  const recues: Icones[] = [];
+  const telephone = fauxTelephone(true);
+  const arreter = suivreLesBarres("clair", telephone, (i) => { recues.push(i); });
+  assert.deepEqual(recues, ["foncees"]);
+  telephone.changer(false);
+  telephone.changer(true);
+  assert.deepEqual(recues, ["foncees"], "Densitron reste en clair : les icônes restent foncées");
+  arreter();
+  assert.equal(telephone.ecoutes.size, 0);
+});
+
+test("apparence : sans thème du téléphone à lire (page ancienne), « Système » se règle comme sur un téléphone clair, sans erreur", () => {
+  const recues: Icones[] = [];
+  suivreLesBarres("systeme", null, (i) => { recues.push(i); })();
+  suivreLesBarres("sombre", null, (i) => { recues.push(i); })();
+  assert.deepEqual(recues, ["foncees", "claires"]);
 });
