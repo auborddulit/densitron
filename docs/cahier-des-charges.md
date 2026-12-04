@@ -406,7 +406,7 @@ Soixante-trois choix sont faits (du 2 au 4 décembre 2026), quatre restent ouver
 | Cahier des charges | Ce fichier, dans le dépôt, fait foi ; le document d'origine devient une archive (4 décembre 2026) |
 | Dépôt public | Le code est publié sans attendre la réponse du BJCP : il ne contient de ses lignes directrices que les noms, numéros et chiffres de dix styles, avec son copyright. Le dépôt public repart d'un seul commit ; l'historique d'avant reste dans une archive privée. Une contribution se publie sous la licence du fichier qu'elle touche (4 décembre 2026) |
 | À propos | Réglages › À propos : la version, la licence et l'absence de garantie, ce que l'appli reprend (auteur et licence de chacun), les bibliothèques de l'appli, les sources (BJCP, « Water », Hub'eau, formules) et le texte des licences AGPL, MIT, GPL v3 et OFL. Pas de nom de personne ; l'adresse du code, depuis que le dépôt est public ; aucun lien, les adresses s'écrivent en clair (4 décembre 2026) |
-| Mis de côté | Le jeton du relais (un seul compte sur l'ordinateur), le plafond du stockage local (50 recettes au plus), le découpage d'`Application.tsx` (changements à venir surtout cosmétiques) : un ticket garde chacun de ces points (4 décembre 2026) |
+| Mis de côté | Le jeton du relais (un seul compte sur l'ordinateur), le plafond du stockage local (50 recettes au plus), le découpage d'`Application.tsx` (changements à venir surtout cosmétiques) : un ticket garde chacun de ces points, dans cet ordre #1, #2 et #3 (4 décembre 2026) |
 
 Encore ouverts :
 
