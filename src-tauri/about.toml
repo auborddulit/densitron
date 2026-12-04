@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Les licences admises pour les bibliothèques Rust de la coquille (cargo-about, `npm run mentions`).
+# Toutes ont été relues comme compatibles avec l'AGPL v3 (4 décembre 2026). Une licence absente de cette liste fait
+# échouer la fabrication des mentions : elle se relit d'abord, avec l'administrateur, puis s'ajoute ici et dans
+# l'essai (outils/generer-mentions.test.ts).
+#
+# L'ordre compte : quand une bibliothèque laisse le choix (« MIT OR Apache-2.0 »), la première licence de cette liste
+# qu'elle propose est retenue. AGPL-3.0-or-later est la licence de Densitron : la coquille et son module du coffre.
+#
+# Pas de liste de plateformes (`targets`) : les mentions couvrent Linux, Android, macOS et Windows à la fois.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+    "AGPL-3.0-or-later",
+]

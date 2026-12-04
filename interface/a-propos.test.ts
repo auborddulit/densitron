@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ADRESSE_DU_CODE, AVIS, CODE_SOURCE, COQUILLE, MENTION_BJCP, REPRISES, SOURCES, VERSION, paragraphes } from "./a-propos.ts";
+import { ADRESSE_DU_CODE, AVIS, CODE_SOURCE, COQUILLE, MENTIONS_COQUILLE, MENTION_BJCP, REPRISES, SOURCES, SUITE_COQUILLE, TITRE_COQUILLE, VERSION, ligneDeBibliotheque, nombreDeBibliotheques, paragraphes, titreDeLicence } from "./a-propos.ts";
 
 const lire = (chemin: string) => readFileSync(new URL(chemin, import.meta.url), "utf8");
 const cargo = lire("../src-tauri/Cargo.toml");
@@ -85,4 +85,31 @@ test("à propos : l'adresse du code est celle du dépôt, et le texte de la GPL 
   const gpl = lire("./recettes/LICENCE-CATALOGUE-GPL-3.0.txt");
   assert.equal(paragraphes(gpl)[0], "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007");
   assert.match(lire("./pages/APropos.tsx"), /LICENCE-CATALOGUE-GPL-3\.0\.txt\?raw/);
+});
+
+test("à propos : les bibliothèques de la coquille sont repliées, regroupées par licence, sans aucun lien", () => {
+  const ecran = lire("./pages/APropos.tsx");
+  // Aucun lien dans l'écran : les adresses s'écrivent en clair.
+  assert.doesNotMatch(ecran, /<a[\s>]|href/);
+  // Une ligne qu'on ouvre, fermée au départ.
+  assert.equal(TITRE_COQUILLE, "Bibliothèques de la coquille");
+  assert.match(ecran, /<details className="[^"]*"\s*>\s*<summary className="lien">\{TITRE_COQUILLE\}/);
+  assert.doesNotMatch(ecran, /<details[^>]*\bopen\b/);
+  assert.match(ecran, /MENTIONS_COQUILLE\.map/);
+  // Ce que dit chaque groupe et chaque ligne.
+  assert.equal(titreDeLicence({ id: "MIT", nom: "MIT License", texte: "", bibliotheques: [{ nom: "a", version: "1.0.0", licence: "MIT", auteurs: [] }] }), "MIT License · 1 bibliothèque");
+  const mit = MENTIONS_COQUILLE.find((l) => l.id === "MIT")!;
+  assert.equal(titreDeLicence(mit), `MIT License · ${mit.bibliotheques.length} bibliothèques`);
+  assert.equal(ligneDeBibliotheque({ nom: "a", version: "1.0.0", licence: "MIT", auteurs: [] }, "MIT"), "");
+  assert.equal(ligneDeBibliotheque({ nom: "a", version: "1.0.0", licence: "MIT OR Apache-2.0", auteurs: ["Copyright (c) 2020 A", "Copyright 2021 B."] }, "MIT"), "Copyright (c) 2020 A ; Copyright 2021 B. · licence déclarée : MIT OR Apache-2.0");
+  // Le nombre annoncé compte chaque bibliothèque une fois, même sous deux licences ; la phrase le dit.
+  const distinctes = new Set(MENTIONS_COQUILLE.flatMap((l) => l.bibliotheques.map((b) => `${b.nom} ${b.version}`)));
+  assert.equal(nombreDeBibliotheques(), distinctes.size);
+  assert.ok(distinctes.size < MENTIONS_COQUILLE.reduce((n, l) => n + l.bibliotheques.length, 0), "certaines portent deux licences");
+  assert.ok(SUITE_COQUILLE.includes(`${distinctes.size} bibliothèques`));
+  // Un texte de licence se lit en paragraphes, sans perdre un mot.
+  for (const l of MENTIONS_COQUILLE) {
+    const mots = (t: string) => t.split(/\s+/).filter(Boolean);
+    assert.deepEqual(mots(paragraphes(l.texte).join(" ")), mots(l.texte), l.id);
+  }
 });
