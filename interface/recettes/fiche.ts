@@ -273,6 +273,8 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
         ...IONS.filter(([k]) => sortis.includes(k)).map(([k, nom]) =>
           `${nom} : ${formaterNombre(w.empatageTraitee[k], 0)}\u00a0mg/L après traitement, plus que le style ne demande (${pl(o.plages[k])}). Le calcium minimum de vos réglages (${formaterNombre(minimum, 0)}\u00a0mg/L) l’y amène : il se change dans Réglages › Produits pour l’eau.`),
         ...(manque ? [manque] : []),
+        // Sans plages de style, la rangée suit la recette, et peut changer avec elle (ticket n° 51).
+        ...(rg.selon === "recette" ? [`${recette.style?.name?.trim() ? `Le style « ${recette.style.name.trim()} » ne donne pas ses plages (densité, amertume, couleur) : l’eau` : "Sans style, l’eau"} se décide d’après les chiffres de la recette elle-même, et peut changer avec eux.`] : []),
       ],
     };
     // Les sels écrits dans la recette ne conviennent pas à votre eau : on montre aussi ce que Densitron calculerait.

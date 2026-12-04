@@ -8,7 +8,7 @@ import type { MaterielBeerJson, RecetteBeerJson } from "./beerjson.ts";
 import { calculerRecette, REGLAGES_CALCUL, type CalculRecette, type ReglagesCalcul } from "./calculs.ts";
 import {
   PRODUITS_PAR_DEFAUT, calculerEau, objectifEau, rangeeDe, traitementAutomatique,
-  type Produits, type Rangee,
+  type Produits, type RangeeChoisie,
 } from "./eau.ts";
 import { lireMateriel, type ParametresMateriel } from "./materiel.ts";
 import { choisirMateriel, eauDepart, type EauDepart } from "./reference.ts";
@@ -50,7 +50,7 @@ export interface AnalyseEau {
   phVise: number;
   /** Vrai quand le traitement vient du calcul, faux quand il est celui écrit dans la recette. */
   auto: boolean;
-  rangee: Rangee;
+  rangee: RangeeChoisie;
   objectif: ReturnType<typeof objectifEau>;
   traitement: ReturnType<typeof traitementAutomatique>;
   resultat: ReturnType<typeof calculerEau>;
