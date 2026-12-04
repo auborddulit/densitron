@@ -6,7 +6,9 @@
 // l'écran qui s'en sert.
 
 import { useEffect, useState, type ReactNode } from "react";
+import { pendant } from "../chargement.ts";
 import { ENTREES_DENSITRON, parentDe, type ContenuDossier } from "../nextcloud/dossiers.ts";
+import { Attente } from "../Tourbillon.tsx";
 
 export interface ProprietesChoixDossier {
   /** Le dossier ouvert au départ ; s'il n'existe pas, la racine. */
@@ -27,18 +29,20 @@ export function ChoixDossier({ depart, lister, creer, children }: ProprietesChoi
   const [erreur, setErreur] = useState<string | null>(null);
   const [nouveau, setNouveau] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
+  /** La liste du dossier ouvert se lit : l'indicateur compact paraît (ticket n° 56). */
+  const [lecture, setLecture] = useState(false);
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   useEffect(() => {
     let fini = false;
     setContenu(null); setErreur(null);
-    lister(courant).then((c) => { if (!fini) setContenu(c); }).catch((e: unknown) => {
+    pendant(lister(courant), (v) => { if (!fini) setLecture(v); }).then((c) => { if (!fini) setContenu(c); }).catch((e: unknown) => {
       if (fini) return;
       // Le dossier proposé n'existe pas encore : on part de la racine.
       if (courant === depart && courant !== "" && /n’existe pas/.test(message(e))) setCourant("");
       else setErreur(message(e));
     });
-    return () => { fini = true; };
+    return () => { fini = true; setLecture(false); };
   }, [courant]);
 
   const morceaux = courant ? courant.split("/") : [];
@@ -62,7 +66,7 @@ export function ChoixDossier({ depart, lister, creer, children }: ProprietesChoi
         ))}
       </nav>
       {erreur && <p className="statut mauvais" role="alert">{erreur}</p>}
-      {!contenu && !erreur && <p className="discret" role="status">Lecture du dossier…</p>}
+      {lecture && <Attente texte="Lecture du dossier…" />}
       {contenu && (
         <>
           <ul className="lignes carte dossiers">

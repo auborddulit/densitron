@@ -11,6 +11,7 @@ import agpl from "../../LICENSE?raw";
 import mit from "../../moteur/LICENCE-MIT?raw";
 import { AUTEURS, AVIS, CODE_SOURCE, COQUILLE, LICENCE, MENTIONS_COQUILLE, REPRISES, SOURCES, SUITE_COQUILLE, TITRE_COQUILLE, VERSION, ligneDeBibliotheque, paragraphes, titreDeLicence } from "../a-propos.ts";
 import ofl from "../polices/OFL.txt?raw";
+import { Logo } from "../Tourbillon.tsx";
 import gpl from "../recettes/LICENCE-CATALOGUE-GPL-3.0.txt?raw";
 
 const TEXTES: { titre: string; note?: string; texte: string }[] = [
@@ -29,6 +30,8 @@ export function APropos({ surRetour }: { surRetour: () => void }) {
       <h1>À propos</h1>
 
       <section>
+        {/* En tête, le logo horizontal : le symbole et le nom, tels que le kit les dessine (ticket n° 56). */}
+        <Logo endroit="aPropos" />
         <div className="carte pad">
           <p><b>Densitron {VERSION}</b> · générateur de BeerJSON</p>
           <p className="petit">{AUTEURS} · licence {LICENCE}</p>

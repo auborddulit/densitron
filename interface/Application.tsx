@@ -35,7 +35,9 @@ import {
 } from "./recettes/reglages.ts";
 import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
-import { ceQuiAttend, hoteDe, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
+import { ceQuiAttend, hoteDe, indicateurDeSynchro, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
+import { PremiereLecture, texteDeLecture } from "./chargement.ts";
+import { Chargement, Logo } from "./Tourbillon.tsx";
 import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossierNet, nomDeLAppareil, verifierCompte } from "./nextcloud/connexion.ts";
 import { creerDossier, deplacerDensitron, listerDossier } from "./nextcloud/dossiers.ts";
 import { accorder } from "./nextcloud/connexion-commune.ts";
@@ -120,6 +122,12 @@ export function Application() {
   /** Le compte est vérifié, le dossier reste à choisir (première connexion de cet appareil). */
   const [choixAFaire, setChoixAFaire] = useState<{ nette: Connexion; garde: boolean } | null>(null);
   const tentatives = useRef(new Tentatives()).current;
+  /**
+   * La grande animation (ticket n° 56) : seulement pendant la première lecture des recettes après la connexion, et
+   * seulement si elle dure plus d'une demi-seconde (chargement.ts).
+   */
+  const [chargement, setChargement] = useState(false);
+  const [premiereLecture] = useState(() => new PremiereLecture(setChargement));
   const [sync, setSync] = useState<{ enCours: boolean; erreur: { code: CodeErreur; message: string } | null; derniere: number | null }>({ enCours: false, erreur: null, derniere: null });
   const [maintenant, setMaintenant] = useState(() => Date.now());
   const connexionRef = useRef(connexion);
@@ -384,7 +392,8 @@ export function Application() {
     setGarde(gardeDansLeCoffre);
     setSync({ enCours: false, erreur: null, derniere: null });
     annoncer(`Connecté à ${nette.adresse.replace(/^https?:\/\//, "")}, dossier ${nette.dossier || "racine"}.`);
-    void synchroniserMaintenant();
+    premiereLecture.commencer();
+    void synchroniserMaintenant().finally(() => premiereLecture.finir());
     return true;
   };
   const annulerChoixDossier = async () => {
@@ -801,13 +810,15 @@ export function Application() {
   // Tout ce qui attend le Nextcloud : recettes, matériels, réglages, suppressions (ticket n° 49).
   const enAttente = connexion ? ceQuiAttend(etat, docs) : { recettes: 0, autres: 0, total: 0 };
   const aEnvoyer = enAttente.total;
-  const ligne = resumeSynchro({
+  const etatConnexion = {
     adresse: connexion?.adresse ?? null, dansLAppli: dansLAppli(), pret, enCours: sync.enCours, erreur: sync.erreur,
     derniere: sync.derniere, aEnvoyer, autresAEnvoyer: enAttente.autres, conflits: etat.conflits.length, maintenant,
-  });
+  };
+  const ligne = resumeSynchro(etatConnexion);
   const synchro = {
     texte: ligne.texte,
     niveau: ligne.niveau,
+    enCours: indicateurDeSynchro(etatConnexion),
     surAppui: () => (ligne.vers === "conflit" && etat.conflits[0] ? aller({ ecran: "conflit", fichier: etat.conflits[0].fichier }) : aller({ ecran: "nextcloud" })),
   };
   const marques: Record<string, Badge[]> = {};
@@ -1022,9 +1033,20 @@ export function Application() {
               <button type="button" className="bouton compact secondaire" onClick={() => aller({ ecran: "nextcloud" })}>{connexion ? "Nextcloud" : "Se connecter au Nextcloud"}</button>
             </div>
           </section>
+          {/* Le symbole fixe : ici, rien n'attend, donc rien ne tourne (ticket n° 56). */}
+          <Logo endroit="invitation" />
           <p className="discret">Choisissez une recette dans la liste, ou créez-en une.</p>
         </div>
       </>
+    );
+  }
+  // La première lecture des recettes : la grande animation, seule à l'écran, comme dans le prototype.
+  if (chargement && connexion) {
+    return (
+      <div className="appli seule">
+        <main className="ecran"><Chargement ligne={texteDeLecture(connexion.adresse)} /></main>
+        <Annonce texte={annonce?.texte ?? null} alerte={annonce?.alerte ?? false} action={annonce?.action} surFermer={() => setAnnonce(null)} />
+      </div>
     );
   }
   const active = ouverte?.fichier ?? (edite && "fichier" in adresse ? adresse.fichier : adresse.ecran === "comparer" ? adresse.fichier : undefined);
