@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme, suivreLesBarres, themeDuTelephone, type Accent, type Theme } from "./apparence.ts";
-import { CHEMIN_REGLAGES, DOSSIER_MATERIEL, ecrireDocument, supprimerDocument, synchroniserDocuments, type EtatDocuments, type MagasinDocuments } from "./nextcloud/documents.ts";
+import { CHEMIN_REGLAGES, DOSSIER_MATERIEL, ecrireDocument, supprimerDocument, synchroniserDocuments, type EtatDocuments, type MagasinDocuments, type OptionsDocuments } from "./nextcloud/documents.ts";
 import { ActionsRecette } from "./pages/ActionsRecette.tsx";
 import { Alertes } from "./pages/Alertes.tsx";
 import { APropos } from "./pages/APropos.tsx";
@@ -35,7 +35,7 @@ import {
 } from "./recettes/reglages.ts";
 import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
-import { hoteDe, questionDisparues, resumeSynchro } from "./nextcloud/affichage.ts";
+import { ceQuiAttend, hoteDe, questionDisparues, questionMaterielsDisparus, resumeSynchro, texteAEnvoyer } from "./nextcloud/affichage.ts";
 import { attendreLaConnexion, dateDuJour, Tentatives, depuis as depuisLe, dossierNet, nomDeLAppareil, verifierCompte } from "./nextcloud/connexion.ts";
 import { creerDossier, deplacerDensitron, listerDossier } from "./nextcloud/dossiers.ts";
 import { accorder } from "./nextcloud/connexion-commune.ts";
@@ -134,8 +134,11 @@ export function Application() {
   const [disparues, setDisparues] = useState<string[] | null>(null);
   /** Les recettes pour lesquelles on a répondu « Plus tard » : la question ne revient que si la liste change. */
   const disparuesRemises = useRef("");
-  /** Ce qu'une synchronisation demandée pendant qu'une autre tourne devra faire des recettes disparues. */
-  const disparuesEnAttente = useRef<OptionsSynchro["disparues"]>(undefined);
+  /** Ce qu'une synchronisation demandée pendant qu'une autre tourne devra faire des recettes et des matériels disparus. */
+  const disparuesEnAttente = useRef<Reponses | undefined>(undefined);
+  /** Des matériels disparus du Nextcloud en masse (leurs chemins) : même question, posée après celle des recettes. */
+  const [materielsDisparus, setMaterielsDisparus] = useState<string[] | null>(null);
+  const materielsRemis = useRef("");
   const options = () => ({ dossier: connexionRef.current?.dossier ?? "", appareil: nomDeLAppareil(), aujourdhui: dateDuJour() });
   const erreurDe = (e: unknown) => (e instanceof ErreurNextcloud ? { code: e.code, message: e.message } : { code: "serveur" as const, message: String(e) });
   const [reglagesGardes, setReglagesGardes] = useState(() => lireReglages(stockageLocal()));
@@ -253,14 +256,15 @@ export function Application() {
     return true;
   };
   /**
-   * `quoiFaireDesDisparues` : la réponse à la question des recettes disparues du Nextcloud en masse (« retirer » ou
-   * « renvoyer ») ; sans elle, la synchronisation n'en retire aucune et pose la question.
+   * `reponses` : la réponse à la question des recettes ou des matériels disparus du Nextcloud en masse (« retirer » ou
+   * « renvoyer »), ou le fait de rejoindre un autre dossier ; sans elles, la synchronisation n'en retire aucun et
+   * pose la question.
    */
-  const synchroniserMaintenant = async (quoiFaireDesDisparues?: OptionsSynchro["disparues"]): Promise<void> => {
+  const synchroniserMaintenant = async (reponses?: Reponses): Promise<void> => {
     if (!connexionRef.current || !pretRef.current) return;
     if (enCoursRef.current) {
       encoreRef.current = true;
-      if (quoiFaireDesDisparues) disparuesEnAttente.current = quoiFaireDesDisparues;
+      if (reponses) disparuesEnAttente.current = { ...disparuesEnAttente.current, ...reponses };
       return;
     }
     await suivreLAppli();
@@ -268,8 +272,11 @@ export function Application() {
     stockageRefuse.current = false;
     setSync((x) => ({ ...x, enCours: true }));
     try {
-      const r = await synchroniser(transportAppli, magasin, { ...options(), ...(quoiFaireDesDisparues ? { disparues: quoiFaireDesDisparues } : {}) });
-      const d = await synchroniserDocuments(transportAppli, magasinDocs, { dossier: connexionRef.current?.dossier ?? "", appareil: nomDeLAppareil() });
+      const r = await synchroniser(transportAppli, magasin, { ...options(), ...(reponses?.recettes ? { disparues: reponses.recettes } : {}) });
+      const d = await synchroniserDocuments(transportAppli, magasinDocs, {
+        dossier: connexionRef.current?.dossier ?? "", appareil: nomDeLAppareil(),
+        ...(reponses?.materiels ? { disparus: reponses.materiels } : {}), ...(reponses?.rejoindre ? { rejoindre: true } : {}),
+      });
       // Ce que le Nextcloud a rendu n'a pas pu être gardé ici : on le dit, au lieu d'annoncer une synchronisation réussie.
       const refuse = stockageRefuse.current;
       setSync({ enCours: false, erreur: refuse ? { code: "serveur", message: "La synchronisation n’a pas pu être gardée sur cet appareil : le stockage est plein ou refusé." } : null, derniere: Date.now() });
@@ -277,6 +284,9 @@ export function Application() {
       const cle = [...r.disparues].sort().join("\n");
       if (r.disparues.length === 0) { disparuesRemises.current = ""; setDisparues(null); }
       else if (cle !== disparuesRemises.current) setDisparues(r.disparues);
+      const cleMateriels = [...d.disparus].sort().join("\n");
+      if (d.disparus.length === 0) { materielsRemis.current = ""; setMaterielsDisparus(null); }
+      else if (cleMateriels !== materielsRemis.current) setMaterielsDisparus(d.disparus);
       if (refuse) annoncer("La synchronisation n’a pas pu être gardée sur cet appareil : le stockage est plein ou refusé. Faites de la place, puis synchronisez de nouveau.", true);
       else if (r.conflits > 0) annoncer("Une recette a changé ailleurs pendant qu’on la modifiait : rien n’est écrasé, choisissez la version à garder.", true);
       else if (d.conflits > 0) annoncer("Un réglage ou un matériel a changé sur un autre appareil en même temps : les réglages sont fusionnés, un matériel garde ses deux versions.", true);
@@ -304,7 +314,18 @@ export function Application() {
       annoncer("Ces recettes restent sur cet appareil. La question reviendra au prochain lancement.");
       return;
     }
-    void synchroniserMaintenant(choix);
+    void synchroniserMaintenant({ recettes: choix });
+  };
+  /** La même réponse, pour les matériels disparus. */
+  const repondreMaterielsDisparus = (choix: "retirer" | "renvoyer" | "plus-tard") => {
+    const chemins = materielsDisparus ?? [];
+    setMaterielsDisparus(null);
+    if (choix === "plus-tard") {
+      materielsRemis.current = [...chemins].sort().join("\n");
+      annoncer(`${chemins.length > 1 ? "Ces matériels restent" : "Ce matériel reste"} sur cet appareil. La question reviendra au prochain lancement.`);
+      return;
+    }
+    void synchroniserMaintenant({ materiels: choix });
   };
   useEffect(() => {
     const auRetour = () => { void synchroniserMaintenant(); };
@@ -363,8 +384,7 @@ export function Application() {
     if (!c || !pretRef.current) return false;
     await synchroniserMaintenant();
     const e = etatRef.current;
-    const docsEnAttente = Object.values(docsRef.current.suivis).filter((s) => s.aEnvoyer || s.etag === null || s.supprime).length;
-    const reste = e.fichiers.filter((f) => attendEnvoi(e, f)).length + (e.supprimes?.length ?? 0) + e.conflits.length + docsEnAttente;
+    const reste = ceQuiAttend(e, docsRef.current).total + e.conflits.length;
     if (reste > 0 || enCoursRef.current) {
       const erreur = { code: "serveur" as const, message: "Des changements attendent encore d’être envoyés, ou un conflit est à régler : synchronisez d’abord, puis recommencez. Rien n’a été déplacé." };
       setSync((x) => ({ ...x, erreur }));
@@ -388,7 +408,7 @@ export function Application() {
       enCoursRef.current = false;
     }
     // Rejoindre un dossier : l'appareil prend ses fichiers, et quitte ceux de l'ancien dossier. C'est ce qu'on a demandé.
-    void synchroniserMaintenant(maniere === "rejoindre" ? "retirer" : undefined);
+    void synchroniserMaintenant(maniere === "rejoindre" ? { recettes: "retirer", rejoindre: true } : undefined);
     return true;
   };
   /** Secours : un mot de passe d'application saisi à la main. */
@@ -461,6 +481,8 @@ export function Application() {
     setSync({ enCours: false, erreur: null, derniere: null });
     setDisparues(null);
     disparuesRemises.current = "";
+    setMaterielsDisparus(null);
+    materielsRemis.current = "";
     brouillonsRef.current = {};
     setBrouillons({});
     const neuf = etatInitial();
@@ -759,10 +781,12 @@ export function Application() {
   const edite = adresse.ecran === "editer" || adresse.ecran === "ajouter" ? brouillonDe(adresse.fichier) : null;
 
   const conflitDe = (fichier: string) => etat.conflits.find((c) => c.fichier === fichier);
-  const aEnvoyer = connexion ? fichiers.filter((f) => attendEnvoi(etat, f)).length : 0;
+  // Tout ce qui attend le Nextcloud : recettes, matériels, réglages, suppressions (ticket n° 49).
+  const enAttente = connexion ? ceQuiAttend(etat, docs) : { recettes: 0, autres: 0, total: 0 };
+  const aEnvoyer = enAttente.total;
   const ligne = resumeSynchro({
     adresse: connexion?.adresse ?? null, dansLAppli: dansLAppli(), pret, enCours: sync.enCours, erreur: sync.erreur,
-    derniere: sync.derniere, aEnvoyer, conflits: etat.conflits.length, maintenant,
+    derniere: sync.derniere, aEnvoyer, autresAEnvoyer: enAttente.autres, conflits: etat.conflits.length, maintenant,
   });
   const synchro = {
     texte: ligne.texte,
@@ -846,6 +870,7 @@ export function Application() {
         erreur={sync.erreur?.message ?? null}
         derniere={sync.derniere ? depuisLe(sync.derniere, maintenant) : "pas encore"}
         aEnvoyer={aEnvoyer}
+        texteAEnvoyer={texteAEnvoyer(enAttente)}
         surRetour={() => (window.history.state ? window.history.back() : aller(LISTE))}
         surConnecter={seConnecter}
         surConnecterParNextcloud={(adresse) => { void seConnecterParNextcloud(adresse); }}
@@ -970,7 +995,7 @@ export function Application() {
                 <li><span className="grand">Nextcloud</span><span className="valeur">{hoteDe(connexion.adresse)}</span></li>
                 <li><span className="grand">Dossier</span><span className="valeur">{connexion.dossier || "racine"}</span></li>
                 <li><span className="grand">Recettes sur cet appareil</span><span className="valeur">{fichiers.length}</span></li>
-                <li><span className="grand">À envoyer</span><span className="valeur">{aEnvoyer || "rien"}</span></li>
+                <li><span className="grand">À envoyer</span><span className="valeur">{aEnvoyer ? texteAEnvoyer(enAttente) : "rien"}</span></li>
               </ul>
             )}
             <div className="actions debut">
@@ -1008,7 +1033,17 @@ export function Application() {
           />
         );
       })()}
-      <QuestionDisparues fichiers={disparues} recettes={fichiers} dossier={connexion?.dossier ?? ""} surChoix={repondreDisparues} />
+      <QuestionDisparues
+        ouverte={disparues !== null}
+        question={questionDisparues((disparues ?? []).map((f) => fichiers.find((r) => r.fichier === f)?.recette.name ?? f), connexion?.dossier ?? "")}
+        surChoix={repondreDisparues}
+      />
+      {/* Les matériels disparus : la même question, une fois celle des recettes répondue. */}
+      <QuestionDisparues
+        ouverte={materielsDisparus !== null && disparues === null}
+        question={questionMaterielsDisparus((materielsDisparus ?? []).map((c) => materiels.find((m) => m.chemin === c)?.materiel.name ?? c), connexion?.dossier ?? "")}
+        surChoix={repondreMaterielsDisparus}
+      />
       <Fenetre ouverte={abandon !== null} titre="Abandonner les modifications ?" surFermer={() => setAbandon(null)}>
         <p>Ce que vous avez changé depuis l’ouverture de l’éditeur sera perdu.</p>
         <div className="actions">
@@ -1079,16 +1114,18 @@ function QuestionStatut({ question, fichiers, contexte, surFermer, surPasser, su
   return <Fenetre ouverte={!!f && !!question} titre={titre} surFermer={surFermer}>{corps}</Fenetre>;
 }
 
+/** Ce qu'une synchronisation doit faire de ce qui a disparu du Nextcloud : les réponses aux questions, ou un autre dossier rejoint. */
+interface Reponses { recettes?: OptionsSynchro["disparues"]; materiels?: OptionsDocuments["disparus"]; rejoindre?: boolean }
+
 /**
- * La question des recettes disparues du Nextcloud en masse (synchro.ts, `retraitEnMasse`) : les renvoyer là-bas, les
- * retirer d'ici, ou décider plus tard. Fermer la fenêtre, c'est « plus tard » : rien n'est retiré sans réponse.
+ * La question des recettes ou des matériels disparus du Nextcloud en masse (`retraitEnMasse`, synchro.ts et
+ * documents.ts) : les renvoyer là-bas, les retirer d'ici, ou décider plus tard. Fermer la fenêtre, c'est « plus
+ * tard » : rien n'est retiré sans réponse.
  */
-function QuestionDisparues({ fichiers, recettes, dossier, surChoix }: { fichiers: string[] | null; recettes: FichierRecette[]; dossier: string; surChoix: (choix: "retirer" | "renvoyer" | "plus-tard") => void }) {
-  const noms = (fichiers ?? []).map((f) => recettes.find((r) => r.fichier === f)?.recette.name ?? f);
-  const q = questionDisparues(noms, dossier);
+function QuestionDisparues({ ouverte, question, surChoix }: { ouverte: boolean; question: { titre: string; texte: string }; surChoix: (choix: "retirer" | "renvoyer" | "plus-tard") => void }) {
   return (
-    <Fenetre ouverte={fichiers !== null} titre={q.titre} surFermer={() => surChoix("plus-tard")}>
-      <p>{q.texte}</p>
+    <Fenetre ouverte={ouverte} titre={question.titre} surFermer={() => surChoix("plus-tard")}>
+      <p>{question.texte}</p>
       <div className="actions colonne">
         <button type="button" className="bouton" onClick={() => surChoix("renvoyer")}>Renvoyer sur le Nextcloud</button>
         <button type="button" className="bouton danger" onClick={() => surChoix("retirer")}>Retirer de cet appareil</button>
@@ -1097,4 +1134,3 @@ function QuestionDisparues({ fichiers, recettes, dossier, surChoix }: { fichiers
     </Fenetre>
   );
 }
-
