@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exemple, CONTEXTE_ESSAI, EAU_ESSAI, MATERIELS_ESSAI, PILOTE } from "./essais.ts";
-import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, pourEcrireLaProposition, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
+import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, pourEcrireLaProposition, pourReprendreMonEau, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
 import { choisirMateriel } from "./reference.ts";
 import { REGLAGES_PAR_DEFAUT, contexteDesReglages } from "./reglages.ts";
 import { EAUX_DE_DEPART, lireTraitement } from "./traitement.ts";
@@ -520,4 +520,51 @@ test("eau : la fiche dit comment écrire la proposition, et une recette en produ
     "Pour l’écrire dans la recette : Modifier, puis Enregistrer. Réglée à la main : Modifier › Eau › « Revenir au calcul automatique ».");
   assert.equal(pourEcrireLaProposition({ libelle: "Créer la version 3", action: "version" }),
     "La recette est en production, figée : le recalcul passe par une nouvelle version (Créer la version 3 › Eau).");
+});
+
+// ── Une recette calculée pour une autre eau que la vôtre (ticket n° 85) ──────────────────────────────────────────────
+/** Votre eau, changée dans les Réglages après l'enregistrement : une autre analyse, fictive. */
+const EAU_NOUVELLE = { nom: "Robinet · Mont-Fictif (00000)", source: "Eau d’essai, fictive.", ions: { ca: 40, mg: 5, na: 9, so4: 20, cl: 15, hco3: 110 } };
+
+test("eau : une recette enregistrée, puis votre eau changée dans les Réglages, le dit en nommant l'eau du fichier", () => {
+  const enregistree = finaliserEau(exemple("cascade-pale-ale"), { auto: true, rapport: null }, CONTEXTE_ESSAI);
+  // Encore votre eau : rien.
+  assert.equal(preparerFiche(enregistree, CONTEXTE_ESSAI).eau!.autreEau, null);
+  // Votre eau a changé : la fiche nomme l'eau du fichier, et celle des Réglages.
+  const apres = preparerFiche(enregistree, { ...CONTEXTE_ESSAI, eauParDefaut: EAU_NOUVELLE }).eau!;
+  assert.equal(apres.autreEau,
+    "Cette recette est calculée pour « Robinet · Val-Claire (00000) », l’eau écrite dans son fichier, et non pour votre eau des Réglages (« Robinet · Mont-Fictif (00000) »).");
+  // La recette ne change pas seule : elle garde son eau et ses sels.
+  assert.equal(apres.depart.nom, EAU_ESSAI.nom);
+  assert.deepEqual(apres.aAjouter, preparerFiche(enregistree, CONTEXTE_ESSAI).eau!.aAjouter);
+});
+
+test("eau : une eau du même nom que la vôtre, mais d'une autre analyse, se signale : les ions comptent, pas le nom", () => {
+  const enregistree = finaliserEau(exemple("cascade-pale-ale"), { auto: true, rapport: null }, CONTEXTE_ESSAI);
+  const memeNom = { ...EAU_ESSAI, ions: { ...EAU_ESSAI.ions, hco3: 180 } };
+  assert.equal(preparerFiche(enregistree, { ...CONTEXTE_ESSAI, eauParDefaut: memeNom }).eau!.autreEau,
+    "Cette recette est calculée pour « Robinet · Val-Claire (00000) », l’analyse écrite dans son fichier, qui n’est plus celle de votre eau des Réglages.");
+  // Le même profil sous un autre nom n'est pas une autre eau.
+  const autreNom = { ...EAU_ESSAI, nom: "Mon robinet" };
+  assert.equal(preparerFiche(enregistree, { ...CONTEXTE_ESSAI, eauParDefaut: autreNom }).eau!.autreEau, null);
+});
+
+test("eau : un écart invisible à l'arrondi affiché ne se signale pas ; sans votre eau, rien non plus", () => {
+  const enregistree = finaliserEau(exemple("cascade-pale-ale"), { auto: true, rapport: null }, CONTEXTE_ESSAI);
+  const presque = { ...EAU_ESSAI, ions: { ...EAU_ESSAI.ions, ca: 92.3, hco3: 267.8 } };
+  assert.equal(preparerFiche(enregistree, { ...CONTEXTE_ESSAI, eauParDefaut: presque }).eau!.autreEau, null);
+  const visible = { ...EAU_ESSAI, ions: { ...EAU_ESSAI.ions, ca: 93 } };
+  assert.ok(preparerFiche(enregistree, { ...CONTEXTE_ESSAI, eauParDefaut: visible }).eau!.autreEau);
+  // Sans votre eau dans les Réglages : la recette calcule avec la sienne, sans remarque.
+  const sans = preparerFiche(enregistree, { ...CONTEXTE_ESSAI, eauParDefaut: null }).eau!;
+  assert.equal(sans.depart.nom, EAU_ESSAI.nom);
+  assert.equal(sans.autreEau, null);
+  // Une recette sans eau écrite prend la vôtre : rien à dire.
+  assert.equal(preparerFiche(exemple("cascade-pale-ale"), { ...CONTEXTE_ESSAI, eauParDefaut: EAU_NOUVELLE }).eau!.autreEau, null);
+});
+
+test("eau : comment reprendre votre eau, recette en production comprise", () => {
+  assert.equal(pourReprendreMonEau({ libelle: "Modifier", action: "modifier" }), "Pour la reprendre : Modifier › Eau › « Reprendre mon eau ».");
+  assert.equal(pourReprendreMonEau({ libelle: "Créer la version 3", action: "version" }),
+    "La recette est en production, figée : reprendre votre eau passe par une nouvelle version (Créer la version 3 › Eau › « Reprendre mon eau »).");
 });
