@@ -39,10 +39,19 @@ test("une recette qui n'a qu'une version ne propose pas « Comparer avec une aut
 test("par défaut, la version ouverte et celle d'avant", () => {
   assert.deepEqual(versionsParDefaut("stout-v3.beerjson", FAMILLE), { a: "stout-v3.beerjson", b: "stout-v2.beerjson" });
   assert.deepEqual(versionsParDefaut("stout-v2.beerjson", FAMILLE), { a: "stout-v2.beerjson", b: "stout.beerjson" });
-  // Avant la version 1, il n'y a rien : elle se compare à la suivante.
-  assert.deepEqual(versionsParDefaut("stout.beerjson", FAMILLE), { a: "stout.beerjson", b: "stout-v2.beerjson" });
   // Une version manquante au milieu (v2 supprimée) : celle d'avant est la plus proche en dessous.
   assert.deepEqual(versionsParDefaut("stout-v3.beerjson", FAMILLE.filter((x) => x.fichier !== "stout-v2.beerjson")), { a: "stout-v3.beerjson", b: "stout.beerjson" });
+});
+
+test("la version 1, qui n'a rien avant elle, se compare à la version en production, à défaut à la plus récente (ticket n° 43)", () => {
+  const famille = [f("stout.beerjson", "archivee"), f("stout-v2.beerjson", "production"), f("stout-v3.beerjson", "test"), f("stout-v4.beerjson", "brouillon")];
+  assert.deepEqual(versionsParDefaut("stout.beerjson", famille), { a: "stout.beerjson", b: "stout-v2.beerjson" });
+  // Sans version en production : la plus récente.
+  const sansProduction = famille.map((x) => (x.statut === "production" ? { ...x, statut: "archivee" as const } : x));
+  assert.deepEqual(versionsParDefaut("stout.beerjson", sansProduction), { a: "stout.beerjson", b: "stout-v4.beerjson" });
+  // La version 1 elle-même en production : la plus récente aussi.
+  const v1EnProduction = [f("stout.beerjson", "production"), f("stout-v2.beerjson", "archivee"), f("stout-v3.beerjson", "test")];
+  assert.deepEqual(versionsParDefaut("stout.beerjson", v1EnProduction), { a: "stout.beerjson", b: "stout-v3.beerjson" });
 });
 
 test("chaque sélecteur propose les versions de la famille, sauf celle que montre l'autre colonne", () => {

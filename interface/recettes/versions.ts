@@ -31,13 +31,17 @@ export const peutComparer = (fichier: string, tous: Iterable<{ fichier: string; 
 
 /**
  * Les deux versions montrées à l'ouverture : la version ouverte (`a`) et celle d'avant (`b`), la plus proche en
- * dessous ; pour la première version, qui n'a rien avant elle, la suivante. Null s'il n'y a qu'une version.
+ * dessous. La première version, qui n'a rien avant elle, se compare à celle en production, et à défaut (aucune, ou
+ * elle-même) à la plus récente (décidé le 4 décembre 2026, ticket n° 43). Null s'il n'y a qu'une version.
  */
 export function versionsParDefaut(fichier: string, tous: Iterable<{ fichier: string; statut: Statut }>): { a: string; b: string } | null {
-  const versions = versionsDeLaFamille(fichier, tous);
+  const liste = [...tous];
+  const versions = versionsDeLaFamille(fichier, liste);
   const ouverte = versions.find((v) => v.fichier === fichier);
   if (!ouverte || versions.length < 2) return null;
-  const avant = versions.find((v) => v.version < ouverte.version) ?? [...versions].reverse().find((v) => v.version > ouverte.version)!;
+  const autres = versions.filter((v) => v.fichier !== fichier);
+  const enProduction = autres.find((v) => liste.some((x) => x.fichier === v.fichier && x.statut === "production"));
+  const avant = autres.find((v) => v.version < ouverte.version) ?? enProduction ?? autres[0]!;
   return { a: ouverte.fichier, b: avant.fichier };
 }
 
