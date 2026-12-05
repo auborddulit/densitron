@@ -124,6 +124,11 @@ jobs:
         run: cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
       - name: Tests de la passerelle Nextcloud (Rust)
         run: cargo test --locked --lib --manifest-path src-tauri/Cargo.toml
+      # La réserve peut venir d'une construction d'un autre numéro (restore-keys) : ses paquets partiraient avec
+      # les nouveaux dans l'artefact, et la sortie refuserait d'en choisir un (ticket n° 101). On les efface ; le
+      # reste de la réserve ne change pas.
+      - name: Paquets d'une construction précédente
+        run: rm -rf src-tauri/target/release/bundle
       - name: Construction Linux
         run: npx tauri build --bundles deb,appimage -- --locked
       - uses: actions/upload-artifact@v4
