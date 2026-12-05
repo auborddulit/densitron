@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [package]
 name = "densitron"
-version = "0.1.0"
+version = "0.2.0"
 description = "Densitron — générateur de BeerJSON"
 authors = ["auborddulit"]
 license = "AGPL-3.0-or-later"
