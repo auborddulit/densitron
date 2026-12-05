@@ -82,6 +82,20 @@ test("le catalogue se décrit en une ligne", () => {
   assert.equal(decrireEntree({ quoi: "houblon", entree: HOUBLONS.find((h) => h.name === "Saaz")! }), "3,5 % d’acides alpha · Tchéquie");
 });
 
+test("un malt au rendement estimé le dit dans le choix, et rien ne s'en ajoute à la recette (ticket n° 8)", () => {
+  const estime = FERMENTESCIBLES.find((f) => f.rendementEstime)!;
+  assert.ok(estime, "le catalogue en a");
+  const texte = decrireEntree({ quoi: "fermentescible", entree: estime });
+  assert.match(texte, new RegExp(`· rendement estimé ${String(Math.round(estime.yield.fine_grind.value))}\u00a0% ·`));
+  const sans = FERMENTESCIBLES.find((f) => f.name === "Malt de blé")!;
+  assert.doesNotMatch(decrireEntree({ quoi: "fermentescible", entree: sans }), /estimé/);
+  const r = ajouterFermentescible(estime, 1)(recetteVide());
+  const ajout = r.ingredients.fermentable_additions.at(-1)!;
+  assert.equal(ajout.name, estime.name);
+  assert.ok(!JSON.stringify(r).includes("stim"), "aucune mention dans le fichier recette");
+  assert.deepEqual(Object.keys(ajout).sort(), ["amount", "color", "name", "type", "yield", ...("grain_group" in ajout ? ["grain_group"] : [])].sort());
+});
+
 test("la couleur des malts suit l'unité réglée dans l'éditeur et le catalogue (ticket n° 53)", () => {
   const ed = preparerEditeur(exemple("oatmeal-stout"), { ...CONTEXTE_ESSAI, uniteCouleur: "SRM" });
   assert.equal(ed.fermentescibles[0]!.detail, "3\u00a0SRM · 75\u00a0%");

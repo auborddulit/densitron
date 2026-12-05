@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, levureDuCatalogue, profilFermentescible, trouverDansCatalogue } from "./catalogue.ts";
+import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, familleDevinee, levureDuCatalogue, profilFermentescible, trouverDansCatalogue } from "./catalogue.ts";
 import { plagesDe, STYLES, styleBeerJson, styleDe } from "./styles.ts";
 import { exemple } from "./essais.ts";
 
@@ -43,6 +43,31 @@ test("un fermentescible venu d'ailleurs se reconnaît à son nom : torréfié, c
   assert.equal(p("Maris Otter Pale").max, null);
   assert.ok(p("Caramel / Crystal 60L", "grain", 120).peutInfuser && !p("Malt Pale Ale").peutInfuser);
   assert.equal(p("Dextrose", "sugar", 0).groupe, null);
+});
+
+test("la famille d'un grain se devine par son nom et sa couleur, comme à l'import (ticket n° 8)", () => {
+  assert.equal(familleDevinee("Chocolate Malt", "grain", 900), "roasted");
+  assert.equal(familleDevinee("CHÂTEAU CARA RUBY", "grain", 50), "caramel");
+  assert.equal(familleDevinee("Flaked Maize", "grain", 2), "flaked");
+  assert.equal(familleDevinee("Beech Smoked Barley Malt", "grain", 5), "smoked");
+  assert.equal(familleDevinee("Midnight Fictif", "grain", 1000), "roasted", "très foncé : torréfié");
+  assert.equal(familleDevinee("Pale Ale Malt", "grain", 6), "base");
+  assert.equal(familleDevinee("Dextrose", "sugar", 0), null);
+  // L'import devine de la même façon.
+  for (const [nom, ebc] of [["Chocolate Malt", 900], ["Crystal Fictif", 120], ["Rolled Oats", 3], ["Pale Ale Malt", 6]] as const) {
+    assert.equal(profilFermentescible({ name: nom, type: "grain", color: { unit: "EBC", value: ebc } }).groupe, familleDevinee(nom, "grain", ebc), nom);
+  }
+});
+
+test("le catalogue complet a les malts de BeerProto, et garde la mention du rendement estimé (ticket n° 8)", () => {
+  const malteries = new Set(FERMENTESCIBLES.map((f) => (f as { producer?: string }).producer));
+  for (const m of ["Castle Malting", "Mouterij Dingemans", "BestMalz", "Weyermann"]) assert.ok(malteries.has(m), m);
+  const estimes = FERMENTESCIBLES.filter((f) => f.rendementEstime);
+  assert.ok(estimes.length > 0);
+  assert.ok(estimes.every((f) => f.type === "grain" && f.yield.fine_grind.value > 0));
+  // Les ingrédients courants et ceux de Brewtarget n'en ont pas.
+  assert.ok(!FERMENTESCIBLES.find((f) => f.name === "Malt Pilsner")!.rendementEstime);
+  assert.ok(!("rendementEstime" in FERMENTESCIBLES.find((f) => f.name === "Malt Pilsner")!));
 });
 
 test("les styles BJCP 2021 : plages en °P et EBC, et le style d'une recette d'exemple", () => {

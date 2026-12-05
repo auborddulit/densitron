@@ -28,6 +28,7 @@ test("à propos : chaque reprise porte la ligne de copyright de son fichier de l
     ajv: "../node_modules/ajv/LICENSE",
     "React et React DOM": "../node_modules/react/LICENSE",
     "Schibsted Grotesk": "./polices/OFL.txt",
+    BeerProto: "./recettes/LICENCE-BEERPROTO-MIT.txt",
   };
   for (const [origine, fichier] of Object.entries(fichiers)) {
     const reprise = REPRISES.find((r) => r.origine === origine);
@@ -39,6 +40,14 @@ test("à propos : chaque reprise porte la ligne de copyright de son fichier de l
   const catalogue = JSON.parse(lire("./recettes/catalogue-brewtarget.json")) as { source: string };
   assert.match(catalogue.source, /^Brewtarget \(GPL v3\)/);
   assert.match(REPRISES.find((r) => r.quoi === "Catalogue des ingrédients")!.licence, /^GPL v3/);
+  // Les malts de BeerProto (ticket n° 8) : la source du fichier fabriqué, la reprise et le texte de sa licence.
+  assert.match(catalogue.source, /BeerProto \(MIT\), https:\/\/github\.com\/beerproto\/dataset, fermentables\/malts\.csv/);
+  const beerproto = REPRISES.find((r) => r.origine === "BeerProto")!;
+  assert.equal(beerproto.licence, "MIT");
+  assert.match(beerproto.quoi, /malts/i);
+  const mitBeerProto = lire("./recettes/LICENCE-BEERPROTO-MIT.txt");
+  assert.equal(paragraphes(mitBeerProto).slice(2).join(" "), paragraphes(lire("../moteur/LICENCE-MIT")).slice(2).join(" "), "le même texte MIT que Werb");
+  assert.match(lire("./pages/APropos.tsx"), /titre: "MIT : Werb, BeerJSON, BeerProto, ajv, React"/);
 });
 
 test("à propos : toute bibliothèque livrée avec l'appli y est nommée", () => {
