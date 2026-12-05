@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Le catalogue de l'éditeur : d'abord les ingrédients courants, repris du prototype (`docs/prototype.html`), aux noms
-// français ; puis le catalogue complet de Brewtarget (étape 7), aux noms commerciaux d'origine, fabriqué par
-// outils/generer-catalogue.ts dans catalogue-brewtarget.json. Chaque entrée suit le type BeerJSON de l'ingrédient (FermentableType, HopVarietyBase,
+// français ; puis le catalogue complet de Brewtarget (étape 7) et les malts de BeerProto (ticket n° 8), aux noms
+// commerciaux d'origine, fabriqué par outils/generer-catalogue.ts dans catalogue-brewtarget.json. Chaque entrée suit le type BeerJSON de l'ingrédient (FermentableType, HopVarietyBase,
 // CultureInformation, MiscellaneousBase) : `max_in_batch`, `recommend_mash`, `temperature_range` et
 // `alcohol_tolerance` sont des champs du format, pas des inventions de Densitron.
 //
@@ -30,6 +30,11 @@ export interface FermentescibleCatalogue {
   max_in_batch: { unit: "%"; value: number };
   /** Faux : peut s'infuser au lieu de s'empâter. */
   recommend_mash: boolean;
+  /**
+   * Vrai quand la source ne donnait pas de rendement : c'est la valeur du milieu de sa famille (ticket n° 8). La mention
+   * reste dans le catalogue, et le choix d'un ingrédient la dit ; rien ne s'en écrit dans une recette.
+   */
+  rendementEstime?: true;
 }
 const f = (name: string, type: TypeFermentescible, groupe: GroupeGrain | undefined, couleur: number, rendement: number, max: number, empater = true): FermentescibleCatalogue => ({
   name, type, ...(groupe ? { grain_group: groupe } : {}), color: ebc(couleur), yield: { fine_grind: pc(rendement) }, max_in_batch: pc(max), recommend_mash: empater,
@@ -117,11 +122,11 @@ export const LEVURES: LevureCatalogue[] = [
   l("Belle Saison", "ale", "Lallemand", "Belle Saison", 90, 15, 35, 12, 75, 11),
 ];
 
-// ── Le catalogue complet de Brewtarget ──────────────────────────────────────────────────────────────────────────
+// ── Le catalogue complet : Brewtarget, puis les malts de BeerProto ─────────────────────────────────────────────────
 // Des lignes compactes (voir outils/generer-catalogue.ts), mises ici au format BeerJSON. Ce qui a le même nom qu'un
-// ingrédient du petit catalogue est laissé de côté.
+// ingrédient du petit catalogue est laissé de côté. Une dixième case à 1 marque un rendement estimé.
 
-type LigneF = [string, string, string | null, number, number, number, 0 | 1, string, string];
+type LigneF = [string, string, string | null, number, number, number, 0 | 1, string, string, 1?];
 type LigneH = [string, number, string];
 type LigneL = [string, string, string, string, string, number, number | null, number | null, number | null];
 const TYPES_F = new Set<TypeFermentescible>(["grain", "sugar", "extract", "dry extract", "honey", "fruit", "juice", "other"]);
@@ -139,12 +144,13 @@ const deja = <T extends { name: string }>(liste: readonly T[]) => new Set(liste.
 function completer() {
   const b = brewtarget as unknown as { fermentescibles: LigneF[]; houblons: LigneH[]; levures: LigneL[] };
   const nomsF = deja(FERMENTESCIBLES), nomsH = deja(HOUBLONS), refsL = new Set(LEVURES.map((x) => cle(x.product_id)));
-  for (const [name, type, groupe, ebcV, rendement, max, empater, producteur, origine] of b.fermentescibles) {
+  for (const [name, type, groupe, ebcV, rendement, max, empater, producteur, origine, estime] of b.fermentescibles) {
     if (nomsF.has(cle(name))) continue;
     const t = TYPES_F.has(type as TypeFermentescible) ? (type as TypeFermentescible) : "other";
     FERMENTESCIBLES.push({
       ...f(name, t, groupe && GROUPES.has(groupe as GroupeGrain) ? (groupe as GroupeGrain) : undefined, ebcV, rendement, max, empater === 1),
       ...(producteur ? { producer: producteur } : {}), ...(origine ? { origin: origineFr(origine) } : {}),
+      ...(estime === 1 ? { rendementEstime: true as const } : {}),
     });
   }
   for (const [name, aa, origine] of b.houblons) if (!nomsH.has(cle(name))) HOUBLONS.push(h(name, aa, origineFr(origine)));
@@ -210,18 +216,26 @@ export interface ProfilFermentescible {
   peutInfuser: boolean;
 }
 
-export function profilFermentescible(ajout: { name: string; type: string; grain_group?: string; color?: { unit: string; value: number } }): ProfilFermentescible {
-  const n = cle(ajout.name);
-  const cat = trouverDansCatalogue(FERMENTESCIBLES, ajout.name);
-  const couleurEbc = ajout.color ? (ajout.color.unit === "EBC" ? ajout.color.value : ajout.color.value * 1.97) : 0;
-  const lu = (ajout.grain_group ?? cat?.grain_group) as GroupeGrain | undefined;
-  const devine: GroupeGrain | null = ajout.type !== "grain" ? null
+/**
+ * La famille d'un fermentescible qui ne l'écrit pas, devinée par son nom et sa couleur (en EBC) : ce que fait l'import,
+ * et ce qui range les malts sans groupe pour leur rendement estimé (outils/generer-catalogue.ts, ticket n° 8).
+ */
+export function familleDevinee(nom: string, type: string, couleurEbc: number): GroupeGrain | null {
+  const n = cle(nom);
+  return type !== "grain" ? null
     : /choco|roast|torref|black|noir|carafa|patent/.test(n) ? "roasted"
     : /crystal|caramel|cara(?!pils|foam)|caramunich|special b/.test(n) ? "caramel"
     : /flake|flocon|rolled/.test(n) ? "flaked"
     : /smoke|fume|rauch/.test(n) ? "smoked"
     : couleurEbc > 400 ? "roasted" : "base";
-  const groupe = lu ?? devine;
+}
+
+export function profilFermentescible(ajout: { name: string; type: string; grain_group?: string; color?: { unit: string; value: number } }): ProfilFermentescible {
+  const n = cle(ajout.name);
+  const cat = trouverDansCatalogue(FERMENTESCIBLES, ajout.name);
+  const couleurEbc = ajout.color ? (ajout.color.unit === "EBC" ? ajout.color.value : ajout.color.value * 1.97) : 0;
+  const lu = (ajout.grain_group ?? cat?.grain_group) as GroupeGrain | undefined;
+  const groupe = lu ?? familleDevinee(ajout.name, ajout.type, couleurEbc);
   return {
     groupe,
     sansEnveloppe: ajout.type === "grain" && /avoine|oat|\bble\b|froment|wheat|seigle|rye/.test(n) && !/chocolat|choco|roast|torref/.test(n),
@@ -239,6 +253,6 @@ export function quantiteParDefaut(quoi: "fermentescible" | "houblon" | "divers",
   return grand ? 50 : 2; // g
 }
 
-/** Combien d'entrées « courantes » ouvrent chaque liste, avant le catalogue de Brewtarget (choix d'un ingrédient). */
+/** Combien d'entrées « courantes » ouvrent chaque liste, avant le catalogue complet (choix d'un ingrédient). */
 export const NOMBRE_COURANTS = { fermentescible: FERMENTESCIBLES.length, houblon: HOUBLONS.length, levure: LEVURES.length, divers: DIVERS.length } as const;
 completer();

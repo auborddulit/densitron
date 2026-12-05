@@ -22,7 +22,7 @@ test("choix : les ingrédients de vos recettes, du plus employé au moins employ
 test("choix : trois sections, sans doublon, la recherche filtre les trois, le catalogue est limité tant qu'on ne cherche pas", () => {
   const courant = HOUBLONS[0]!.name, duCatalogue = HOUBLONS[NOMBRE_COURANTS.houblon + 5]!.name;
   const s = sectionsDuChoix(houblons, NOMBRE_COURANTS.houblon, [duCatalogue, courant], "");
-  assert.deepEqual(s.map((x) => x.titre), ["Dans vos recettes", "Courants", "Catalogue de Brewtarget"]);
+  assert.deepEqual(s.map((x) => x.titre), ["Dans vos recettes", "Courants", "Catalogue"], "Brewtarget et BeerProto sont nommés dans « À propos » (ticket n° 8)");
   assert.deepEqual(s[0]!.entrees.map((x) => x.entree.name), [duCatalogue, courant], "dans l'ordre de vos recettes");
   assert.ok(!s[1]!.entrees.some((x) => x.entree.name === courant), "pas deux fois");
   assert.ok(!s[2]!.entrees.some((x) => x.entree.name === duCatalogue));

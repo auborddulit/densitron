@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Le choix d'un ingrédient, rangé en sections (liste de relecture, 3 décembre 2026) : d'abord ceux de vos recettes,
-// puis les courants, puis le catalogue de Brewtarget, dont on ne montre qu'une partie tant qu'on ne cherche pas.
+// puis les courants, puis le catalogue (Brewtarget et BeerProto, nommés dans « À propos »), dont on ne montre
+// qu'une partie tant qu'on ne cherche pas.
 // Des filtres (ticket n° 10) s'y combinent avec la recherche : le genre d'un fermentescible, la forme et le type d'une
 // levure en pastilles ; le fabricant, le pays ou le laboratoire dans une liste qu'ouvre un bouton.
 
@@ -199,6 +200,6 @@ export function sectionsDuChoix(liste: EntreeCatalogue[], courants: number, util
   return [
     { titre: "Dans vos recettes", entrees: dansVos, autres: 0 },
     { titre: "Courants", entrees: courantes, autres: 0 },
-    { titre: "Catalogue de Brewtarget", entrees: catalogue.slice(0, MONTREES_DU_CATALOGUE), autres: Math.max(0, catalogue.length - MONTREES_DU_CATALOGUE) },
+    { titre: "Catalogue", entrees: catalogue.slice(0, MONTREES_DU_CATALOGUE), autres: Math.max(0, catalogue.length - MONTREES_DU_CATALOGUE) },
   ].filter((s) => s.entrees.length > 0);
 }

@@ -16,7 +16,7 @@ import gpl from "../recettes/LICENCE-CATALOGUE-GPL-3.0.txt?raw";
 
 const TEXTES: { titre: string; note?: string; texte: string }[] = [
   { titre: "AGPL, version 3 : Densitron", texte: agpl },
-  { titre: "MIT : Werb, BeerJSON, ajv, React", note: "Le texte est celui de Werb. BeerJSON, ajv et React portent le même, chacun sous sa ligne de copyright, écrite plus haut.", texte: mit },
+  { titre: "MIT : Werb, BeerJSON, BeerProto, ajv, React", note: "Le texte est celui de Werb. BeerJSON, BeerProto, ajv et React portent le même, chacun sous sa ligne de copyright, écrite plus haut.", texte: mit },
   { titre: "GPL, version 3 : le catalogue de Brewtarget", texte: gpl },
   { titre: "SIL Open Font License 1.1 : la police", texte: ofl },
 ];
