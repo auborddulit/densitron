@@ -48,6 +48,12 @@ export const REPRISES: Reprise[] = [
     auteur: "Les auteurs de Brewtarget",
     licence: "GPL v3 ; CC BY-SA 4.0 pour la part de beer-analytics.com. Densitron n’en garde que les noms et les chiffres utiles",
   },
+  {
+    quoi: "Malts de 37 malteries, dans le catalogue des ingrédients : jeu de données beerproto/dataset, fichier fermentables/malts.csv (mis à jour en août 2022, repris le 5 décembre 2026). Densitron n’en garde que les noms et les chiffres utiles",
+    origine: "BeerProto",
+    auteur: "Copyright (c) 2020 BeerProto",
+    licence: "MIT",
+  },
   { quoi: "Schémas du format BeerJSON 1.0.2", origine: "BeerJSON", auteur: "Copyright (c) 2017 beerjson", licence: "MIT" },
   { quoi: "Contrôle des fichiers par ces schémas", origine: "ajv", auteur: "Copyright (c) 2015-2021 Evgeny Poberezkin", licence: "MIT" },
   { quoi: "Affichage des écrans", origine: "React et React DOM", auteur: "Copyright (c) Meta Platforms, Inc. and affiliates.", licence: "MIT" },

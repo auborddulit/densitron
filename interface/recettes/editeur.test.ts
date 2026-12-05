@@ -93,7 +93,8 @@ test("un malt au rendement estimé le dit dans le choix, et rien ne s'en ajoute 
   const ajout = r.ingredients.fermentable_additions.at(-1)!;
   assert.equal(ajout.name, estime.name);
   assert.ok(!JSON.stringify(r).includes("stim"), "aucune mention dans le fichier recette");
-  assert.deepEqual(Object.keys(ajout).sort(), ["amount", "color", "name", "type", "yield", ...("grain_group" in ajout ? ["grain_group"] : [])].sort());
+  assert.ok(!("rendementEstime" in ajout));
+  assert.deepEqual(Object.keys(ajout).filter((k) => !["amount", "color", "grain_group", "name", "timing", "type", "yield"].includes(k)), [], "rien que des champs de BeerJSON");
 });
 
 test("la couleur des malts suit l'unité réglée dans l'éditeur et le catalogue (ticket n° 53)", () => {

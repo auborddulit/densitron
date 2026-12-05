@@ -386,7 +386,8 @@ export function decrireEntree(e: EntreeCatalogue, unite: UniteCouleur = "EBC"): 
   switch (e.quoi) {
     case "fermentescible": {
       const f = e.entree;
-      return `${formaterCouleurDuMalt(f.color, unite)} · rendement ${formaterNombre(f.yield.fine_grind.value, 0)} % · ${f.max_in_batch.value < 100 ? `${formaterNombre(f.max_in_batch.value, 0)} % au plus` : "jusqu’à 100 %"}`;
+      // « rendement estimé » : la source n'en donnait pas (ticket n° 8).
+      return `${formaterCouleurDuMalt(f.color, unite)} · rendement ${f.rendementEstime ? "estimé " : ""}${formaterNombre(f.yield.fine_grind.value, 0)} % · ${f.max_in_batch.value < 100 ? `${formaterNombre(f.max_in_batch.value, 0)} % au plus` : "jusqu’à 100 %"}`;
     }
     case "houblon": return [`${formaterNombre(e.entree.alpha_acid.value, 1)}\u00a0% d’acides alpha`, e.entree.origin].filter(Boolean).join(" · ");
     case "levure": {
