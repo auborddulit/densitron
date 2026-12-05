@@ -5,12 +5,16 @@
 // qu'une partie tant qu'on ne cherche pas.
 // Des filtres (ticket n° 10) s'y combinent avec la recherche : le genre d'un fermentescible, la forme et le type d'une
 // levure en pastilles ; le fabricant, le pays ou le laboratoire dans une liste qu'ouvre un bouton.
+// « Mes fournisseurs » (ticket n° 11) s'y ajoute sans les remplacer : quand des fabricants ou des laboratoires sont
+// cochés dans les Réglages, le catalogue ne montre plus que leurs ingrédients et ceux sans marque ; les courants et
+// ceux de vos recettes restent. Un lien montre « Tout le catalogue » le temps d'une ouverture.
 
 import type { RecetteBeerJson } from "./beerjson.ts";
 import type { FermentescibleCatalogue, LevureCatalogue } from "./catalogue.ts";
 import type { EntreeCatalogue } from "./editeur.ts";
 import { sansAccents } from "./fiche.ts";
 import type { QuoiAjouter } from "../navigation.ts";
+import type { Fournisseurs } from "./reglages.ts";
 
 /** Les noms des ingrédients de ce genre dans vos recettes, du plus employé au moins employé. */
 export function ingredientsUtilises(recettes: Iterable<RecetteBeerJson>, quoi: QuoiAjouter): string[] {
@@ -89,6 +93,53 @@ function passe(x: EntreeCatalogue, f: Filtres): boolean {
   return "generiques" in f.provenance ? generique(x) : provenanceDe(x) === f.provenance.nom;
 }
 
+// ── Mes fournisseurs (ticket n° 11) ────────────────────────────────────────────────────────────────────────────────
+
+/** Les noms cochés pour ce genre d'ingrédient ; `null` : tout le catalogue. */
+export type MesFournisseurs = ReadonlySet<string> | null;
+
+/** Un ingrédient que « Mes fournisseurs » laisse voir : sans marque, ou d'un fournisseur coché. */
+const chezMesFournisseurs = (x: EntreeCatalogue, mes: MesFournisseurs) => !mes || provenanceDe(x) === "" || mes.has(provenanceDe(x));
+
+export interface PorteeDuChoix {
+  /** Les fournisseurs qui restreignent le catalogue ; `null` : tout le catalogue. */
+  mes: MesFournisseurs;
+  /** Le lien qui change de portée : « Tout le catalogue », « Mes fournisseurs seulement » ; `null` quand rien n'est coché. */
+  lien: string | null;
+}
+
+/**
+ * Ce que le choix montre : les fabricants cochés valent pour les fermentescibles, les laboratoires pour les levures ;
+ * les houblons et les divers n'ont pas de fournisseur. Rien de coché : tout le catalogue, sans lien. `tout` : le lien
+ * « Tout le catalogue » a été suivi, pour cette ouverture ; le réglage, lui, ne change pas.
+ */
+export function porteeDuChoix(quoi: QuoiAjouter, fournisseurs: Fournisseurs, tout: boolean): PorteeDuChoix {
+  const noms = quoi === "fermentescible" ? fournisseurs.fabricants : quoi === "levure" ? fournisseurs.laboratoires : [];
+  if (noms.length === 0) return { mes: null, lien: null };
+  return tout ? { mes: null, lien: "Mes fournisseurs seulement" } : { mes: new Set(noms), lien: "Tout le catalogue" };
+}
+
+/** Revenir à vos fournisseurs : un fabricant ou un laboratoire choisi au bouton qui n'est pas coché revient à « tous ». */
+export function filtresDeMesFournisseurs(f: Filtres, mes: MesFournisseurs): Filtres {
+  return mes && f.provenance && "nom" in f.provenance && !mes.has(f.provenance.nom) ? { ...f, provenance: null } : f;
+}
+
+export interface FournisseurDuCatalogue { nom: string; nombre: number; coche: boolean }
+
+/**
+ * Une liste des Réglages : les fabricants (ou les laboratoires) du catalogue, par ordre alphabétique, avec le nombre de
+ * leurs ingrédients. Un nom coché que le catalogue ne connaît plus garde sa ligne, à 0, pour pouvoir le décocher.
+ */
+export function fournisseursDuCatalogue(liste: EntreeCatalogue[], coches: readonly string[]): FournisseurDuCatalogue[] {
+  const compte = new Map<string, number>(coches.map((n) => [n, 0]));
+  for (const x of liste) {
+    const p = provenanceDe(x);
+    if (p) compte.set(p, (compte.get(p) ?? 0) + 1);
+  }
+  const c = new Set(coches);
+  return [...compte].sort(([a], [b]) => a.localeCompare(b, "fr")).map(([nom, nombre]) => ({ nom, nombre, coche: c.has(nom) }));
+}
+
 /** Les entrées que les filtres laissent passer, sans la recherche. */
 export function filtrer(liste: EntreeCatalogue[], filtres: Filtres): EntreeCatalogue[] {
   return liste.filter((x) => passe(x, filtres));
@@ -153,10 +204,11 @@ export interface LigneDuBouton { texte: string; nombre: number; choisie: boolean
 /**
  * La liste du bouton : « Tous », puis « Génériques (sans marque) » pour les fermentescibles, puis les noms par ordre
  * alphabétique. Chaque ligne compte ce que le filtre montre ensuite : les pastilles comptent, la recherche non. Un nom
- * sans entrée n'a pas de ligne ; une entrée sans provenance ne se voit qu'avec « Tous ».
+ * sans entrée n'a pas de ligne ; une entrée sans provenance ne se voit qu'avec « Tous ». Avec vos fournisseurs, la
+ * liste ne nomme qu'eux.
  */
-export function listeDuBouton(liste: EntreeCatalogue[], f: Filtres): LigneDuBouton[] {
-  const visibles = liste.filter((x) => passePastilles(x, f));
+export function listeDuBouton(liste: EntreeCatalogue[], f: Filtres, mes: MesFournisseurs = null): LigneDuBouton[] {
+  const visibles = liste.filter((x) => passePastilles(x, f) && chezMesFournisseurs(x, mes));
   const compte = new Map<string, number>();
   let generiques = 0;
   for (const x of visibles) {
@@ -177,8 +229,8 @@ export function listeDuBouton(liste: EntreeCatalogue[], f: Filtres): LigneDuBout
 }
 
 /** Le nombre du titre du catalogue : ce que les filtres en laissent passer (tout le catalogue sans filtre), sans la recherche. */
-export function nombreDuCatalogue(liste: EntreeCatalogue[], courants: number, filtres: Filtres): number {
-  return filtrer(liste.slice(courants), filtres).length;
+export function nombreDuCatalogue(liste: EntreeCatalogue[], courants: number, filtres: Filtres, mes: MesFournisseurs = null): number {
+  return filtrer(liste.slice(courants), filtres).filter((x) => chezMesFournisseurs(x, mes)).length;
 }
 
 /** Le catalogue montre ses premières entrées seulement, tant qu'on ne précise pas la recherche. */
@@ -186,9 +238,9 @@ export const MONTREES_DU_CATALOGUE = 60;
 
 /**
  * Les sections du choix : « Dans vos recettes », « Courants », « Catalogue ». Une entrée n'apparaît qu'une fois ; une
- * recherche filtre les trois ; une section vide n'est pas rendue.
+ * recherche filtre les trois ; une section vide n'est pas rendue. Vos fournisseurs ne restreignent que le catalogue.
  */
-export function sectionsDuChoix(liste: EntreeCatalogue[], courants: number, utilises: string[], recherche: string, filtres: Filtres = SANS_FILTRE): SectionDuChoix[] {
+export function sectionsDuChoix(liste: EntreeCatalogue[], courants: number, utilises: string[], recherche: string, filtres: Filtres = SANS_FILTRE, mes: MesFournisseurs = null): SectionDuChoix[] {
   const q = sansAccents(recherche.trim());
   const garde = (x: EntreeCatalogue) => (!q || sansAccents(x.entree.name).includes(q)) && passe(x, filtres);
   const rang = new Map(utilises.map((n, i) => [sansAccents(n), i]));
@@ -196,7 +248,7 @@ export function sectionsDuChoix(liste: EntreeCatalogue[], courants: number, util
     .sort((a, b) => rang.get(sansAccents(a.entree.name))! - rang.get(sansAccents(b.entree.name))!);
   const vus = new Set(dansVos.map((x) => x.entree));
   const courantes = liste.slice(0, courants).filter((x) => !vus.has(x.entree) && garde(x));
-  const catalogue = liste.slice(courants).filter((x) => !vus.has(x.entree) && garde(x));
+  const catalogue = liste.slice(courants).filter((x) => !vus.has(x.entree) && garde(x) && chezMesFournisseurs(x, mes));
   return [
     { titre: "Dans vos recettes", entrees: dansVos, autres: 0 },
     { titre: "Courants", entrees: courantes, autres: 0 },

@@ -31,7 +31,7 @@ import { cheminDuMateriel, ecrireMateriel, lireFichierMateriel, lireMateriel, te
 import { mettreALEchelle, sansProfilVise } from "./recettes/partage.ts";
 import { ingredientsUtilises } from "./recettes/choix.ts";
 import {
-  changerReglage, changerRegle, contexteDesReglages, lireReglagesDuTexte, texteDesReglages, type CleReglage, type ReglageRegle, type Reglages as LesReglages,
+  changerFournisseur, changerReglage, changerRegle, contexteDesReglages, lireReglagesDuTexte, texteDesReglages, type CleReglage, type CleSimple, type ListeDeFournisseurs, type ReglageRegle, type Reglages as LesReglages,
 } from "./recettes/reglages.ts";
 import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
@@ -230,7 +230,8 @@ export function Application() {
     synchroniserBientot();
   };
   const reglagesCourants = () => lireReglagesDuTexte(docsRef.current.textes[CHEMIN_REGLAGES] ?? null);
-  const surReglage = <K extends Exclude<keyof LesReglages, "alertes">>(cle: K, valeur: LesReglages[K]) => changerLesReglages(changerReglage(reglagesCourants(), cle, valeur));
+  const surReglage = <K extends CleSimple>(cle: K, valeur: LesReglages[K]) => changerLesReglages(changerReglage(reglagesCourants(), cle, valeur));
+  const surFournisseur = (liste: ListeDeFournisseurs, nom: string, coche: boolean) => changerLesReglages(changerFournisseur(reglagesCourants(), liste, nom, coche));
   const surRegle = (id: string, f: (r: ReglageRegle) => ReglageRegle) => changerLesReglages(changerRegle(reglagesCourants(), id, f));
   const enregistrerMateriel = (chemin: string | null, p: ParametresMateriel) => {
     const c = chemin ?? cheminDuMateriel(p.nom, Object.keys(docsRef.current.textes));
@@ -863,6 +864,7 @@ export function Application() {
       <Reglages
         reglages={reglages}
         surReglage={surReglage}
+        surFournisseur={surFournisseur}
         accent={accent}
         surAccent={(a) => { setAccent(a); garderAccent(stockageLocal(), a); }}
         theme={theme}
@@ -986,6 +988,7 @@ export function Application() {
         recette={edite.recette}
         contexte={contexte}
         utilises={ingredientsUtilises(fichiers.map((x) => x.recette), adresse.quoi)}
+        fournisseurs={reglages.fournisseurs}
         surAjouter={(m) => { appliquer(adresse.fichier, m); window.history.back(); }}
         surFermer={() => window.history.back()}
       />

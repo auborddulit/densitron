@@ -303,6 +303,7 @@ details.avance[open] > summary { margin-bottom: var(--dn-space-5); }
 .pastilles-defile .pastille { flex: none; white-space: nowrap; color: var(--dn-ink); }
 .pastilles-defile .pastille[aria-pressed="true"] { color: var(--dn-on-accent); }
 .pastilles-defile .nouveau-groupe { margin-left: var(--dn-space-5); }
+.rangee-filtre { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--dn-space-6); }
 .bouton-filtre { align-self: flex-start; min-height: var(--dn-touch-min); padding: 0 var(--dn-space-7); border: 1px solid var(--dn-line); border-radius: var(--dn-radius-md); background: var(--dn-card); color: var(--dn-ink); font: inherit; font-size: var(--dn-text-md); cursor: pointer; }
 .liste-filtre { list-style: none; margin: 0; padding: 0; }
 .liste-filtre li + li { border-top: 1px solid var(--dn-soft); }
@@ -409,6 +410,16 @@ table.comparaison th[scope="row"] { width: 24%; }
 .choix-liste label + label { border-top: 1px solid var(--dn-soft); }
 .choix-liste input { width: 20px; height: 44px; margin: 0; flex: none; accent-color: var(--dn-accent); }
 .choix-liste .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.choix-liste .nombre { color: var(--dn-ink-2); font-variant-numeric: tabular-nums; }
+details.fournisseurs > summary { display: flex; align-items: center; gap: var(--dn-space-5); min-height: var(--dn-touch-min); padding: var(--dn-space-3) var(--dn-space-6); list-style: none; cursor: pointer; }
+details.fournisseurs > summary::-webkit-details-marker { display: none; }
+details.fournisseurs > summary .grand { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+details.fournisseurs > summary .petit { overflow-wrap: anywhere; }
+details.fournisseurs > summary::after { content: "▾"; color: var(--dn-ink-2); font-size: var(--dn-text-lg); }
+details.fournisseurs[open] > summary::after { content: "▴"; }
+details.fournisseurs[open] > summary { border-bottom: 1px solid var(--dn-soft); }
+details.fournisseurs > fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+details.fournisseurs + details.fournisseurs { margin-top: var(--dn-space-4); }
 .pastilles .a-droite { margin-left: auto; }
 .actions.colonne { flex-direction: column; align-items: stretch; }
 .actions.colonne .bouton { white-space: normal; text-align: center; overflow-wrap: anywhere; }

@@ -250,3 +250,123 @@ test("filtres : le titre du catalogue compte ce que le filtre laisse passer, tou
   const sechesLager = appuyer("levure", appuyer("levure", SANS_FILTRE, "Sèches"), "Lager");
   assert.equal(nombreDuCatalogue(levures, NOMBRE_COURANTS.levure, sechesLager), filtrer(levures.slice(NOMBRE_COURANTS.levure), sechesLager).length);
 });
+
+// ── Mes fournisseurs (ticket n° 11) ─────────────────────────────────────────────────────────────────────────────────
+import { filtresDeMesFournisseurs, fournisseursDuCatalogue, porteeDuChoix } from "./choix.ts";
+import { REGLAGES_PAR_DEFAUT } from "./reglages.ts";
+
+const RIEN = REGLAGES_PAR_DEFAUT.fournisseurs;
+const WEYERMANN = { fabricants: ["Weyermann"], laboratoires: [] };
+const marque = (x: EntreeCatalogue) => ((x.entree as { producer?: string }).producer ?? "").trim();
+const toutes = (s: ReturnType<typeof sectionsDuChoix>) => s.flatMap((x) => x.entrees);
+const catalogueDe = (s: ReturnType<typeof sectionsDuChoix>) => s.find((x) => x.titre === "Catalogue")?.entrees ?? [];
+
+test("mes fournisseurs : rien de coché, la liste est celle d'aujourd'hui, sans lien vers le catalogue", () => {
+  for (const [quoi, liste] of [["fermentescible", fermentescibles], ["levure", levures], ["houblon", houblons]] as const) {
+    const p = porteeDuChoix(quoi, RIEN, false);
+    assert.deepEqual(p, { mes: null, lien: null }, quoi);
+    for (const recherche of ["", "pale", "ale"]) {
+      assert.deepEqual(sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], [], recherche, SANS_FILTRE, p.mes), sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], [], recherche), `${quoi} « ${recherche} »`);
+    }
+    assert.deepEqual(listeDuBouton(liste, SANS_FILTRE, p.mes), listeDuBouton(liste, SANS_FILTRE));
+    assert.equal(nombreDuCatalogue(liste, NOMBRE_COURANTS[quoi], SANS_FILTRE, p.mes), nombreDuCatalogue(liste, NOMBRE_COURANTS[quoi], SANS_FILTRE));
+  }
+  // Les houblons et les divers n'ont pas de fournisseur : rien ne les cache, même avec des fournisseurs cochés.
+  assert.deepEqual(porteeDuChoix("houblon", { fabricants: ["Weyermann"], laboratoires: ["Fermentis"] }, false), { mes: null, lien: null });
+  assert.deepEqual(porteeDuChoix("divers", { fabricants: ["Weyermann"], laboratoires: ["Fermentis"] }, false), { mes: null, lien: null });
+});
+
+test("mes fournisseurs : une malterie cochée montre ses malts, les sans marque, les courants et ceux de vos recettes ; pas les autres marques ; toutes les levures", () => {
+  const p = porteeDuChoix("fermentescible", WEYERMANN, false);
+  assert.ok(p.mes);
+  assert.equal(p.lien, "Tout le catalogue");
+  const briess = fermentescibles.find((x) => marque(x) === "Briess" && ferm(x).type === "grain")!;
+  const courants = NOMBRE_COURANTS.fermentescible;
+  // La recherche est vide : le catalogue n'en montre qu'une partie ; on regarde tout ce qu'il garde, par recherches successives.
+  const garde = new Set<string>();
+  for (const x of fermentescibles) for (const s of sectionsDuChoix(fermentescibles, courants, [briess.entree.name], x.entree.name, SANS_FILTRE, p.mes)) for (const e of s.entrees) garde.add(`${e.entree.name}|${marque(e)}`);
+  const s = sectionsDuChoix(fermentescibles, courants, [briess.entree.name], "", SANS_FILTRE, p.mes);
+  assert.deepEqual(s.map((x) => x.titre), ["Dans vos recettes", "Courants", "Catalogue"]);
+  assert.deepEqual(noms(s[0]!.entrees), [briess.entree.name], "un malt Briess de vos recettes reste visible");
+  assert.equal(s[1]!.entrees.length, courants, "les courants, tous");
+  const cat = catalogueDe(s);
+  assert.ok(cat.length > 0 && cat.every((x) => marque(x) === "" || marque(x) === "Weyermann"), "le catalogue : Weyermann et les sans marque seulement");
+  const total = nombreDuCatalogue(fermentescibles, courants, SANS_FILTRE, p.mes);
+  assert.equal(total, fermentescibles.slice(courants).filter((x) => marque(x) === "" || marque(x) === "Weyermann").length);
+  assert.ok(total < nombreDuCatalogue(fermentescibles, courants, SANS_FILTRE));
+  // Les sans marque : sucres, extraits, fruits et grains génériques, tous.
+  for (const x of fermentescibles.slice(courants).filter((y) => marque(y) === "")) assert.ok(garde.has(`${x.entree.name}|`), x.entree.name);
+  for (const x of fermentescibles.filter((y) => marque(y) === "Weyermann")) assert.ok(garde.has(`${x.entree.name}|Weyermann`), x.entree.name);
+  // Les autres marques : seul le malt de vos recettes passe.
+  const autres = [...garde].filter((k) => !k.endsWith("|") && !k.endsWith("|Weyermann"));
+  assert.deepEqual(autres, [`${briess.entree.name}|Briess`]);
+  // Une recherche sur une autre marque ne la montre pas.
+  assert.ok(!toutes(sectionsDuChoix(fermentescibles, courants, [], "Castle", SANS_FILTRE, p.mes)).some((x) => marque(x) === "Castle Malting"));
+  // Les levures : rien de coché pour elles, toutes restent.
+  const l = porteeDuChoix("levure", WEYERMANN, false);
+  assert.deepEqual(l, { mes: null, lien: null });
+  assert.equal(nombreDuCatalogue(levures, NOMBRE_COURANTS.levure, SANS_FILTRE, l.mes), levures.length - NOMBRE_COURANTS.levure);
+});
+
+test("mes fournisseurs : un laboratoire coché garde les levures courantes et celles de vos recettes, et laisse tous les malts", () => {
+  const f = { fabricants: [], laboratoires: ["White Labs"] };
+  const p = porteeDuChoix("levure", f, false);
+  // Une levure Wyeast dont le nom n'appartient qu'à elle : « Dans vos recettes » se reconnaît au nom.
+  const wyeast = levures.find((x) => marque(x) === "Wyeast Labs" && levures.filter((y) => y.entree.name === x.entree.name).length === 1)!;
+  const s = sectionsDuChoix(levures, NOMBRE_COURANTS.levure, [wyeast.entree.name], "", SANS_FILTRE, p.mes);
+  assert.deepEqual(noms(s[0]!.entrees), [wyeast.entree.name]);
+  assert.equal(s[1]!.entrees.length, NOMBRE_COURANTS.levure, "les courantes, de Fermentis et Lallemand, restent");
+  assert.ok(catalogueDe(s).every((x) => marque(x) === "White Labs" || marque(x) === ""));
+  assert.equal(nombreDuCatalogue(levures, NOMBRE_COURANTS.levure, SANS_FILTRE, p.mes), levures.slice(NOMBRE_COURANTS.levure).filter((x) => marque(x) === "White Labs").length);
+  assert.deepEqual(porteeDuChoix("fermentescible", f, false), { mes: null, lien: null });
+});
+
+test("mes fournisseurs : la liste du bouton suit, vos fournisseurs seulement ou tous ; les filtres du n° 10 s'y ajoutent", () => {
+  const f = { fabricants: ["Weyermann", "Briess"], laboratoires: [] };
+  const mes = porteeDuChoix("fermentescible", f, false).mes;
+  const lignes = listeDuBouton(fermentescibles, SANS_FILTRE, mes);
+  assert.deepEqual(lignes.map((l) => l.texte), ["Tous", "Génériques (sans marque)", "Briess", "Weyermann"]);
+  assert.deepEqual(lignes.slice(2).map((l) => l.nombre), [80, 49]);
+  // Avec « Tout le catalogue », tous les fabricants.
+  const tout = porteeDuChoix("fermentescible", f, true);
+  assert.deepEqual(tout, { mes: null, lien: "Mes fournisseurs seulement" });
+  assert.deepEqual(listeDuBouton(fermentescibles, SANS_FILTRE, tout.mes), listeDuBouton(fermentescibles, SANS_FILTRE));
+  // Les pastilles et le bouton se combinent : grains de Briess, puis extraits (Briess en fait aussi), parmi vos fournisseurs.
+  const grains = appuyer("fermentescible", SANS_FILTRE, "Grains");
+  const grainsBriess = { ...grains, provenance: { nom: "Briess" } };
+  const cat = nombreDuCatalogue(fermentescibles, NOMBRE_COURANTS.fermentescible, grainsBriess, mes);
+  assert.equal(cat, fermentescibles.slice(NOMBRE_COURANTS.fermentescible).filter((x) => marque(x) === "Briess" && ["grain", "other"].includes(ferm(x).type)).length);
+  const extraits = appuyer("fermentescible", SANS_FILTRE, "Extraits");
+  assert.ok(toutes(sectionsDuChoix(fermentescibles, NOMBRE_COURANTS.fermentescible, [], "DME", extraits, mes)).every((x) => marque(x) === "Briess" || marque(x) === ""));
+  assert.ok(toutes(sectionsDuChoix(fermentescibles, NOMBRE_COURANTS.fermentescible, [], "DME", extraits, null)).some((x) => marque(x) === "Muntons"));
+});
+
+test("mes fournisseurs : « Tout le catalogue » montre tout, sans changer le réglage ; revenir oublie un fabricant non coché", () => {
+  const reglage = structuredClone(WEYERMANN);
+  const tout = porteeDuChoix("fermentescible", reglage, true);
+  assert.equal(tout.mes, null);
+  assert.deepEqual(sectionsDuChoix(fermentescibles, NOMBRE_COURANTS.fermentescible, [], "malt", SANS_FILTRE, tout.mes), sectionsDuChoix(fermentescibles, NOMBRE_COURANTS.fermentescible, [], "malt"));
+  assert.deepEqual(reglage, WEYERMANN, "le réglage n'a pas changé");
+  assert.deepEqual(porteeDuChoix("fermentescible", reglage, false).lien, "Tout le catalogue");
+  // Briess, choisi dans tout le catalogue, n'est pas coché : revenir à vos fournisseurs remet le bouton à « tous ».
+  const mes = porteeDuChoix("fermentescible", reglage, false);
+  assert.deepEqual(filtresDeMesFournisseurs({ ...SANS_FILTRE, provenance: { nom: "Briess" } }, mes.mes).provenance, null);
+  assert.deepEqual(filtresDeMesFournisseurs({ ...SANS_FILTRE, provenance: { nom: "Weyermann" } }, mes.mes).provenance, { nom: "Weyermann" });
+  assert.deepEqual(filtresDeMesFournisseurs({ ...SANS_FILTRE, provenance: { generiques: true } }, mes.mes).provenance, { generiques: true });
+  assert.deepEqual(filtresDeMesFournisseurs({ ...SANS_FILTRE, provenance: { nom: "Briess" } }, null).provenance, { nom: "Briess" }, "dans tout le catalogue, rien ne change");
+  assert.ok(mes.mes?.has("Weyermann"));
+});
+
+test("mes fournisseurs : les listes des Réglages, par ordre alphabétique, avec le nombre d'ingrédients de chacun", () => {
+  const fab = fournisseursDuCatalogue(fermentescibles, ["Weyermann", "Une malterie disparue"]);
+  assert.equal(fab.length, 40, "les 39 fabricants du catalogue, et celui coché qui n'y est plus, pour pouvoir le décocher");
+  assert.deepEqual(fab.map((x) => x.nom), [...fab.map((x) => x.nom)].sort((a, b) => a.localeCompare(b, "fr")));
+  assert.deepEqual(fab.find((x) => x.nom === "Weyermann"), { nom: "Weyermann", nombre: 49, coche: true });
+  assert.deepEqual(fab.find((x) => x.nom === "Briess"), { nom: "Briess", nombre: 80, coche: false });
+  assert.deepEqual(fab.find((x) => x.nom === "Une malterie disparue"), { nom: "Une malterie disparue", nombre: 0, coche: true });
+  assert.ok(!fab.some((x) => x.nom === ""), "pas de ligne pour les sans marque");
+  const lab = fournisseursDuCatalogue(levures, []);
+  assert.equal(lab.length, 20);
+  assert.deepEqual(lab.find((x) => x.nom === "White Labs"), { nom: "White Labs", nombre: 116, coche: false });
+  assert.ok(lab.every((x) => !x.coche));
+});
