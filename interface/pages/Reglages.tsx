@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // L'écran Réglages (prototype, étape 7) : le Nextcloud, les unités et les calculs, votre eau, les produits pour l'eau,
-// les alertes, le matériel, l'apparence et la licence proposée au partage. Les réglages sont partagés par tous vos
+// les alertes, vos fournisseurs (ticket n° 11), le matériel, l'apparence et la licence proposée au partage. Les réglages sont partagés par tous vos
 // appareils, par le Nextcloud ; la couleur d'accent reste propre à chaque appareil.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ACCENTS, THEMES, type Accent, type Theme } from "../apparence.ts";
 import { ChampNombre, Fenetre } from "../composants.tsx";
 import { PLAGES_REGLAGES } from "../recettes/amertume.ts";
 import { VERSION } from "../a-propos.ts";
+import { FERMENTESCIBLES, LEVURES } from "../recettes/catalogue.ts";
+import { fournisseursDuCatalogue } from "../recettes/choix.ts";
+import type { EntreeCatalogue } from "../recettes/editeur.ts";
 import { ACIDES, CALCIUM_MINIMUM, IONS, SELS, forceDeLAcide, type Acide, type Ion, type Ions, type Produits } from "../recettes/eau.ts";
 import { formaterNombre } from "../recettes/fiche.ts";
 import type { EauDepart } from "../recettes/reference.ts";
-import { LICENCES, PLAGES_RECETTE_NOUVELLE, type Licence, type Reglages as LesReglages } from "../recettes/reglages.ts";
+import { LICENCES, PLAGES_RECETTE_NOUVELLE, type CleSimple, type Licence, type ListeDeFournisseurs, type Reglages as LesReglages } from "../recettes/reglages.ts";
 import { FenetreHubeau, HistoriqueEau } from "./Hubeau.tsx";
 import { changerBase } from "../hubeau/hubeau.ts";
 
@@ -21,7 +24,9 @@ export interface MaterielListe { chemin: string; nom: string; lignes: string[]; 
 interface Proprietes {
   reglages: LesReglages;
   /** Changer un réglage ; la clé sert à la fusion entre appareils. */
-  surReglage: <K extends Exclude<keyof LesReglages, "alertes">>(cle: K, valeur: LesReglages[K]) => void;
+  surReglage: <K extends CleSimple>(cle: K, valeur: LesReglages[K]) => void;
+  /** Cocher ou décocher un fournisseur : une clé par fournisseur, pour la fusion entre appareils. */
+  surFournisseur: (liste: ListeDeFournisseurs, nom: string, coche: boolean) => void;
   accent: Accent;
   surAccent: (a: Accent) => void;
   /** Le thème de cet appareil : celui du système, clair ou sombre. */
@@ -92,6 +97,34 @@ function VotreEau({ eau, surEau, hubeau, annoncer }: { eau: EauDepart | null; su
       <FenetreHubeau ouverte={commune} disponible={hubeau} surFermer={() => setCommune(false)}
         surChoisir={(e, manquants) => { setCommune(false); surEau(e); annoncer(manquants ? `Votre eau vient de Hub’eau. À compléter à la main : ${manquants}.` : "Votre eau vient de Hub’eau."); }} />
     </section>
+  );
+}
+
+const LISTES_DE_FOURNISSEURS: [ListeDeFournisseurs, string, () => EntreeCatalogue[]][] = [
+  ["fabricants", "Fabricants de fermentescibles", () => FERMENTESCIBLES.map((entree) => ({ quoi: "fermentescible", entree }))],
+  ["laboratoires", "Laboratoires de levures", () => LEVURES.map((entree) => ({ quoi: "levure", entree }))],
+];
+
+/** Une liste à cocher, repliée : son titre dit ce qui est coché. */
+function ListeDeFournisseurs({ titre, liste, coches, surCocher }: { titre: string; liste: () => EntreeCatalogue[]; coches: string[]; surCocher: (nom: string, coche: boolean) => void }) {
+  const lignes = useMemo(() => fournisseursDuCatalogue(liste(), coches), [liste, coches]);
+  const resume = coches.length === 0 ? "Aucun coché : tout le catalogue" : coches.join(", ");
+  return (
+    <details className="carte fournisseurs">
+      <summary>
+        <span className="grand"><span>{titre}</span><span className="petit">{resume}</span></span>
+      </summary>
+      <fieldset className="choix-liste">
+        <legend className="masque">{titre}</legend>
+        {lignes.map((l) => (
+          <label key={l.nom}>
+            <input type="checkbox" checked={l.coche} onChange={(e) => surCocher(l.nom, e.target.checked)} />
+            <span className="grand">{l.nom}</span>
+            <span className="nombre">{formaterNombre(l.nombre, 0)}</span>
+          </label>
+        ))}
+      </fieldset>
+    </details>
   );
 }
 
@@ -191,6 +224,15 @@ export function Reglages(p: Proprietes) {
           <span className="grand"><b>{p.totalRegles} règles</b><span className="petit">{p.reglesDesactivees ? `${p.reglesDesactivees} désactivée${p.reglesDesactivees > 1 ? "s" : ""} · ` : ""}malts torréfiés, crystal, style, cuves, empâtage, houblonnage, levure…</span></span>
           <span aria-hidden="true">›</span>
         </button>
+      </section>
+
+      <section>
+        <h2 className="souligne">Mes fournisseurs</h2>
+        <p className="discret">Cochez ceux chez qui vous achetez : le choix d’un ingrédient ne montre plus que leurs ingrédients, avec ceux sans marque, les courants et ceux de vos recettes, et un lien vers tout le catalogue. Rien de coché : tout le catalogue. Les houblons ne sont pas concernés.</p>
+        {LISTES_DE_FOURNISSEURS.map(([liste, titre, entrees]) => (
+          <ListeDeFournisseurs key={liste} titre={titre} liste={entrees} coches={r.fournisseurs[liste]}
+            surCocher={(nom, coche) => p.surFournisseur(liste, nom, coche)} />
+        ))}
       </section>
 
       <section>

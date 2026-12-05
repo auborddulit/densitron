@@ -4,7 +4,9 @@
 // recherche, et la saisie libre d'un ingrédient qui n'y est pas. Avant d'ajouter, on voit ce que l'ajout change
 // aux chiffres et les points d'attention qu'il ferait apparaître. Des filtres (ticket n° 10) se combinent avec la
 // recherche : des pastilles, et un bouton qui ouvre la liste des fabricants, des pays ou des laboratoires ; ils se
-// calculent dans recettes/choix.ts et reviennent à « Tous » à chaque ouverture. Modèle : le prototype.
+// calculent dans recettes/choix.ts et reviennent à « Tous » à chaque ouverture. Vos fournisseurs (Réglages, ticket
+// n° 11) restreignent le catalogue ; le lien « Tout le catalogue » montre le reste, le temps de cette ouverture.
+// Modèle : le prototype.
 
 import { useMemo, useState } from "react";
 import type { Contexte } from "../recettes/analyse.ts";
@@ -12,10 +14,11 @@ import { ChampNombre, Fenetre, MOT_DU_NIVEAU } from "../composants.tsx";
 import type { QuoiAjouter } from "../navigation.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, NOMBRE_COURANTS, quantiteParDefaut, type TypeDivers } from "../recettes/catalogue.ts";
-import { boutonDuChoix, filtresActifs, listeDuBouton, nombreDuCatalogue, pastillesDuChoix, SANS_FILTRE, sectionsDuChoix, type Filtres } from "../recettes/choix.ts";
+import { boutonDuChoix, filtresActifs, filtresDeMesFournisseurs, listeDuBouton, nombreDuCatalogue, pastillesDuChoix, porteeDuChoix, SANS_FILTRE, sectionsDuChoix, type Filtres } from "../recettes/choix.ts";
 import * as e from "../recettes/edition.ts";
 import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, decrireEntree, effetAjout, type EntreeCatalogue } from "../recettes/editeur.ts";
 import { formaterNombre, sansAccents } from "../recettes/fiche.ts";
+import { REGLAGES_PAR_DEFAUT, type Fournisseurs } from "../recettes/reglages.ts";
 
 interface Proprietes {
   quoi: QuoiAjouter;
@@ -25,6 +28,8 @@ interface Proprietes {
   contexte?: Contexte;
   /** Les noms déjà employés dans vos recettes, du plus employé au moins employé : ils viennent en tête. */
   utilises?: string[];
+  /** Vos fournisseurs, des Réglages : rien de coché, tout le catalogue. */
+  fournisseurs?: Fournisseurs;
 }
 
 const TITRES: Record<QuoiAjouter, string> = { fermentescible: "Ajouter un fermentescible", houblon: "Ajouter un houblon", divers: "Ajouter un divers", levure: "Choisir une levure" };
@@ -58,18 +63,24 @@ function modification(quoi: QuoiAjouter, choix: EntreeCatalogue | Libre, quantit
   }
 }
 
-export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte = {}, utilises = [] }: Proprietes) {
+export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte = {}, utilises = [], fournisseurs = REGLAGES_PAR_DEFAUT.fournisseurs }: Proprietes) {
   const [recherche, setRecherche] = useState("");
   const [filtres, setFiltres] = useState<Filtres>(SANS_FILTRE);
+  const [tout, setTout] = useState(false);
+  const portee = useMemo(() => porteeDuChoix(quoi, fournisseurs, tout), [quoi, fournisseurs, tout]);
+  const changerDePortee = () => {
+    if (tout) setFiltres((f) => filtresDeMesFournisseurs(f, porteeDuChoix(quoi, fournisseurs, false).mes));
+    setTout(!tout);
+  };
   const [listeOuverte, setListeOuverte] = useState(false);
   const [choix, setChoix] = useState<EntreeCatalogue | Libre | null>(null);
   const [quantite, setQuantite] = useState<number>(() => (quoi === "levure" ? 0 : quantiteParDefaut(quoi, recette)));
   const liste = useMemo(() => entrees(quoi), [quoi]);
   const q = sansAccents(recherche.trim());
-  const sections = useMemo(() => sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], utilises, recherche, filtres), [liste, quoi, utilises, recherche, filtres]);
+  const sections = useMemo(() => sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], utilises, recherche, filtres, portee.mes), [liste, quoi, utilises, recherche, filtres, portee]);
   const pastilles = pastillesDuChoix(quoi, filtres);
   const bouton = boutonDuChoix(quoi, filtres);
-  const lignes = useMemo(() => (listeOuverte ? listeDuBouton(liste, filtres) : []), [listeOuverte, liste, filtres]);
+  const lignes = useMemo(() => (listeOuverte ? listeDuBouton(liste, filtres, portee.mes) : []), [listeOuverte, liste, filtres, portee]);
   const existe = liste.some((x) => sansAccents(x.entree.name) === q);
   const effet = useMemo(() => (choix ? effetAjout(recette, modification(quoi, choix, quantite), contexte) : null), [recette, choix, quantite, quoi, contexte]);
   const unite = quoi === "fermentescible" ? "kg" : "g";
@@ -96,10 +107,15 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
               ))}
             </div>
           )}
-          {bouton && (
-            <button type="button" className="bouton-filtre" aria-haspopup="dialog" onClick={() => setListeOuverte(true)}>
-              {bouton.titre} : <b>{bouton.valeur}</b> <span aria-hidden="true">▾</span>
-            </button>
+          {(bouton || portee.lien) && (
+            <div className="rangee-filtre">
+              {bouton && (
+                <button type="button" className="bouton-filtre" aria-haspopup="dialog" onClick={() => setListeOuverte(true)}>
+                  {bouton.titre} : <b>{bouton.valeur}</b> <span aria-hidden="true">▾</span>
+                </button>
+              )}
+              {portee.lien && <button type="button" className="lien" onClick={changerDePortee}>{portee.lien}</button>}
+            </div>
           )}
         </div>
       )}
@@ -117,11 +133,12 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
         <button type="button" className="lien centre-bloc" onClick={() => setListeOuverte(false)}>Fermer</button>
       </Fenetre>
       {sections.length === 0 && (
-        <p className="vide carte">Rien ne correspond.{filtresActifs(filtres) && <> <button type="button" className="lien" onClick={() => setFiltres(SANS_FILTRE)}>Retirer les filtres</button></>}</p>
+        <p className="vide carte">Rien ne correspond.{filtresActifs(filtres) && <> <button type="button" className="lien" onClick={() => setFiltres(SANS_FILTRE)}>Retirer les filtres</button></>}
+          {portee.mes && <> <button type="button" className="lien" onClick={changerDePortee}>Tout le catalogue</button></>}</p>
       )}
       {sections.map((s) => (
         <section key={s.titre} className="section-choix" aria-labelledby={`choix-${s.titre}`}>
-          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${formaterNombre(nombreDuCatalogue(liste, NOMBRE_COURANTS[quoi], filtres), 0)} entrées, aux noms des fournisseurs` : ""}</h2>
+          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${formaterNombre(nombreDuCatalogue(liste, NOMBRE_COURANTS[quoi], filtres, portee.mes), 0)} entrées${portee.mes ? " de vos fournisseurs ou sans marque" : ""}, aux noms des fournisseurs` : ""}</h2>
           <ul className="carte resultats">
             {s.entrees.map((x, i) => {
               const actif = choix !== null && "entree" in choix && choix.entree === x.entree;

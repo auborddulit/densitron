@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Les réglages de Densitron (prototype, écran Réglages ; étape 7) : unités et méthodes de calcul, produits pour l'eau,
-// votre eau, seuils des alertes, licence proposée au partage. Ils vivent dans un petit fichier sur le Nextcloud, à
+// votre eau, seuils des alertes, vos fournisseurs, licence proposée au partage. Ils vivent dans un petit fichier sur le Nextcloud, à
 // côté des recettes (« reglages-densitron.json »), pour que le téléphone et l'ordinateur partagent les mêmes (décidé
 // le 3 décembre 2026) ; jamais dans un fichier recette. La couleur d'accent, elle, reste propre à chaque appareil
 // (apparence.ts).
@@ -29,6 +29,14 @@ export const LICENCES: Record<Licence, string> = {
 export interface ReglageRegle { actif?: boolean; seuils?: Record<string, number> }
 export type ReglagesAlertes = Record<string, ReglageRegle>;
 
+/**
+ * Vos fournisseurs (Réglages › Mes fournisseurs, ticket n° 11) : les fabricants de fermentescibles et les laboratoires
+ * de levures chez qui vous achetez, par ordre alphabétique. Chaque liste vaut pour elle-même (Coopers et Muntons sont
+ * dans les deux) ; vide, le choix d'un ingrédient montre tout le catalogue. Le réglage ne touche que ce choix.
+ */
+export interface Fournisseurs { fabricants: string[]; laboratoires: string[] }
+export type ListeDeFournisseurs = keyof Fournisseurs;
+
 export interface Reglages {
   couleur: UniteCouleur;
   amertume: "Tinseth" | "Rager";
@@ -49,6 +57,7 @@ export interface Reglages {
   /** Votre eau : l'analyse utilisée par les recettes qui n'en écrivent pas. Null : aucune, l'eau ne se calcule pas. */
   eau: EauDepart | null;
   alertes: ReglagesAlertes;
+  fournisseurs: Fournisseurs;
   licence: Licence;
 }
 
@@ -68,6 +77,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   rendementHabituel: 72,
   eau: null,
   alertes: {},
+  fournisseurs: { fabricants: [], laboratoires: [] },
   licence: "cc-by",
 };
 
@@ -124,6 +134,20 @@ function lireAlertes(x: unknown): ReglagesAlertes {
   return out;
 }
 
+/** Une liste de fournisseurs, rangée et sans doublon ; un nom bizarre est laissé, jamais le reste. */
+function lireNoms(x: unknown): string[] {
+  if (!Array.isArray(x)) return [];
+  const noms = new Set<string>();
+  for (const n of x.slice(0, 500)) if (typeof n === "string" && n.trim() && n.trim().length <= 120) noms.add(n.trim());
+  return rangerNoms(noms);
+}
+const rangerNoms = (noms: Iterable<string>) => [...noms].sort((a, b) => a.localeCompare(b, "fr"));
+
+function lireFournisseurs(x: unknown): Fournisseurs {
+  const o = objet(x);
+  return { fabricants: lireNoms(o?.fabricants), laboratoires: lireNoms(o?.laboratoires) };
+}
+
 /** Les réglages d'un fichier : ce qui manque ou ne se lit pas prend sa valeur par défaut ; rien ne fait tomber l'appli. */
 export function lireReglagesDuTexte(texte: string | null): Reglages {
   let o: Record<string, unknown> | null = null;
@@ -152,6 +176,7 @@ export function lireReglagesDuTexte(texte: string | null): Reglages {
     rendementHabituel: nombre(o.rendementHabituel, PLAGES_RECETTE_NOUVELLE.rendementHabituel, d.rendementHabituel),
     eau: lireEau(o.eau),
     alertes: lireAlertes(o.alertes),
+    fournisseurs: lireFournisseurs(o.fournisseurs),
     licence: typeof o.licence === "string" && o.licence in LICENCES ? (o.licence as Licence) : d.licence,
   };
 }
@@ -163,19 +188,34 @@ export function texteDesReglages(r: Reglages): string {
     couleur: r.couleur, amertume: r.amertume, couleurCalculee: r.couleurCalculee,
     houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout,
     produits: r.produits, acides: r.acides, calciumMinimum: r.calciumMinimum,
-    volumeHabituel: r.volumeHabituel, rendementHabituel: r.rendementHabituel, eau: r.eau, alertes: r.alertes, licence: r.licence,
+    volumeHabituel: r.volumeHabituel, rendementHabituel: r.rendementHabituel, eau: r.eau, alertes: r.alertes,
+    fournisseurs: r.fournisseurs, licence: r.licence,
   }, null, 2)}\n`;
 }
 
-/** Les clés d'un réglage, pour la fusion : une par réglage, une par règle d'alerte. */
-export type CleReglage = Exclude<keyof Reglages, "alertes"> | `alertes.${string}`;
+/** Les réglages qui se changent d'un bloc, sous une seule clé. */
+export type CleSimple = Exclude<keyof Reglages, "alertes" | "fournisseurs">;
+
+/** Les clés d'un réglage, pour la fusion : une par réglage, une par règle d'alerte, une par fournisseur. */
+export type CleReglage = CleSimple | `alertes.${string}` | `fournisseurs.${ListeDeFournisseurs}.${string}`;
 
 /** Change un réglage et note la clé changée. */
-export function changerReglage<K extends Exclude<keyof Reglages, "alertes">>(r: Reglages, cle: K, valeur: Reglages[K]): { reglages: Reglages; cle: CleReglage } {
+export function changerReglage<K extends CleSimple>(r: Reglages, cle: K, valeur: Reglages[K]): { reglages: Reglages; cle: CleReglage } {
   return { reglages: { ...r, [cle]: valeur }, cle };
 }
 export function changerRegle(r: Reglages, id: string, f: (x: ReglageRegle) => ReglageRegle): { reglages: Reglages; cle: CleReglage } {
   return { reglages: { ...r, alertes: { ...r.alertes, [id]: f(r.alertes[id] ?? {}) } }, cle: `alertes.${id}` };
+}
+
+/** Coche ou décoche un fournisseur et note sa clé : deux appareils qui cochent des fournisseurs différents gardent les deux. */
+export function changerFournisseur(r: Reglages, liste: ListeDeFournisseurs, nom: string, coche: boolean): { reglages: Reglages; cle: CleReglage } {
+  return { reglages: { ...r, fournisseurs: { ...r.fournisseurs, [liste]: avecNom(r.fournisseurs[liste], nom, coche) } }, cle: `fournisseurs.${liste}.${nom}` };
+}
+function avecNom(noms: string[], nom: string, coche: boolean): string[] {
+  const n = new Set(noms);
+  if (coche) n.add(nom);
+  else n.delete(nom);
+  return rangerNoms(n);
 }
 
 /**
@@ -185,12 +225,16 @@ export function changerRegle(r: Reglages, id: string, f: (x: ReglageRegle) => Re
 export function fusionnerReglages(distant: Reglages, local: Reglages, changees: Iterable<CleReglage>): Reglages {
   const out: Reglages = { ...distant, alertes: { ...distant.alertes } };
   for (const cle of changees) {
-    if (cle.startsWith("alertes.")) {
+    const f = /^fournisseurs\.(fabricants|laboratoires)\.(.+)$/s.exec(cle);
+    if (f) {
+      const liste = f[1] as ListeDeFournisseurs, nom = f[2]!;
+      out.fournisseurs = { ...out.fournisseurs, [liste]: avecNom(out.fournisseurs[liste], nom, local.fournisseurs[liste].includes(nom)) };
+    } else if (cle.startsWith("alertes.")) {
       const id = cle.slice("alertes.".length);
       if (local.alertes[id]) out.alertes[id] = local.alertes[id];
       else delete out.alertes[id];
     } else {
-      const k = cle as Exclude<keyof Reglages, "alertes">;
+      const k = cle as CleSimple;
       (out as unknown as Record<string, unknown>)[k] = local[k];
     }
   }

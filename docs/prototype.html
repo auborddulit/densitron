@@ -1306,6 +1306,7 @@ function etatDeDepart() {
     reglages: { unite: 'EBC', amertume: 'Tinseth', couleur: 'Morey', premierMout: REGLAGES_HOUBLON.premierMout.defaut, houblonEmpatage: REGLAGES_HOUBLON.houblonEmpatage.defaut },
     produits: { ...PRODUITS_PAR_DEFAUT },
     alertes: {},
+    fournisseurs: { fabricants: [], laboratoires: [] }, toutCatalogue: false,
     tri: 'recentes', recherche: '', enLigne: true, synchro: 2, conflit: null,
     brouillons: {}, choixIngredient: null, ongletIngredient: 'bibliotheque', rechercheIngredient: '', filtres: null, filtresPour: null,
   };
@@ -1624,7 +1625,7 @@ const ECRANS = {
   },
 
   editeur: ({ r, onglet = 'recette' }) => {
-    etat.filtresPour = null; // les filtres du choix d’un ingrédient reviennent à « Tous » à chaque ouverture
+    etat.filtresPour = null; etat.toutCatalogue = false; // les filtres du choix d’un ingrédient reviennent à « Tous » à chaque ouverture
     const b = brouillon(r);
     const x = chiffres(b), a = alertes(b, x);
     const options = (liste, choisi) => liste.map(([v, t]) => `<option value="${esc(v)}"${v === choisi ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -1697,7 +1698,8 @@ const ECRANS = {
     const q = sansAccents(etat.rechercheIngredient.trim());
     if (etat.filtresPour !== `${r.id}/${type}`) { etat.filtres = { ...SANS_FILTRE }; etat.filtresPour = `${r.id}/${type}`; }
     const f = etat.filtres;
-    const resultats = Object.entries(source).filter(([, i]) => (!q || sansAccents(i.nom).includes(q)) && passeFiltres(type, i, f));
+    const mes = etat.ongletIngredient === 'catalogue' ? mesFournisseurs(type) : null, restreint = mes && !etat.toutCatalogue;
+    const resultats = Object.entries(source).filter(([, i]) => (!q || sansAccents(i.nom).includes(q)) && passeFiltres(type, i, f) && (!restreint || chezMesFournisseurs(type, i, mes)));
     const utilisations = (id) => etat.recettes.filter((x) => (type === 'malt' ? x.fermentescibles.some((f) => f.ing === id) : type === 'houblon' ? x.houblons.some((h) => h.ing === id) : type === 'divers' ? (x.divers || []).some((d) => d.ing === id) : x.levure === id)).length;
     const detail = (id, i) => type === 'malt' ? `${couleurTexte(i.ebc)} · rendement ${fmt(i.rendement, 0)} % · ${i.max < 100 ? `${fmt(i.max, 0)} % au plus` : 'jusqu’à 100 %'}`
       : type === 'houblon' ? `${fmt(i.aa, 1)} % d’acides alpha · ${esc(i.origine)}` : type === 'divers' ? { fining: 'clarifiant', spice: 'épice', flavor: 'arôme', other: 'autre', 'water agent': 'traitement de l’eau' }[i.type] || 'autre' : `${esc(i.labo)} · atténuation ${fmt(i.attenuation, 0)} % · ${fmt(i.tmin, 0)} à ${fmt(i.tmax, 0)} °C`;
@@ -1709,6 +1711,7 @@ const ECRANS = {
     <div class="segment large" role="group" aria-label="Source"><button type="button" data-action="onglet-ingredient" data-onglet="bibliotheque" aria-pressed="${etat.ongletIngredient === 'bibliotheque'}">Ma bibliothèque</button><button type="button" data-action="onglet-ingredient" data-onglet="catalogue" aria-pressed="${etat.ongletIngredient === 'catalogue'}">Catalogue</button></div>
     ${etat.ongletIngredient === 'catalogue' ? '<p class="discret">Catalogue repris de Brewtarget (licence GPL v3) : houblons, levures, malts et styles. Un ingrédient choisi ici rejoint votre bibliothèque, enregistrée sur le Nextcloud. Extrait d’exemple.</p>' : ''}
     ${filtresDuChoix(type, f)}
+    ${mes ? `<button type="button" class="lien" data-action="portee-catalogue" style="align-self:flex-start">${restreint ? 'Tout le catalogue' : 'Mes fournisseurs seulement'}</button>` : ''}
     <ul class="lignes carte" id="resultats">${resultats.map(([id, i]) => `<li style="padding:0"><button type="button" data-action="choisir-ingredient" data-id="${esc(id)}" style="display:flex;gap:12px;align-items:center;width:100%;min-height:56px;padding:10px 14px;border:0;background:${id === choix ? 'var(--dn-accent-bg)' : 'transparent'};text-align:left;cursor:pointer">
         ${type === 'malt' ? `<span class="pastille-biere" style="width:14px;height:14px;background:${teinteDe(i.ebc / 1.97 * 2.5)}" aria-hidden="true"></span>` : ''}
         <span class="grand"><span>${esc(i.nom)}</span><span class="petit">${detail(id, i)}${ici(id) ? ` · déjà dans ${ici(id)} recette${ici(id) > 1 ? 's' : ''}` : ''}</span></span></button></li>`).join('') || `<li class="vide">Rien ne correspond.${filtresActifs(f) ? ' <button type="button" class="lien" data-action="retirer-filtres">Retirer les filtres</button>' : ''}</li>`}</ul>
@@ -1877,6 +1880,10 @@ const ECRANS = {
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Produits pour l’eau</h2>
       <p class="discret">Ceux que vous avez sous la main : l’assistant d’eau ne propose qu’eux.</p>
       <div class="carte">${[...Object.entries(SELS), ...Object.entries(ACIDES)].map(([k, v]) => `<div class="sel"><button type="button" class="interrupteur" role="switch" aria-checked="${!!etat.produits[k]}" data-action="produit" data-produit="${k}" aria-label="J’ai : ${esc(v.nom)}"></button><span class="grand"><span>${esc(v.nom.split(' (')[0])}</span>${v.formule ? `<span class="petit">${v.formule}</span>` : ''}</span></div>`).join('')}</div></section>
+    <section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Mes fournisseurs</h2>
+      <p class="discret">Cochez ceux chez qui vous achetez : le choix d’un ingrédient ne montre plus que leurs ingrédients, avec ceux sans marque, les courants et ceux de vos recettes, et un lien vers tout le catalogue. Rien de coché : tout le catalogue. Les houblons ne sont pas concernés.</p>
+      ${[['malt', 'fabricants', 'Fabricants de fermentescibles'], ['levure', 'laboratoires', 'Laboratoires de levures']].map(([type, liste, titre]) => `<details class="carte"><summary style="display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 14px;cursor:pointer"><span class="grand" style="display:flex;flex-direction:column;flex:1;min-width:0"><span>${titre}</span><span class="petit">${etat.fournisseurs[liste].length ? esc(etat.fournisseurs[liste].join(', ')) : 'Aucun coché : tout le catalogue'}</span></span></summary>
+        <ul class="lignes">${listeFournisseurs(type).map(([nom, n]) => `<li style="padding:0"><label style="display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 14px;cursor:pointer"><input type="checkbox" data-action="fournisseur" data-liste="${liste}" data-nom="${esc(nom)}"${etat.fournisseurs[liste].includes(nom) ? ' checked' : ''} style="width:20px;height:20px;accent-color:var(--dn-accent)"><span style="flex:1">${esc(nom)}</span><span style="color:var(--dn-ink-2)">${fmt(n, 0)}</span></label></li>`).join('')}</ul></details>`).join('')}</section>
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Alertes</h2>
       <a class="carte pad" href="#/reglages/alertes" data-action="aller" style="flex-direction:row;align-items:center;justify-content:space-between;text-decoration:none;color:var(--dn-ink)"><span style="display:flex;flex-direction:column;gap:2px"><b>${REGLES.length} règles</b><span class="petit">Malts torréfiés, crystal, style, cuves, empâtage, houblonnage, levure…</span></span>${ICONES.fleche}</a></section>
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Matériel</h2>
@@ -2169,8 +2176,19 @@ function filtresDuChoix(type, f) {
   return `${pastilles.length ? `<div class="pastilles" role="group" aria-label="Filtrer" style="flex-wrap:nowrap;overflow-x:auto;padding:6px 0;margin:-6px 0">${pastilles.join('').replace(/class="pastille"/g, 'class="pastille" style="flex:none;white-space:nowrap"')}</div>` : ''}
     ${TITRE_FILTRE[type] && avecBouton(type, f) ? `<button type="button" class="bouton secondaire" data-action="filtre-liste" style="align-self:flex-start">${TITRE_FILTRE[type]} : <b>${valeur}</b> ▾</button>` : ''}`;
 }
+// Mes fournisseurs (ticket n° 11) : les fabricants et les laboratoires cochés dans les Réglages restreignent le catalogue ;
+// les sans marque restent, et « Ma bibliothèque » (vos ingrédients) n'est jamais restreinte. Rien de coché : tout.
+const LISTE_FOURNISSEURS = { malt: 'fabricants', levure: 'laboratoires' };
+const mesFournisseurs = (type) => { const l = etat.fournisseurs[LISTE_FOURNISSEURS[type]]; return l && l.length ? l : null; };
+const chezMesFournisseurs = (type, i, mes) => !provenanceDe(type, i) || mes.includes(provenanceDe(type, i));
+function listeFournisseurs(type) {
+  const compte = new Map(etat.fournisseurs[LISTE_FOURNISSEURS[type]].map((n) => [n, 0]));
+  for (const i of [...Object.values(etat.bib[type]), ...Object.values(CATALOGUES[type])]) { const p = provenanceDe(type, i); if (p) compte.set(p, (compte.get(p) || 0) + 1); }
+  return [...compte].sort(([a], [b]) => a.localeCompare(b, 'fr'));
+}
 function listeDuFiltre(type, source, f) {
-  const visibles = Object.values(source).filter((i) => passePastilles(type, i, f));
+  const mes = etat.ongletIngredient === 'catalogue' && !etat.toutCatalogue ? mesFournisseurs(type) : null;
+  const visibles = Object.values(source).filter((i) => passePastilles(type, i, f) && (!mes || chezMesFournisseurs(type, i, mes)));
   const compte = new Map(); let generiques = 0;
   for (const i of visibles) { const p = provenanceDe(type, i); if (p) compte.set(p, (compte.get(p) || 0) + 1); if (generique(type, i)) generiques++; }
   return [['Tous', null, visibles.length], ...(type === 'malt' && generiques ? [['Génériques (sans marque)', '(génériques)', generiques]] : []),
@@ -2399,6 +2417,13 @@ const ACTIONS = {
     ouvrirFenetre(`<h2>${TITRE_FILTRE[type]}</h2><ul class="lignes">${listeDuFiltre(type, source, f).map(([texte, valeur, n]) => `<li style="padding:0"><button type="button" data-action="filtre-choisir" data-valeur="${valeur === null ? '' : esc(valeur)}" aria-pressed="${f.provenance === valeur}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--dn-ink);font:inherit;${f.provenance === valeur ? 'font-weight:600;' : ''}text-align:left;cursor:pointer"><span>${f.provenance === valeur ? '✓ ' : ''}${esc(texte)}</span><span style="color:var(--dn-ink-2)">${fmt(n, 0)}</span></button></li>`).join('')}</ul>
       <button type="button" class="lien" data-action="fermer-fenetre" style="align-self:center">Fermer</button>`, TITRE_FILTRE[type]); },
   'filtre-choisir': (el) => { etat.filtres.provenance = el.dataset.valeur || null; etat.choixIngredient = null; fermerFenetre(); redessinerEnGardant(); },
+  'portee-catalogue': () => { etat.toutCatalogue = !etat.toutCatalogue; const mes = mesFournisseurs(route().type), p = etat.filtres.provenance;
+    // Revenir à vos fournisseurs : un fabricant non coché, choisi au bouton, revient à « tous ».
+    if (!etat.toutCatalogue && mes && p && p !== '(génériques)' && !mes.includes(p)) etat.filtres.provenance = null;
+    etat.choixIngredient = null; redessinerEnGardant(); },
+  fournisseur: (el) => { const l = etat.fournisseurs[el.dataset.liste], n = el.dataset.nom;
+    etat.fournisseurs[el.dataset.liste] = (el.checked ? [...new Set([...l, n])] : l.filter((x) => x !== n)).sort((a, b) => a.localeCompare(b, 'fr'));
+    redessinerEnGardant(); },
   'retirer-filtres': () => { etat.filtres = { ...SANS_FILTRE }; etat.choixIngredient = null; redessinerEnGardant(); },
   'onglet-ingredient': (el) => { etat.ongletIngredient = el.dataset.onglet; etat.choixIngredient = null; redessinerEnGardant(); },
   'choisir-ingredient': (el) => { etat.choixIngredient = el.dataset.id; etat.quantiteAjout = null; garderDefilement = true; afficher(); const p = $('#effet-ajout'); if (p) p.closest('.carte').scrollIntoView({ block: 'nearest' }); },

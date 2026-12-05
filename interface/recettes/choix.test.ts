@@ -311,7 +311,8 @@ test("mes fournisseurs : une malterie cochée montre ses malts, les sans marque,
 test("mes fournisseurs : un laboratoire coché garde les levures courantes et celles de vos recettes, et laisse tous les malts", () => {
   const f = { fabricants: [], laboratoires: ["White Labs"] };
   const p = porteeDuChoix("levure", f, false);
-  const wyeast = levures.find((x) => marque(x) === "Wyeast Labs")!;
+  // Une levure Wyeast dont le nom n'appartient qu'à elle : « Dans vos recettes » se reconnaît au nom.
+  const wyeast = levures.find((x) => marque(x) === "Wyeast Labs" && levures.filter((y) => y.entree.name === x.entree.name).length === 1)!;
   const s = sectionsDuChoix(levures, NOMBRE_COURANTS.levure, [wyeast.entree.name], "", SANS_FILTRE, p.mes);
   assert.deepEqual(noms(s[0]!.entrees), [wyeast.entree.name]);
   assert.equal(s[1]!.entrees.length, NOMBRE_COURANTS.levure, "les courantes, de Fermentis et Lallemand, restent");
@@ -358,7 +359,7 @@ test("mes fournisseurs : « Tout le catalogue » montre tout, sans changer le r�
 
 test("mes fournisseurs : les listes des Réglages, par ordre alphabétique, avec le nombre d'ingrédients de chacun", () => {
   const fab = fournisseursDuCatalogue(fermentescibles, ["Weyermann", "Une malterie disparue"]);
-  assert.equal(fab.length, 41, "les 40 fabricants du catalogue, et celui coché qui n'y est plus, pour pouvoir le décocher");
+  assert.equal(fab.length, 40, "les 39 fabricants du catalogue, et celui coché qui n'y est plus, pour pouvoir le décocher");
   assert.deepEqual(fab.map((x) => x.nom), [...fab.map((x) => x.nom)].sort((a, b) => a.localeCompare(b, "fr")));
   assert.deepEqual(fab.find((x) => x.nom === "Weyermann"), { nom: "Weyermann", nombre: 49, coche: true });
   assert.deepEqual(fab.find((x) => x.nom === "Briess"), { nom: "Briess", nombre: 80, coche: false });
