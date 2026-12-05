@@ -12,7 +12,7 @@ import { ChampNombre, Fenetre, MOT_DU_NIVEAU } from "../composants.tsx";
 import type { QuoiAjouter } from "../navigation.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, NOMBRE_COURANTS, quantiteParDefaut, type TypeDivers } from "../recettes/catalogue.ts";
-import { boutonDuChoix, filtresActifs, listeDuBouton, pastillesDuChoix, SANS_FILTRE, sectionsDuChoix, type Filtres } from "../recettes/choix.ts";
+import { boutonDuChoix, filtresActifs, listeDuBouton, nombreDuCatalogue, pastillesDuChoix, SANS_FILTRE, sectionsDuChoix, type Filtres } from "../recettes/choix.ts";
 import * as e from "../recettes/edition.ts";
 import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, decrireEntree, effetAjout, type EntreeCatalogue } from "../recettes/editeur.ts";
 import { formaterNombre, sansAccents } from "../recettes/fiche.ts";
@@ -121,7 +121,7 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
       )}
       {sections.map((s) => (
         <section key={s.titre} className="section-choix" aria-labelledby={`choix-${s.titre}`}>
-          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${liste.length - NOMBRE_COURANTS[quoi]} entrées, aux noms des fournisseurs` : ""}</h2>
+          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${formaterNombre(nombreDuCatalogue(liste, NOMBRE_COURANTS[quoi], filtres), 0)} entrées, aux noms des fournisseurs` : ""}</h2>
           <ul className="carte resultats">
             {s.entrees.map((x, i) => {
               const actif = choix !== null && "entree" in choix && choix.entree === x.entree;

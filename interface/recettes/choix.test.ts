@@ -37,7 +37,7 @@ test("choix : trois sections, sans doublon, la recherche filtre les trois, le ca
 
 // ── Filtres du choix (ticket n° 10) ─────────────────────────────────────────────────────────────────────────────────
 import { FERMENTESCIBLES, LEVURES } from "./catalogue.ts";
-import { boutonDuChoix, filtrer, filtresActifs, listeDuBouton, pastillesDuChoix, SANS_FILTRE, type Filtres } from "./choix.ts";
+import { boutonDuChoix, filtrer, filtresActifs, listeDuBouton, nombreDuCatalogue, pastillesDuChoix, SANS_FILTRE, type Filtres } from "./choix.ts";
 
 const fermentescibles: EntreeCatalogue[] = FERMENTESCIBLES.map((entree) => ({ quoi: "fermentescible", entree }));
 const levures: EntreeCatalogue[] = LEVURES.map((entree) => ({ quoi: "levure", entree }));
@@ -93,6 +93,11 @@ test("filtres, fermentescibles : le genre seul, les flocons avec les grains, le 
   assert.deepEqual(pastillesDuChoix("fermentescible", sucresPuisGrains).filter((p) => p.choisie).map((p) => p.texte), ["Grains"]);
   assert.deepEqual(appuyer("fermentescible", sucresPuisGrains, "Tous"), SANS_FILTRE);
   assert.ok(filtresActifs(grains));
+  // Un second appui sur le genre choisi le retire, et revient à « Tous » (réponse du 5 décembre 2026).
+  assert.deepEqual(appuyer("fermentescible", grains, "Grains"), SANS_FILTRE);
+  assert.deepEqual(pastillesDuChoix("fermentescible", appuyer("fermentescible", grains, "Grains")).filter((p) => p.choisie).map((p) => p.texte), ["Tous"]);
+  const grainsBriess = appuyer("fermentescible", choisir(fermentescibles, SANS_FILTRE, "Briess"), "Grains");
+  assert.deepEqual(boutonDuChoix("fermentescible", appuyer("fermentescible", grainsBriess, "Grains")), { titre: "Fabricant", valeur: "Briess" }, "le fabricant reste avec « Tous »");
 });
 
 test("filtres, fermentescibles : le fabricant seul, avec le genre, et avec la recherche", () => {
@@ -230,4 +235,18 @@ test("filtres : un filtre s'applique aussi à « Dans vos recettes » et aux cou
   assert.deepEqual(sectionsDuChoix(houblons, NOMBRE_COURANTS.houblon, [], "saaz (cz", usa), []);
   assert.ok(filtresActifs(usa));
   assert.ok(sectionsDuChoix(houblons, NOMBRE_COURANTS.houblon, [], "saaz (cz", SANS_FILTRE).length > 0);
+});
+
+test("filtres : le titre du catalogue compte ce que le filtre laisse passer, tout le catalogue sans filtre, jamais la recherche", () => {
+  const courants = NOMBRE_COURANTS.fermentescible;
+  assert.equal(nombreDuCatalogue(fermentescibles, courants, SANS_FILTRE), fermentescibles.length - courants);
+  const weyermann = choisir(fermentescibles, SANS_FILTRE, "Weyermann");
+  const n = nombreDuCatalogue(fermentescibles, courants, weyermann);
+  assert.equal(n, filtrer(fermentescibles.slice(courants), weyermann).length);
+  assert.ok(n > 0 && n < fermentescibles.length - courants);
+  // Sans recherche, c'est ce que montre la section du catalogue, cachées comprises.
+  const cat = sectionsDuChoix(fermentescibles, courants, [], "", weyermann).find((x) => x.titre.startsWith("Catalogue"))!;
+  assert.equal(cat.entrees.length + cat.autres, n);
+  const sechesLager = appuyer("levure", appuyer("levure", SANS_FILTRE, "Sèches"), "Lager");
+  assert.equal(nombreDuCatalogue(levures, NOMBRE_COURANTS.levure, sechesLager), filtrer(levures.slice(NOMBRE_COURANTS.levure), sechesLager).length);
 });

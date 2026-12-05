@@ -115,8 +115,9 @@ export function pastillesDuChoix(quoi: QuoiAjouter, f: Filtres): PastilleDuChoix
   if (quoi === "fermentescible") {
     const genre = (texte: string, g: GenreDuChoix): PastilleDuChoix => ({
       texte, groupe: "genre", choisie: f.genre === g,
-      // Le bouton du fabricant disparaît avec les sucres, les extraits et les fruits : son choix revient à « tous ».
-      appui: { ...f, genre: g, provenance: g === "grains" ? f.provenance : null },
+      // Un second appui sur le genre choisi le retire et revient à « Tous ». Le bouton du fabricant disparaît avec les
+      // sucres, les extraits et les fruits : son choix revient alors à « tous ».
+      appui: f.genre === g ? { ...f, genre: null } : { ...f, genre: g, provenance: g === "grains" ? f.provenance : null },
     });
     return [
       { texte: "Tous", groupe: "tout", choisie: f.genre === null, appui: { ...f, genre: null } },
@@ -172,6 +173,11 @@ export function listeDuBouton(liste: EntreeCatalogue[], f: Filtres): LigneDuBout
     lignes.push({ texte: nom, nombre, choisie: nom === choisi, appui: { ...f, provenance: { nom } } });
   }
   return lignes;
+}
+
+/** Le nombre du titre du catalogue : ce que les filtres en laissent passer (tout le catalogue sans filtre), sans la recherche. */
+export function nombreDuCatalogue(liste: EntreeCatalogue[], courants: number, filtres: Filtres): number {
+  return filtrer(liste.slice(courants), filtres).length;
 }
 
 /** Le catalogue montre ses premières entrées seulement, tant qu'on ne précise pas la recherche. */

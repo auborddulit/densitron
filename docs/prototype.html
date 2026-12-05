@@ -2390,7 +2390,7 @@ const ACTIONS = {
   'retirer-houblon': (el) => { brouillon(route().r).houblons.splice(+el.dataset.i, 1); redessinerEnGardant(); },
   'fermer-ajout': () => { etat.choixIngredient = null; etat.rechercheIngredient = ''; etat.filtresPour = null; etat.quantiteAjout = null; revenir(`#/r/${encodeURIComponent(route().r.id)}/modifier`); },
   'filtre-pastille': (el) => { const f = etat.filtres, { cle, valeur } = el.dataset;
-    if (cle === 'genre') { f.genre = valeur || null; if (f.genre && f.genre !== 'grains') f.provenance = null; }
+    if (cle === 'genre') { f.genre = valeur && f.genre !== valeur ? valeur : null; /* un second appui revient à « Tous » */ if (f.genre && f.genre !== 'grains') f.provenance = null; }
     else if (cle === 'toutes') { f.forme = null; f.typeLev = null; }
     else f[cle] = f[cle] === valeur ? null : valeur; // une pastille choisie se retire d'un nouvel appui
     etat.choixIngredient = null; redessinerEnGardant(); },
