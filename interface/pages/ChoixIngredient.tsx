@@ -2,18 +2,20 @@
 //
 // Ajouter un fermentescible, un houblon ou un divers, ou choisir la levure : le petit catalogue intégré, une
 // recherche, et la saisie libre d'un ingrédient qui n'y est pas. Avant d'ajouter, on voit ce que l'ajout change
-// aux chiffres et les points d'attention qu'il ferait apparaître. Modèle : le prototype.
+// aux chiffres et les points d'attention qu'il ferait apparaître. Des filtres (ticket n° 10) se combinent avec la
+// recherche : des pastilles, et un bouton qui ouvre la liste des fabricants, des pays ou des laboratoires ; ils se
+// calculent dans recettes/choix.ts et reviennent à « Tous » à chaque ouverture. Modèle : le prototype.
 
 import { useMemo, useState } from "react";
 import type { Contexte } from "../recettes/analyse.ts";
-import { ChampNombre, MOT_DU_NIVEAU } from "../composants.tsx";
+import { ChampNombre, Fenetre, MOT_DU_NIVEAU } from "../composants.tsx";
 import type { QuoiAjouter } from "../navigation.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS, LEVURES, NOMBRE_COURANTS, quantiteParDefaut, type TypeDivers } from "../recettes/catalogue.ts";
-import { sectionsDuChoix } from "../recettes/choix.ts";
+import { boutonDuChoix, filtresActifs, listeDuBouton, nombreDuCatalogue, pastillesDuChoix, SANS_FILTRE, sectionsDuChoix, type Filtres } from "../recettes/choix.ts";
 import * as e from "../recettes/edition.ts";
 import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, decrireEntree, effetAjout, type EntreeCatalogue } from "../recettes/editeur.ts";
-import { sansAccents } from "../recettes/fiche.ts";
+import { formaterNombre, sansAccents } from "../recettes/fiche.ts";
 
 interface Proprietes {
   quoi: QuoiAjouter;
@@ -58,11 +60,16 @@ function modification(quoi: QuoiAjouter, choix: EntreeCatalogue | Libre, quantit
 
 export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte = {}, utilises = [] }: Proprietes) {
   const [recherche, setRecherche] = useState("");
+  const [filtres, setFiltres] = useState<Filtres>(SANS_FILTRE);
+  const [listeOuverte, setListeOuverte] = useState(false);
   const [choix, setChoix] = useState<EntreeCatalogue | Libre | null>(null);
   const [quantite, setQuantite] = useState<number>(() => (quoi === "levure" ? 0 : quantiteParDefaut(quoi, recette)));
   const liste = useMemo(() => entrees(quoi), [quoi]);
   const q = sansAccents(recherche.trim());
-  const sections = useMemo(() => sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], utilises, recherche), [liste, quoi, utilises, recherche]);
+  const sections = useMemo(() => sectionsDuChoix(liste, NOMBRE_COURANTS[quoi], utilises, recherche, filtres), [liste, quoi, utilises, recherche, filtres]);
+  const pastilles = pastillesDuChoix(quoi, filtres);
+  const bouton = boutonDuChoix(quoi, filtres);
+  const lignes = useMemo(() => (listeOuverte ? listeDuBouton(liste, filtres) : []), [listeOuverte, liste, filtres]);
   const existe = liste.some((x) => sansAccents(x.entree.name) === q);
   const effet = useMemo(() => (choix ? effetAjout(recette, modification(quoi, choix, quantite), contexte) : null), [recette, choix, quantite, quoi, contexte]);
   const unite = quoi === "fermentescible" ? "kg" : "g";
@@ -79,10 +86,42 @@ export function ChoixIngredient({ quoi, recette, surAjouter, surFermer, contexte
         <span className="masque">Rechercher un ingrédient</span>
         <input className="saisie" type="search" placeholder="Rechercher" value={recherche} onChange={(ev) => setRecherche(ev.target.value)} />
       </label>
-      {sections.length === 0 && <p className="vide carte">Rien ne correspond.</p>}
+      {(pastilles.length > 0 || bouton) && (
+        <div className="filtres-choix">
+          {pastilles.length > 0 && (
+            <div className="pastilles pastilles-defile" role="group" aria-label="Filtrer">
+              {pastilles.map((p, i) => (
+                <button key={p.texte} type="button" className={`pastille${i > 0 && pastilles[i - 1]!.groupe !== p.groupe && p.groupe === "type" ? " nouveau-groupe" : ""}`}
+                  aria-pressed={p.choisie} onClick={() => setFiltres(p.appui)}>{p.texte}</button>
+              ))}
+            </div>
+          )}
+          {bouton && (
+            <button type="button" className="bouton-filtre" aria-haspopup="dialog" onClick={() => setListeOuverte(true)}>
+              {bouton.titre} : <b>{bouton.valeur}</b> <span aria-hidden="true">▾</span>
+            </button>
+          )}
+        </div>
+      )}
+      <Fenetre ouverte={listeOuverte} titre={bouton?.titre ?? ""} surFermer={() => setListeOuverte(false)}>
+        <ul className="liste-filtre">
+          {lignes.map((l) => (
+            <li key={l.texte}>
+              <button type="button" aria-pressed={l.choisie} onClick={() => { setFiltres(l.appui); setListeOuverte(false); }}>
+                <span className="grand">{l.choisie && <span aria-hidden="true">✓ </span>}{l.texte}</span>
+                <span className="nombre">{formaterNombre(l.nombre, 0)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="lien centre-bloc" onClick={() => setListeOuverte(false)}>Fermer</button>
+      </Fenetre>
+      {sections.length === 0 && (
+        <p className="vide carte">Rien ne correspond.{filtresActifs(filtres) && <> <button type="button" className="lien" onClick={() => setFiltres(SANS_FILTRE)}>Retirer les filtres</button></>}</p>
+      )}
       {sections.map((s) => (
         <section key={s.titre} className="section-choix" aria-labelledby={`choix-${s.titre}`}>
-          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${liste.length - NOMBRE_COURANTS[quoi]} entrées, aux noms des fournisseurs` : ""}</h2>
+          <h2 id={`choix-${s.titre}`} className="petit titre-choix">{s.titre}{s.titre.startsWith("Catalogue") ? ` · ${formaterNombre(nombreDuCatalogue(liste, NOMBRE_COURANTS[quoi], filtres), 0)} entrées, aux noms des fournisseurs` : ""}</h2>
           <ul className="carte resultats">
             {s.entrees.map((x, i) => {
               const actif = choix !== null && "entree" in choix && choix.entree === x.entree;

@@ -516,7 +516,7 @@ const MALTS = {
   'chocolat-ble':  { nom: 'Malt chocolat de blé', ebc: 1000, rendement: 72, cat: 'torrefie', max: 7 },
   'orge-torrefiee':{ nom: 'Orge torréfiée', ebc: 1300, rendement: 70, cat: 'torrefie', max: 5 },
   'black':         { nom: 'Malt noir (black)', ebc: 1400, rendement: 70, cat: 'torrefie', max: 5 },
-  'carafa-2':      { nom: 'Carafa Special II (sans peau)', ebc: 1100, rendement: 70, cat: 'torrefie', max: 5 },
+  'carafa-2':      { nom: 'Carafa Special II (sans peau)', ebc: 1100, rendement: 70, cat: 'torrefie', max: 5, fabricant: 'Weyermann' },
   'fume':          { nom: 'Malt fumé au hêtre', ebc: 6, rendement: 80, cat: 'fume', max: 100 },
   'acide':         { nom: 'Malt acide', ebc: 4, rendement: 75, cat: 'acide', max: 10 },
   'sucre':         { nom: 'Sucre blanc', ebc: 0, rendement: 100, cat: 'sucre', max: 20, type: 'sucre' },
@@ -541,8 +541,8 @@ const TYPES_FERM = {
 const MOMENTS_AJOUT = { empatage: 'Empâtage', ebullition: 'Ébullition', fermentation: 'Fermentation', conditionnement: 'Conditionnement' };
 // Le catalogue en ligne, repris de Brewtarget (GPL v3) : ce que la bibliothèque n'a pas encore. Extrait fictif.
 const CATALOGUE_MALTS = {
-  'abbaye':        { nom: 'Malt abbaye', ebc: 45, rendement: 77, cat: 'special', max: 50 },
-  'melanoidine':   { nom: 'Malt mélanoïdine', ebc: 70, rendement: 76, cat: 'special', max: 20 },
+  'abbaye':        { nom: 'Malt abbaye', ebc: 45, rendement: 77, cat: 'special', max: 50, fabricant: 'Castle Malting' },
+  'melanoidine':   { nom: 'Malt mélanoïdine', ebc: 70, rendement: 76, cat: 'special', max: 20, fabricant: 'Weyermann' },
   'chocolat-seigle':{ nom: 'Malt chocolat de seigle', ebc: 600, rendement: 70, cat: 'torrefie', max: 5 },
 };
 
@@ -567,8 +567,8 @@ const LEVURES = {
   's04':   { nom: 'SafAle S-04', labo: 'Fermentis', attenuation: 75, tmin: 15, tmax: 20, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
   'us05':  { nom: 'SafAle US-05', labo: 'Fermentis', attenuation: 81, tmin: 18, tmax: 22, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
   'be256': { nom: 'SafAle BE-256', labo: 'Fermentis', attenuation: 84, tmin: 15, tmax: 25, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
-  'w3470': { nom: 'SafLager W-34/70', labo: 'Fermentis', attenuation: 82, tmin: 12, tmax: 18, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 120 },
-  'wb06':  { nom: 'SafAle WB-06', labo: 'Fermentis', attenuation: 86, tmin: 18, tmax: 24, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
+  'w3470': { nom: 'SafLager W-34/70', labo: 'Fermentis', attenuation: 82, tmin: 12, tmax: 18, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 120, type: 'lager' },
+  'wb06':  { nom: 'SafAle WB-06', labo: 'Fermentis', attenuation: 86, tmin: 18, tmax: 24, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75, type: 'wheat' },
   'verdant': { nom: 'Verdant IPA', labo: 'Lallemand', attenuation: 77, tmin: 18, tmax: 23, alcoolMax: 10, forme: 'sèche', dose: 'sachet de 11 g', parHl: 75 },
   'belle':   { nom: 'Belle Saison', labo: 'Lallemand', attenuation: 90, tmin: 15, tmax: 35, alcoolMax: 12, forme: 'sèche', dose: 'sachet de 11 g', parHl: 75 },
 };
@@ -1307,7 +1307,7 @@ function etatDeDepart() {
     produits: { ...PRODUITS_PAR_DEFAUT },
     alertes: {},
     tri: 'recentes', recherche: '', enLigne: true, synchro: 2, conflit: null,
-    brouillons: {}, choixIngredient: null, ongletIngredient: 'bibliotheque', rechercheIngredient: '',
+    brouillons: {}, choixIngredient: null, ongletIngredient: 'bibliotheque', rechercheIngredient: '', filtres: null, filtresPour: null,
   };
 }
 let etat = etatDeDepart();
@@ -1318,7 +1318,7 @@ function acidesProposes(e) {
   return e;
 }
 acidesProposes(etat);
-const CATALOGUES = { divers: { 'gingembre': { nom: 'Gingembre séché', type: 'spice', unite: 'g', moment: 'ebullition' } }, malt: CATALOGUE_MALTS, houblon: { 'nelson': { nom: 'Nelson Sauvin', aa: 12.0, origine: 'Nouvelle-Zélande' }, 'galaxy': { nom: 'Galaxy', aa: 14.0, origine: 'Australie' } }, levure: { 'kveik': { nom: 'Voss Kveik', labo: 'Lallemand', attenuation: 80, tmin: 25, tmax: 40, alcoolMax: 12, forme: 'sèche', dose: 'sachet de 11 g', parHl: 50 } } };
+const CATALOGUES = { divers: { 'gingembre': { nom: 'Gingembre séché', type: 'spice', unite: 'g', moment: 'ebullition' } }, malt: CATALOGUE_MALTS, houblon: { 'nelson': { nom: 'Nelson Sauvin', aa: 12.0, origine: 'Nouvelle-Zélande' }, 'galaxy': { nom: 'Galaxy', aa: 14.0, origine: 'Australie' } }, levure: { 'kveik': { nom: 'Voss Kveik', labo: 'Lallemand', attenuation: 80, tmin: 25, tmax: 40, alcoolMax: 12, forme: 'sèche', dose: 'sachet de 11 g', parHl: 50, type: 'kveik' } } };
 function ingredient(type, id) { return etat.bib[type][id] || CATALOGUES[type][id] || null; }
 const recette = (id) => etat.recettes.find((r) => r.id === id);
 // En mode automatique, l'eau se recalcule dès qu'un élément qui la change bouge ; sinon, rien n'est refait.
@@ -1624,6 +1624,7 @@ const ECRANS = {
   },
 
   editeur: ({ r, onglet = 'recette' }) => {
+    etat.filtresPour = null; // les filtres du choix d’un ingrédient reviennent à « Tous » à chaque ouverture
     const b = brouillon(r);
     const x = chiffres(b), a = alertes(b, x);
     const options = (liste, choisi) => liste.map(([v, t]) => `<option value="${esc(v)}"${v === choisi ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -1694,7 +1695,9 @@ const ECRANS = {
     const titre = { malt: 'Ajouter un fermentescible', houblon: 'Ajouter un houblon', levure: 'Choisir une levure', divers: 'Ajouter un divers' }[type];
     const source = etat.ongletIngredient === 'catalogue' ? CATALOGUES[type] : etat.bib[type];
     const q = sansAccents(etat.rechercheIngredient.trim());
-    const resultats = Object.entries(source).filter(([, i]) => !q || sansAccents(i.nom).includes(q));
+    if (etat.filtresPour !== `${r.id}/${type}`) { etat.filtres = { ...SANS_FILTRE }; etat.filtresPour = `${r.id}/${type}`; }
+    const f = etat.filtres;
+    const resultats = Object.entries(source).filter(([, i]) => (!q || sansAccents(i.nom).includes(q)) && passeFiltres(type, i, f));
     const utilisations = (id) => etat.recettes.filter((x) => (type === 'malt' ? x.fermentescibles.some((f) => f.ing === id) : type === 'houblon' ? x.houblons.some((h) => h.ing === id) : type === 'divers' ? (x.divers || []).some((d) => d.ing === id) : x.levure === id)).length;
     const detail = (id, i) => type === 'malt' ? `${couleurTexte(i.ebc)} · rendement ${fmt(i.rendement, 0)} % · ${i.max < 100 ? `${fmt(i.max, 0)} % au plus` : 'jusqu’à 100 %'}`
       : type === 'houblon' ? `${fmt(i.aa, 1)} % d’acides alpha · ${esc(i.origine)}` : type === 'divers' ? { fining: 'clarifiant', spice: 'épice', flavor: 'arôme', other: 'autre', 'water agent': 'traitement de l’eau' }[i.type] || 'autre' : `${esc(i.labo)} · atténuation ${fmt(i.attenuation, 0)} % · ${fmt(i.tmin, 0)} à ${fmt(i.tmax, 0)} °C`;
@@ -1705,9 +1708,10 @@ const ECRANS = {
     <label><span class="sr">Rechercher un ingrédient</span><input class="saisie" type="search" data-champ="recherche-ingredient" value="${esc(etat.rechercheIngredient)}" placeholder="Rechercher"></label>
     <div class="segment large" role="group" aria-label="Source"><button type="button" data-action="onglet-ingredient" data-onglet="bibliotheque" aria-pressed="${etat.ongletIngredient === 'bibliotheque'}">Ma bibliothèque</button><button type="button" data-action="onglet-ingredient" data-onglet="catalogue" aria-pressed="${etat.ongletIngredient === 'catalogue'}">Catalogue</button></div>
     ${etat.ongletIngredient === 'catalogue' ? '<p class="discret">Catalogue repris de Brewtarget (licence GPL v3) : houblons, levures, malts et styles. Un ingrédient choisi ici rejoint votre bibliothèque, enregistrée sur le Nextcloud. Extrait d’exemple.</p>' : ''}
+    ${filtresDuChoix(type, f)}
     <ul class="lignes carte" id="resultats">${resultats.map(([id, i]) => `<li style="padding:0"><button type="button" data-action="choisir-ingredient" data-id="${esc(id)}" style="display:flex;gap:12px;align-items:center;width:100%;min-height:56px;padding:10px 14px;border:0;background:${id === choix ? 'var(--dn-accent-bg)' : 'transparent'};text-align:left;cursor:pointer">
         ${type === 'malt' ? `<span class="pastille-biere" style="width:14px;height:14px;background:${teinteDe(i.ebc / 1.97 * 2.5)}" aria-hidden="true"></span>` : ''}
-        <span class="grand"><span>${esc(i.nom)}</span><span class="petit">${detail(id, i)}${ici(id) ? ` · déjà dans ${ici(id)} recette${ici(id) > 1 ? 's' : ''}` : ''}</span></span></button></li>`).join('') || '<li class="vide">Rien ne correspond.</li>'}</ul>
+        <span class="grand"><span>${esc(i.nom)}</span><span class="petit">${detail(id, i)}${ici(id) ? ` · déjà dans ${ici(id)} recette${ici(id) > 1 ? 's' : ''}` : ''}</span></span></button></li>`).join('') || `<li class="vide">Rien ne correspond.${filtresActifs(f) ? ' <button type="button" class="lien" data-action="retirer-filtres">Retirer les filtres</button>' : ''}</li>`}</ul>
     ${etat.rechercheIngredient.trim() && etat.ongletIngredient === 'bibliotheque' ? `<button type="button" class="lien" data-action="creer-ingredient" data-type="${type}">+ Créer « ${esc(etat.rechercheIngredient.trim())} »</button>` : ''}
     ${choix ? panneauAjout(b, type, choix, source[choix]) : '<p class="discret">Choisissez un ingrédient pour voir son effet sur la recette.</p>'}`;
   },
@@ -2143,6 +2147,36 @@ function majEditeur(r) {
   const ph = $('#resume-ph'); if (ph) ph.textContent = fmt(x.eauCalc && x.eauCalc.ph, 2);
 }
 // Les volets dépliés restent dépliés après un nouveau dessin.
+// Les filtres du choix d'un ingrédient (ticket n° 10) : pastilles du genre (fermentescibles), de la forme et du type
+// (levures) ; un bouton ouvre la liste des fabricants, des pays ou des laboratoires, chacun avec son nombre.
+const SANS_FILTRE = { genre: null, forme: null, typeLev: null, provenance: null };
+const genreDe = (i) => ({ sucre: 'sucres', miel: 'sucres', extrait: 'extraits', 'extrait-sec': 'extraits', fruit: 'fruits', jus: 'fruits' })[i.type] || 'grains';
+const typeLevDe = (i) => ({ ale: 'ale', wheat: 'ale', lager: 'lager', kveik: 'kveik' })[i.type || 'ale'] || 'autres';
+const provenanceDe = (type, i) => (type === 'malt' ? i.fabricant : type === 'houblon' ? i.origine : type === 'levure' ? i.labo : '') || '';
+const generique = (type, i) => type === 'malt' && genreDe(i) === 'grains' && !provenanceDe(type, i);
+const passePastilles = (type, i, f) => type === 'malt' ? !f.genre || genreDe(i) === f.genre
+  : type === 'levure' ? (!f.forme || (i.forme === 'sèche' ? 'seche' : 'liquide') === f.forme) && (!f.typeLev || typeLevDe(i) === f.typeLev) : true;
+const passeFiltres = (type, i, f) => passePastilles(type, i, f) && (!f.provenance || (f.provenance === '(génériques)' ? generique(type, i) : provenanceDe(type, i) === f.provenance));
+const filtresActifs = (f) => Boolean(f.genre || f.forme || f.typeLev || f.provenance);
+const TITRE_FILTRE = { malt: 'Fabricant', houblon: 'Pays', levure: 'Laboratoire' };
+const avecBouton = (type, f) => type === 'houblon' || type === 'levure' || (type === 'malt' && (!f.genre || f.genre === 'grains'));
+function filtresDuChoix(type, f) {
+  const pastille = (texte, cle, valeur, choisie) => `<button type="button" class="pastille" data-action="filtre-pastille" data-cle="${cle}" data-valeur="${valeur}" aria-pressed="${choisie}"${cle === 'typeLev' && valeur === 'ale' ? ' style="margin-left:10px"' : ''}>${texte}</button>`;
+  const pastilles = type === 'malt' ? [pastille('Tous', 'genre', '', !f.genre), ...[['Grains', 'grains'], ['Sucres', 'sucres'], ['Extraits', 'extraits'], ['Fruits', 'fruits']].map(([t, v]) => pastille(t, 'genre', v, f.genre === v))]
+    : type === 'levure' ? [pastille('Toutes', 'toutes', '', !f.forme && !f.typeLev), pastille('Sèches', 'forme', 'seche', f.forme === 'seche'), pastille('Liquides', 'forme', 'liquide', f.forme === 'liquide'),
+      ...[['Ale', 'ale'], ['Lager', 'lager'], ['Kveik', 'kveik'], ['Autres', 'autres']].map(([t, v]) => pastille(t, 'typeLev', v, f.typeLev === v))] : [];
+  const valeur = !f.provenance ? 'tous' : f.provenance === '(génériques)' ? 'génériques' : esc(f.provenance);
+  return `${pastilles.length ? `<div class="pastilles" role="group" aria-label="Filtrer" style="flex-wrap:nowrap;overflow-x:auto;padding:6px 0;margin:-6px 0">${pastilles.join('').replace(/class="pastille"/g, 'class="pastille" style="flex:none;white-space:nowrap"')}</div>` : ''}
+    ${TITRE_FILTRE[type] && avecBouton(type, f) ? `<button type="button" class="bouton secondaire" data-action="filtre-liste" style="align-self:flex-start">${TITRE_FILTRE[type]} : <b>${valeur}</b> ▾</button>` : ''}`;
+}
+function listeDuFiltre(type, source, f) {
+  const visibles = Object.values(source).filter((i) => passePastilles(type, i, f));
+  const compte = new Map(); let generiques = 0;
+  for (const i of visibles) { const p = provenanceDe(type, i); if (p) compte.set(p, (compte.get(p) || 0) + 1); if (generique(type, i)) generiques++; }
+  return [['Tous', null, visibles.length], ...(type === 'malt' && generiques ? [['Génériques (sans marque)', '(génériques)', generiques]] : []),
+    ...[...compte].sort(([a], [b]) => a.localeCompare(b, 'fr')).map(([nom, n]) => [nom, nom, n])];
+}
+
 function redessinerEnGardant() { garderDefilement = true; const y = window.scrollY; const ouverts = $$('#ecran details').map((d) => d.open);
   afficher(); $$('#ecran details').forEach((d, i) => { if (ouverts[i]) d.open = true; }); window.scrollTo(0, y); }
 
@@ -2354,7 +2388,18 @@ const ACTIONS = {
     ouvrirFenetre(`<h2>${esc(a.titre)}</h2><p>${esc(a.detail || '')}</p>${a.conseil ? `<p><b>Piste :</b> ${esc(a.conseil)}</p>` : ''}<p class="discret">${esc(regle.explication)}</p><p class="petit">Seuils et règles : Réglages › Alertes.</p><button type="button" class="bouton secondaire" data-action="fermer-fenetre">Fermer</button>`, 'Alerte'); },
   'retirer-ferm': (el) => { brouillon(route().r).fermentescibles.splice(+el.dataset.i, 1); redessinerEnGardant(); },
   'retirer-houblon': (el) => { brouillon(route().r).houblons.splice(+el.dataset.i, 1); redessinerEnGardant(); },
-  'fermer-ajout': () => { etat.choixIngredient = null; etat.rechercheIngredient = ''; etat.quantiteAjout = null; revenir(`#/r/${encodeURIComponent(route().r.id)}/modifier`); },
+  'fermer-ajout': () => { etat.choixIngredient = null; etat.rechercheIngredient = ''; etat.filtresPour = null; etat.quantiteAjout = null; revenir(`#/r/${encodeURIComponent(route().r.id)}/modifier`); },
+  'filtre-pastille': (el) => { const f = etat.filtres, { cle, valeur } = el.dataset;
+    if (cle === 'genre') { f.genre = valeur && f.genre !== valeur ? valeur : null; /* un second appui revient à « Tous » */ if (f.genre && f.genre !== 'grains') f.provenance = null; }
+    else if (cle === 'toutes') { f.forme = null; f.typeLev = null; }
+    else f[cle] = f[cle] === valeur ? null : valeur; // une pastille choisie se retire d'un nouvel appui
+    etat.choixIngredient = null; redessinerEnGardant(); },
+  'filtre-liste': () => { const rt = route(), type = rt.type, f = etat.filtres;
+    const source = etat.ongletIngredient === 'catalogue' ? CATALOGUES[type] : etat.bib[type];
+    ouvrirFenetre(`<h2>${TITRE_FILTRE[type]}</h2><ul class="lignes">${listeDuFiltre(type, source, f).map(([texte, valeur, n]) => `<li style="padding:0"><button type="button" data-action="filtre-choisir" data-valeur="${valeur === null ? '' : esc(valeur)}" aria-pressed="${f.provenance === valeur}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--dn-ink);font:inherit;${f.provenance === valeur ? 'font-weight:600;' : ''}text-align:left;cursor:pointer"><span>${f.provenance === valeur ? '✓ ' : ''}${esc(texte)}</span><span style="color:var(--dn-ink-2)">${fmt(n, 0)}</span></button></li>`).join('')}</ul>
+      <button type="button" class="lien" data-action="fermer-fenetre" style="align-self:center">Fermer</button>`, TITRE_FILTRE[type]); },
+  'filtre-choisir': (el) => { etat.filtres.provenance = el.dataset.valeur || null; etat.choixIngredient = null; fermerFenetre(); redessinerEnGardant(); },
+  'retirer-filtres': () => { etat.filtres = { ...SANS_FILTRE }; etat.choixIngredient = null; redessinerEnGardant(); },
   'onglet-ingredient': (el) => { etat.ongletIngredient = el.dataset.onglet; etat.choixIngredient = null; redessinerEnGardant(); },
   'choisir-ingredient': (el) => { etat.choixIngredient = el.dataset.id; etat.quantiteAjout = null; garderDefilement = true; afficher(); const p = $('#effet-ajout'); if (p) p.closest('.carte').scrollIntoView({ block: 'nearest' }); },
   'valider-ajout': () => {
@@ -2368,7 +2413,7 @@ const ACTIONS = {
     if (type === 'houblon') b.houblons.push({ ing: id, g: qte, aa: ing.aa, moment: 'ebullition', minutes: 10, jours: null });
     if (type === 'levure') b.levure = id;
     if (type === 'divers') (b.divers ||= []).push({ ing: id, qte, moment: ing.moment, minutes: ing.moment === 'ebullition' ? 10 : null });
-    etat.choixIngredient = null; etat.rechercheIngredient = ''; etat.quantiteAjout = null;
+    etat.choixIngredient = null; etat.rechercheIngredient = ''; etat.quantiteAjout = null; etat.filtresPour = null;
     revenir(`#/r/${encodeURIComponent(rt.r.id)}/modifier`);
   },
   'creer-ingredient': (el) => {
