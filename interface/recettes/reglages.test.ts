@@ -195,3 +195,55 @@ test("recette nouvelle : changer ces réglages ne change ni les recettes existan
     assert.deepEqual(recette.batch_size, avant.batch_size);
   }
 });
+
+// ── Mes fournisseurs (ticket n° 11) ──────────────────────────────────────────────────────────────────────────────────
+import { changerFournisseur } from "./reglages.ts";
+
+test("mes fournisseurs : rien de coché au départ ; un fichier ancien ou abîmé se lit sans erreur", () => {
+  assert.deepEqual(REGLAGES_PAR_DEFAUT.fournisseurs, { fabricants: [], laboratoires: [] });
+  assert.deepEqual(lireReglagesDuTexte(JSON.stringify({ couleur: "SRM" })).fournisseurs, { fabricants: [], laboratoires: [] }, "un fichier d'avant ce réglage");
+  assert.deepEqual(lireReglagesDuTexte(JSON.stringify({ fournisseurs: "Weyermann" })).fournisseurs, { fabricants: [], laboratoires: [] });
+  assert.deepEqual(lireReglagesDuTexte(JSON.stringify({ fournisseurs: { fabricants: { a: 1 }, laboratoires: null } })).fournisseurs, { fabricants: [], laboratoires: [] });
+  // Une ligne bizarre est laissée, jamais le reste ; les noms se rangent, sans doublon ni blanc autour.
+  const lu = lireReglagesDuTexte(JSON.stringify({ fournisseurs: { fabricants: ["Weyermann", 3, " Briess ", "", "Weyermann", null, "x".repeat(500)], laboratoires: ["White Labs", "Fermentis"] } }));
+  assert.deepEqual(lu.fournisseurs, { fabricants: ["Briess", "Weyermann"], laboratoires: ["Fermentis", "White Labs"] });
+});
+
+test("mes fournisseurs : cocher et décocher notent une clé par fournisseur ; le fichier écrit se relit à l'identique", () => {
+  const a = changerFournisseur(REGLAGES_PAR_DEFAUT, "fabricants", "Weyermann", true);
+  assert.equal(a.cle, "fournisseurs.fabricants.Weyermann");
+  const b = changerFournisseur(a.reglages, "laboratoires", "Fermentis", true);
+  assert.equal(b.cle, "fournisseurs.laboratoires.Fermentis");
+  const c = changerFournisseur(b.reglages, "fabricants", "Briess", true);
+  assert.deepEqual(c.reglages.fournisseurs, { fabricants: ["Briess", "Weyermann"], laboratoires: ["Fermentis"] });
+  assert.deepEqual(changerFournisseur(c.reglages, "fabricants", "Briess", true).reglages, c.reglages, "cocher deux fois ne double rien");
+  assert.deepEqual(lireReglagesDuTexte(texteDesReglages(c.reglages)), c.reglages);
+  const d = changerFournisseur(c.reglages, "fabricants", "Weyermann", false);
+  assert.deepEqual([d.cle, d.reglages.fournisseurs.fabricants], ["fournisseurs.fabricants.Weyermann", ["Briess"]]);
+  // Coopers et Muntons font du malt et de la levure : chaque liste vaut pour elle-même.
+  const e = changerFournisseur(REGLAGES_PAR_DEFAUT, "laboratoires", "Muntons", true).reglages;
+  assert.deepEqual(e.fournisseurs, { fabricants: [], laboratoires: ["Muntons"] });
+  assert.deepEqual(REGLAGES_PAR_DEFAUT.fournisseurs, { fabricants: [], laboratoires: [] }, "les réglages de départ ne bougent pas");
+  // Le réglage ne touche pas aux calculs : le contexte est le même.
+  assert.deepEqual(contexteDesReglages(c.reglages, MATERIELS_ESSAI), contexteDesReglages(REGLAGES_PAR_DEFAUT, MATERIELS_ESSAI));
+});
+
+test("mes fournisseurs : deux appareils qui cochent différemment gardent les deux, et un fournisseur décoché le reste", () => {
+  const depart = changerFournisseur(REGLAGES_PAR_DEFAUT, "fabricants", "Weyermann", true).reglages;
+  // Le téléphone décoche Weyermann et coche Dingemans, puis envoie le premier.
+  const t1 = changerFournisseur(depart, "fabricants", "Weyermann", false);
+  const t2 = changerFournisseur(t1.reglages, "fabricants", "Mouterij Dingemans", true);
+  const nextcloud = fusionnerReglages(depart, t2.reglages, [t1.cle, t2.cle]);
+  assert.deepEqual(nextcloud.fournisseurs.fabricants, ["Mouterij Dingemans"]);
+  // L'ordinateur, parti du même état, coche Castle Malting et le laboratoire Fermentis : il fusionne ses clés seules.
+  const o1 = changerFournisseur(depart, "fabricants", "Castle Malting", true);
+  const o2 = changerFournisseur(o1.reglages, "laboratoires", "Fermentis", true);
+  const fusion = fusionnerReglages(nextcloud, o2.reglages, [o1.cle, o2.cle]);
+  assert.deepEqual(fusion.fournisseurs, { fabricants: ["Castle Malting", "Mouterij Dingemans"], laboratoires: ["Fermentis"] });
+  // Le même fournisseur, coché sur l'un et décoché sur l'autre : la dernière clé envoyée l'emporte, sans toucher aux autres.
+  const decoche = changerFournisseur(fusion, "fabricants", "Castle Malting", false);
+  assert.deepEqual(fusionnerReglages(fusion, decoche.reglages, [decoche.cle]).fournisseurs, { fabricants: ["Mouterij Dingemans"], laboratoires: ["Fermentis"] });
+  // Et une autre clé changée ailleurs ne touche pas aux fournisseurs.
+  const couleur = changerReglage(depart, "couleur", "SRM");
+  assert.deepEqual(fusionnerReglages(fusion, couleur.reglages, [couleur.cle]).fournisseurs, fusion.fournisseurs);
+});
