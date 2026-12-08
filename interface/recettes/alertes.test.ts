@@ -25,9 +25,9 @@ const base = (...m: e.Modification[]): RecetteBeerJson => [
 const alertes = (r: RecetteBeerJson, c: Contexte = {}) => alertesDe(r, analyserRecette(r, { ...CONTEXTE_ESSAI, ...c }));
 const de = (a: Alerte[], regle: string) => a.filter((x) => x.regle === regle);
 
-test("il y a 17 règles, chacune avec son nom et son explication", () => {
-  assert.equal(REGLES.length, 17);
-  assert.equal(new Set(REGLES.map((r) => r.id)).size, 17);
+test("il y a 18 règles, chacune avec son nom et son explication", () => {
+  assert.equal(REGLES.length, 18);
+  assert.equal(new Set(REGLES.map((r) => r.id)).size, 18);
   for (const r of REGLES) assert.ok(r.nom && r.explication.length > 40, r.id);
 });
 

@@ -25,7 +25,7 @@ export interface CalculRecette {
 }
 
 export function calculerRecette(recette: RecetteBeerJson, materiel: ParametresMateriel | null, reglages: ReglagesCalcul = REGLAGES_CALCUL): CalculRecette {
-  const volumes = materiel ? calculerVolumes(recette, materiel) : null;
+  const volumes = materiel ? calculerVolumes(recette, materiel, reglages.pointEbullition) : null;
   const densites = calculerDensites(recette, volumes?.avantEbullition ?? null);
   const amertume = calculerAmertume(recette, densites.sg.di, reglages);
   const c = computeColor({ ...recipeToColorInput(recette as unknown as BeerJsonRecipe), method: reglages.couleur });

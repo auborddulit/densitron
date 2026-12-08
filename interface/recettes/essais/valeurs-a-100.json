@@ -1,0 +1,1598 @@
+{
+ "brewdog-punk-ipa-2007 · Tinseth": {
+  "densites": {
+   "avantEbullition": 13.487114185190904,
+   "di": 16.720181398060873,
+   "diEquivalente": 16.720181398060873,
+   "df": 4.3633242594814305,
+   "alcool": 6.746930315999999,
+   "sg": {
+    "di": 1.06854024448,
+    "diEquivalente": 1.06854024448,
+    "df": 1.01713506112
+   }
+  },
+  "volumes": {
+   "grainKg": 5.3,
+   "rapport": 3,
+   "eauEmpatage": 15.899999999999999,
+   "temperatureEau": 71.15,
+   "eauRincage": 15.483333333333334,
+   "infusions": [],
+   "absorption": 5.3,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 19.451,
+   "depassements": []
+  },
+  "ibu": 49.474909780692734,
+  "houblons": [
+   [
+    "Ahtanum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    9.2260867679262
+   ],
+   [
+    "Chinook",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    18.4521735358524
+   ],
+   [
+    "Crystal",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 30
+    },
+    5.252204693232322
+   ],
+   [
+    "Chinook",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 30
+    },
+    16.54444478368181
+   ],
+   [
+    "Ahtanum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    0
+   ],
+   [
+    "Chinook",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    0
+   ],
+   [
+    "Crystal",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    0
+   ],
+   [
+    "Motueka",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 8.255220854018624,
+   "srm": 4.190467438588134
+  }
+ },
+ "brewdog-punk-ipa-2007 · Rager": {
+  "densites": {
+   "avantEbullition": 13.487114185190904,
+   "di": 16.720181398060873,
+   "diEquivalente": 16.720181398060873,
+   "df": 4.3633242594814305,
+   "alcool": 6.746930315999999,
+   "sg": {
+    "di": 1.06854024448,
+    "diEquivalente": 1.06854024448,
+    "df": 1.01713506112
+   }
+  },
+  "volumes": {
+   "grainKg": 5.3,
+   "rapport": 3,
+   "eauEmpatage": 15.899999999999999,
+   "temperatureEau": 71.15,
+   "eauRincage": 15.483333333333334,
+   "infusions": [],
+   "absorption": 5.3,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 19.451,
+   "depassements": []
+  },
+  "ibu": 77.60987802304969,
+  "houblons": [
+   [
+    "Ahtanum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    13.326805582870506
+   ],
+   [
+    "Chinook",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    26.65361116574101
+   ],
+   [
+    "Crystal",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 30
+    },
+    5.480570249509645
+   ],
+   [
+    "Chinook",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 30
+    },
+    17.26379628595538
+   ],
+   [
+    "Ahtanum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    2.2143116140621206
+   ],
+   [
+    "Chinook",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    8.11914258489444
+   ],
+   [
+    "Crystal",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    1.6402308252312006
+   ],
+   [
+    "Motueka",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    2.91140971478538
+   ]
+  ],
+  "couleur": {
+   "ebc": 8.255220854018624,
+   "srm": 4.190467438588134
+  }
+ },
+ "brewdog-punk-ipa-2007 · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 49.474909780692734,
+  "additions": [
+   {
+    "name": "Ahtanum",
+    "ibu": 9.2260867679262,
+    "utilization": 0.19526109561748567
+   },
+   {
+    "name": "Chinook",
+    "ibu": 18.4521735358524,
+    "utilization": 0.19526109561748567
+   },
+   {
+    "name": "Crystal",
+    "ibu": 5.252204693232322,
+    "utilization": 0.15006299123520916
+   },
+   {
+    "name": "Chinook",
+    "ibu": 16.54444478368181,
+    "utilization": 0.15006299123520916
+   },
+   {
+    "name": "Ahtanum",
+    "ibu": 0,
+    "utilization": 0
+   },
+   {
+    "name": "Chinook",
+    "ibu": 0,
+    "utilization": 0
+   },
+   {
+    "name": "Crystal",
+    "ibu": 0,
+    "utilization": 0
+   },
+   {
+    "name": "Motueka",
+    "ibu": 0,
+    "utilization": 0
+   }
+  ]
+ },
+ "brewdog-punk-ipa-2007 · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 87.60405302320625,
+  "additions": [
+   {
+    "name": "Ahtanum",
+    "ibu": 10.621816666704554,
+    "utilization": 0.22480035273448787
+   },
+   {
+    "name": "Chinook",
+    "ibu": 21.243633333409107,
+    "utilization": 0.22480035273448787
+   },
+   {
+    "name": "Crystal",
+    "ibu": 7.043529741817794,
+    "utilization": 0.20124370690907978
+   },
+   {
+    "name": "Chinook",
+    "ibu": 22.187118686726045,
+    "utilization": 0.20124370690907978
+   },
+   {
+    "name": "Ahtanum",
+    "ibu": 3.9433320884452683,
+    "utilization": 0.08345676377661942
+   },
+   {
+    "name": "Chinook",
+    "ibu": 14.458884324299316,
+    "utilization": 0.08345676377661942
+   },
+   {
+    "name": "Crystal",
+    "ibu": 2.9209867321816803,
+    "utilization": 0.08345676377661942
+   },
+   {
+    "name": "Motueka",
+    "ibu": 5.184751449622482,
+    "utilization": 0.08345676377661942
+   }
+  ]
+ },
+ "cascade-pale-ale · Tinseth": {
+  "densites": {
+   "avantEbullition": 10.721018008590363,
+   "di": 13.323348140933462,
+   "diEquivalente": 13.323348140933462,
+   "df": 2.6246816875853938,
+   "alcool": 5.736098591999997,
+   "sg": {
+    "di": 1.053955072,
+    "diEquivalente": 1.053955072,
+    "df": 1.01025146368
+   }
+  },
+  "volumes": {
+   "grainKg": 4.8500000000000005,
+   "rapport": 3,
+   "eauEmpatage": 14.55,
+   "temperatureEau": 72.28666666666666,
+   "eauRincage": 16.383333333333333,
+   "infusions": [],
+   "absorption": 4.8500000000000005,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 17.799500000000002,
+   "depassements": []
+  },
+  "ibu": 36.758004930468736,
+  "houblons": [
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    27.54787921266599
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    5.548934387607364
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 5
+    },
+    3.661191330195389
+   ]
+  ],
+  "couleur": {
+   "ebc": 14.772024831664202,
+   "srm": 7.498489762266093
+  }
+ },
+ "cascade-pale-ale · Rager": {
+  "densites": {
+   "avantEbullition": 10.721018008590363,
+   "di": 13.323348140933462,
+   "diEquivalente": 13.323348140933462,
+   "df": 2.6246816875853938,
+   "alcool": 5.736098591999997,
+   "sg": {
+    "di": 1.053955072,
+    "diEquivalente": 1.053955072,
+    "df": 1.01025146368
+   }
+  },
+  "volumes": {
+   "grainKg": 4.8500000000000005,
+   "rapport": 3,
+   "eauEmpatage": 14.55,
+   "temperatureEau": 72.28666666666666,
+   "eauRincage": 16.383333333333333,
+   "infusions": [],
+   "absorption": 4.8500000000000005,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 17.799500000000002,
+   "depassements": []
+  },
+  "ibu": 46.54476413106153,
+  "houblons": [
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    37.39954955373404
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    4.516398053581008
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 5
+    },
+    4.628816523746478
+   ]
+  ],
+  "couleur": {
+   "ebc": 14.772024831664202,
+   "srm": 7.498489762266093
+  }
+ },
+ "cascade-pale-ale · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 36.758004930468736,
+  "additions": [
+   {
+    "name": "Cascade",
+    "ibu": 27.54787921266599,
+    "utilization": 0.2226091249508363
+   },
+   {
+    "name": "Cascade",
+    "ibu": 5.548934387607364,
+    "utilization": 0.08071177291065257
+   },
+   {
+    "name": "Cascade",
+    "ibu": 3.661191330195389,
+    "utilization": 0.04437807672964108
+   }
+  ]
+ },
+ "cascade-pale-ale · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 51.67721667178898,
+  "additions": [
+   {
+    "name": "Cascade",
+    "ibu": 31.203362280895014,
+    "utilization": 0.2521483820678385
+   },
+   {
+    "name": "Cascade",
+    "ibu": 10.447476811256522,
+    "utilization": 0.15196329907282213
+   },
+   {
+    "name": "Cascade",
+    "ibu": 10.026377579637447,
+    "utilization": 0.12153184945015089
+   }
+  ]
+ },
+ "double-ipa-mandarina · Tinseth": {
+  "densites": {
+   "avantEbullition": 15.565954478681704,
+   "di": 18.984629665451706,
+   "diEquivalente": 18.984629665451706,
+   "df": 4.395374516427751,
+   "alcool": 8.033049818181832,
+   "sg": {
+    "di": 1.0784669090909091,
+    "diEquivalente": 1.0784669090909091,
+    "df": 1.01726272
+   }
+  },
+  "volumes": {
+   "grainKg": 7.4,
+   "rapport": 3,
+   "eauEmpatage": 22.200000000000003,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 13.366666666666665,
+   "infusions": [],
+   "absorption": 7.4,
+   "evaporation": 3,
+   "avantEbullition": 27.166666666666668,
+   "maische": 27.158,
+   "depassements": []
+  },
+  "ibu": 99.62897311748654,
+  "houblons": [
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    42.85521471323649
+   ],
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 30
+    },
+    56.773758404250046
+   ],
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 13
+     }
+    },
+    0
+   ],
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 3
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 13.563621122951266,
+   "srm": 6.885086864442267
+  }
+ },
+ "double-ipa-mandarina · Rager": {
+  "densites": {
+   "avantEbullition": 15.565954478681704,
+   "di": 18.984629665451706,
+   "diEquivalente": 18.984629665451706,
+   "df": 4.395374516427751,
+   "alcool": 8.033049818181832,
+   "sg": {
+    "di": 1.0784669090909091,
+    "diEquivalente": 1.0784669090909091,
+    "df": 1.01726272
+   }
+  },
+  "volumes": {
+   "grainKg": 7.4,
+   "rapport": 3,
+   "eauEmpatage": 22.200000000000003,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 13.366666666666665,
+   "infusions": [],
+   "absorption": 7.4,
+   "evaporation": 3,
+   "avantEbullition": 27.166666666666668,
+   "maische": 27.158,
+   "depassements": []
+  },
+  "ibu": 100.7684683994519,
+  "houblons": [
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    38.81230244253799
+   ],
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 30
+    },
+    61.956165956913914
+   ],
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 13
+     }
+    },
+    0
+   ],
+   [
+    "Mandarina Bavaria",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 3
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 13.563621122951266,
+   "srm": 6.885086864442267
+  }
+ },
+ "double-ipa-mandarina · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 99.62897311748654,
+  "additions": [
+   {
+    "name": "Mandarina Bavaria",
+    "ibu": 42.85521471323649,
+    "utilization": 0.06475375849527493
+   },
+   {
+    "name": "Mandarina Bavaria",
+    "ibu": 56.773758404250046,
+    "utilization": 0.13725524009818693
+   }
+  ]
+ },
+ "double-ipa-mandarina · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 167.95473373355068,
+  "additions": [
+   {
+    "name": "Mandarina Bavaria",
+    "ibu": 90.01077020965415,
+    "utilization": 0.1360052846574445
+   },
+   {
+    "name": "Mandarina Bavaria",
+    "ibu": 77.94396352389653,
+    "utilization": 0.18843595577205755
+   }
+  ]
+ },
+ "mosaic-smash-neipa · Tinseth": {
+  "densites": {
+   "avantEbullition": 10.926793389873922,
+   "di": 13.472081840106625,
+   "diEquivalente": 13.472081840106625,
+   "df": 2.7937406589765033,
+   "alcool": 5.731551359999985,
+   "sg": {
+    "di": 1.0545862034285713,
+    "diEquivalente": 1.0545862034285713,
+    "df": 1.0109172406857143
+   }
+  },
+  "volumes": {
+   "grainKg": 5.649999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.949999999999996,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 15.825000000000003,
+   "infusions": [],
+   "absorption": 5.649999999999999,
+   "evaporation": 3,
+   "avantEbullition": 26.125,
+   "maische": 20.735499999999995,
+   "depassements": []
+  },
+  "ibu": 44.08899533978354,
+  "houblons": [
+   [
+    "El Dorado",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    18.340431671808634
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    7.022335545811338
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    18.72622812216357
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 3
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 10.52712501171567,
+   "srm": 5.343718280058716
+  }
+ },
+ "mosaic-smash-neipa · Rager": {
+  "densites": {
+   "avantEbullition": 10.926793389873922,
+   "di": 13.472081840106625,
+   "diEquivalente": 13.472081840106625,
+   "df": 2.7937406589765033,
+   "alcool": 5.731551359999985,
+   "sg": {
+    "di": 1.0545862034285713,
+    "diEquivalente": 1.0545862034285713,
+    "df": 1.0109172406857143
+   }
+  },
+  "volumes": {
+   "grainKg": 5.649999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.949999999999996,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 15.825000000000003,
+   "infusions": [],
+   "absorption": 5.649999999999999,
+   "evaporation": 3,
+   "avantEbullition": 26.125,
+   "maische": 20.735499999999995,
+   "depassements": []
+  },
+  "ibu": 45.97522386361394,
+  "houblons": [
+   [
+    "El Dorado",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    24.963718938608398
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    5.730410434092421
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 10
+    },
+    15.281094490913123
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 3
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 10.52712501171567,
+   "srm": 5.343718280058716
+  }
+ },
+ "mosaic-smash-neipa · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 44.08899533978354,
+  "additions": [
+   {
+    "name": "El Dorado",
+    "ibu": 18.340431671808634,
+    "utilization": 0.2213500374183801
+   },
+   {
+    "name": "Mosaic",
+    "ibu": 7.022335545811338,
+    "utilization": 0.080255263380701
+   },
+   {
+    "name": "Mosaic",
+    "ibu": 18.72622812216357,
+    "utilization": 0.080255263380701
+   }
+  ]
+ },
+ "mosaic-smash-neipa · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 69.39639843031694,
+  "additions": [
+   {
+    "name": "El Dorado",
+    "ibu": 20.78797011864596,
+    "utilization": 0.25088929453538233
+   },
+   {
+    "name": "Mosaic",
+    "ibu": 13.256844085001173,
+    "utilization": 0.15150678954287056
+   },
+   {
+    "name": "Mosaic",
+    "ibu": 35.3515842266698,
+    "utilization": 0.15150678954287056
+   }
+  ]
+ },
+ "oatmeal-stout · Tinseth": {
+  "densites": {
+   "avantEbullition": 10.651459869872241,
+   "di": 13.237713587708782,
+   "diEquivalente": 13.237713587708782,
+   "df": 3.4219748394423277,
+   "alcool": 5.275462500000009,
+   "sg": {
+    "di": 1.053592,
+    "diEquivalente": 1.053592,
+    "df": 1.013398
+   }
+  },
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 15.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "ibu": 27.874683710195413,
+  "houblons": [
+   [
+    "East Kent Goldings",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    22.333668478776797
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    5.541015231418615
+   ]
+  ],
+  "couleur": {
+   "ebc": 67.54929730001153,
+   "srm": 34.288983401021085
+  }
+ },
+ "oatmeal-stout · Rager": {
+  "densites": {
+   "avantEbullition": 10.651459869872241,
+   "di": 13.237713587708782,
+   "diEquivalente": 13.237713587708782,
+   "df": 3.4219748394423277,
+   "alcool": 5.275462500000009,
+   "sg": {
+    "di": 1.053592,
+    "diEquivalente": 1.053592,
+    "df": 1.013398
+   }
+  },
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 15.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "ibu": 34.31705475609153,
+  "houblons": [
+   [
+    "East Kent Goldings",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    30.27575381303065
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    4.041300943060879
+   ]
+  ],
+  "couleur": {
+   "ebc": 67.54929730001153,
+   "srm": 34.288983401021085
+  }
+ },
+ "oatmeal-stout · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 27.874683710195413,
+  "additions": [
+   {
+    "name": "East Kent Goldings",
+    "ibu": 22.333668478776797,
+    "utilization": 0.22333668478776797
+   },
+   {
+    "name": "East Kent Goldings",
+    "ibu": 5.541015231418615,
+    "utilization": 0.1108203046283723
+   }
+  ]
+ },
+ "oatmeal-stout · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 34.11488287985674,
+  "additions": [
+   {
+    "name": "East Kent Goldings",
+    "ibu": 25.28759419047702,
+    "utilization": 0.2528759419047702
+   },
+   {
+    "name": "East Kent Goldings",
+    "ibu": 8.82728868937972,
+    "utilization": 0.1765457737875944
+   }
+  ]
+ },
+ "west-coast-ipa · Tinseth": {
+  "densites": {
+   "avantEbullition": 11.949500110078134,
+   "di": 15.948959913430514,
+   "diEquivalente": 15.948959913430514,
+   "df": 3.16638089354916,
+   "alcool": 6.931262015999994,
+   "sg": {
+    "di": 1.065197056,
+    "diEquivalente": 1.065197056,
+    "df": 1.01238744064
+   }
+  },
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 15.183333333333334,
+   "infusions": [],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 20.001499999999997,
+   "depassements": []
+  },
+  "ibu": 34.10243687074365,
+  "houblons": [
+   [
+    "Magnum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    18.864085827684033
+   ],
+   [
+    "Centennial",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    12.480551444537856
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 5
+    },
+    2.7577995985217654
+   ],
+   [
+    "Citra",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    0
+   ],
+   [
+    "Citra",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 15.71401398123338,
+   "srm": 7.976656843265675
+  }
+ },
+ "west-coast-ipa · Rager": {
+  "densites": {
+   "avantEbullition": 11.949500110078134,
+   "di": 15.948959913430514,
+   "diEquivalente": 15.948959913430514,
+   "df": 3.16638089354916,
+   "alcool": 6.931262015999994,
+   "sg": {
+    "di": 1.065197056,
+    "diEquivalente": 1.065197056,
+    "df": 1.01238744064
+   }
+  },
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 15.183333333333334,
+   "infusions": [],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 20.001499999999997,
+   "depassements": []
+  },
+  "ibu": 48.6336327596055,
+  "houblons": [
+   [
+    "Magnum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    26.852864757167648
+   ],
+   [
+    "Centennial",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    9.558408429152152
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 5
+    },
+    3.655837680912568
+   ],
+   [
+    "Citra",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    8.566521892373125
+   ],
+   [
+    "Citra",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 15.71401398123338,
+   "srm": 7.976656843265675
+  }
+ },
+ "west-coast-ipa · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 34.10243687074365,
+  "additions": [
+   {
+    "name": "Magnum",
+    "ibu": 18.864085827684033,
+    "utilization": 0.20121691549529636
+   },
+   {
+    "name": "Centennial",
+    "ibu": 12.480551444537856,
+    "utilization": 0.09984441155630285
+   },
+   {
+    "name": "Cascade",
+    "ibu": 2.7577995985217654,
+    "utilization": 0.04011344870577113
+   },
+   {
+    "name": "Citra",
+    "ibu": 0,
+    "utilization": 0
+   }
+  ]
+ },
+ "west-coast-ipa · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 65.41396522469192,
+  "additions": [
+   {
+    "name": "Magnum",
+    "ibu": 21.63339118240299,
+    "utilization": 0.23075617261229855
+   },
+   {
+    "name": "Centennial",
+    "ibu": 20.69623508944062,
+    "utilization": 0.16556988071552498
+   },
+   {
+    "name": "Cascade",
+    "ibu": 8.062121473056814,
+    "utilization": 0.11726722142628095
+   },
+   {
+    "name": "Citra",
+    "ibu": 15.022217479791495,
+    "utilization": 0.08345676377661942
+   }
+  ]
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · Tinseth": {
+  "densites": {
+   "avantEbullition": 10.651459869872241,
+   "di": 13.237713587708782,
+   "diEquivalente": 13.237713587708782,
+   "df": 3.4219748394423277,
+   "alcool": 5.275462500000009,
+   "sg": {
+    "di": 1.053592,
+    "diEquivalente": 1.053592,
+    "df": 1.013398
+   }
+  },
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 15.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "ibu": 34.194718163436036,
+  "houblons": [
+   [
+    "East Kent Goldings",
+    {
+     "etape": "premier-mout"
+    },
+    24.56703532665448
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "empatage"
+    },
+    2.23336684787768
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "hopstand",
+     "minutes": 20,
+     "temperature": 80
+    },
+    1.853300757485265
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    5.541015231418615
+   ]
+  ],
+  "couleur": {
+   "ebc": 67.54929730001153,
+   "srm": 34.288983401021085
+  }
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · Rager": {
+  "densites": {
+   "avantEbullition": 10.651459869872241,
+   "di": 13.237713587708782,
+   "diEquivalente": 13.237713587708782,
+   "df": 3.4219748394423277,
+   "alcool": 5.275462500000009,
+   "sg": {
+    "di": 1.053592,
+    "diEquivalente": 1.053592,
+    "df": 1.013398
+   }
+  },
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 15.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "ibu": 42.22550627618293,
+  "houblons": [
+   [
+    "East Kent Goldings",
+    {
+     "etape": "premier-mout"
+    },
+    33.30332919433372
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "empatage"
+    },
+    3.0275753813030652
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "hopstand",
+     "minutes": 20,
+     "temperature": 80
+    },
+    1.853300757485265
+   ],
+   [
+    "East Kent Goldings",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    4.041300943060879
+   ]
+  ],
+  "couleur": {
+   "ebc": 67.54929730001153,
+   "srm": 34.288983401021085
+  }
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 5.541015231418615,
+  "additions": [
+   {
+    "name": "East Kent Goldings",
+    "ibu": 0,
+    "utilization": 0
+   },
+   {
+    "name": "East Kent Goldings",
+    "ibu": 0,
+    "utilization": 0
+   },
+   {
+    "name": "East Kent Goldings",
+    "ibu": 5.541015231418615,
+    "utilization": 0.1108203046283723
+   }
+  ]
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 25.518641444703604,
+  "additions": [
+   {
+    "name": "East Kent Goldings",
+    "ibu": 8.345676377661942,
+    "utilization": 0.08345676377661942
+   },
+   {
+    "name": "East Kent Goldings",
+    "ibu": 8.345676377661942,
+    "utilization": 0.08345676377661942
+   },
+   {
+    "name": "East Kent Goldings",
+    "ibu": 8.82728868937972,
+    "utilization": 0.1765457737875944
+   }
+  ]
+ },
+ "variante : paliers par infusion · Tinseth": {
+  "densites": {
+   "avantEbullition": 11.949500110078134,
+   "di": 15.948959913430514,
+   "diEquivalente": 15.948959913430514,
+   "df": 3.16638089354916,
+   "alcool": 6.931262015999994,
+   "sg": {
+    "di": 1.065197056,
+    "diEquivalente": 1.065197056,
+    "df": 1.01238744064
+   }
+  },
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 1.0237142857142878,
+   "infusions": [
+    {
+     "indice": 1,
+     "litres": 4.336383333333333,
+     "temperature": 100
+    },
+    {
+     "indice": 2,
+     "litres": 9.823235714285714,
+     "temperature": 90
+    }
+   ],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 34.161119047619046,
+   "depassements": [
+    {
+     "cuve": "empatage",
+     "volume": 34.161119047619046,
+     "contenance": 30
+    }
+   ]
+  },
+  "ibu": 34.10243687074365,
+  "houblons": [
+   [
+    "Magnum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    18.864085827684033
+   ],
+   [
+    "Centennial",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    12.480551444537856
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 5
+    },
+    2.7577995985217654
+   ],
+   [
+    "Citra",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    0
+   ],
+   [
+    "Citra",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 15.71401398123338,
+   "srm": 7.976656843265675
+  }
+ },
+ "variante : paliers par infusion · Rager": {
+  "densites": {
+   "avantEbullition": 11.949500110078134,
+   "di": 15.948959913430514,
+   "diEquivalente": 15.948959913430514,
+   "df": 3.16638089354916,
+   "alcool": 6.931262015999994,
+   "sg": {
+    "di": 1.065197056,
+    "diEquivalente": 1.065197056,
+    "df": 1.01238744064
+   }
+  },
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 1.0237142857142878,
+   "infusions": [
+    {
+     "indice": 1,
+     "litres": 4.336383333333333,
+     "temperature": 100
+    },
+    {
+     "indice": 2,
+     "litres": 9.823235714285714,
+     "temperature": 90
+    }
+   ],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 34.161119047619046,
+   "depassements": [
+    {
+     "cuve": "empatage",
+     "volume": 34.161119047619046,
+     "contenance": 30
+    }
+   ]
+  },
+  "ibu": 48.6336327596055,
+  "houblons": [
+   [
+    "Magnum",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 60
+    },
+    26.852864757167648
+   ],
+   [
+    "Centennial",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 15
+    },
+    9.558408429152152
+   ],
+   [
+    "Cascade",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 5
+    },
+    3.655837680912568
+   ],
+   [
+    "Citra",
+    {
+     "etape": "ebullition",
+     "minutesAvantFin": 0
+    },
+    8.566521892373125
+   ],
+   [
+    "Citra",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ],
+   [
+    "Mosaic",
+    {
+     "etape": "fermentation",
+     "declencheur": {
+      "type": "jour",
+      "jour": 4
+     }
+    },
+    0
+   ]
+  ],
+  "couleur": {
+   "ebc": 15.71401398123338,
+   "srm": 7.976656843265675
+  }
+ },
+ "variante : paliers par infusion · moteur, 0 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 34.10243687074365,
+  "additions": [
+   {
+    "name": "Magnum",
+    "ibu": 18.864085827684033,
+    "utilization": 0.20121691549529636
+   },
+   {
+    "name": "Centennial",
+    "ibu": 12.480551444537856,
+    "utilization": 0.09984441155630285
+   },
+   {
+    "name": "Cascade",
+    "ibu": 2.7577995985217654,
+    "utilization": 0.04011344870577113
+   },
+   {
+    "name": "Citra",
+    "ibu": 0,
+    "utilization": 0
+   }
+  ]
+ },
+ "variante : paliers par infusion · moteur, 30 min jusqu'à 80 °C": {
+  "method": "Tinseth",
+  "total_ibu": 65.41396522469192,
+  "additions": [
+   {
+    "name": "Magnum",
+    "ibu": 21.63339118240299,
+    "utilization": 0.23075617261229855
+   },
+   {
+    "name": "Centennial",
+    "ibu": 20.69623508944062,
+    "utilization": 0.16556988071552498
+   },
+   {
+    "name": "Cascade",
+    "ibu": 8.062121473056814,
+    "utilization": 0.11726722142628095
+   },
+   {
+    "name": "Citra",
+    "ibu": 15.022217479791495,
+    "utilization": 0.08345676377661942
+   }
+  ]
+ }
+}

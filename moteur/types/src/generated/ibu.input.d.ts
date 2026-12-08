@@ -25,6 +25,10 @@ export interface IbuInput {
    */
   post_boil_minutes_to_80c?: number;
   /**
+   * Boiling point of the wort in °C (default 100). At altitude the wort boils below 100 °C: boil additions scale by the Malowicki isomerisation ratio between this temperature and 100 °C at equal time, and the post-boil cooling curve starts from it. Sub-boil additions keep their own `temperature_c`.
+   */
+  boiling_point_c?: number;
+  /**
    * @minItems 1
    */
   hops: [HopAddition, ...HopAddition[]];
@@ -51,7 +55,7 @@ export interface HopAddition {
    */
   form?: "pellet" | "leaf" | "leaf (wet)" | "plug" | "extract" | "powder";
   /**
-   * Optional contact temperature in °C. Omit (or set ≥ 100) for boiling-temp additions. Whirlpool / hopstand additions held below 100 °C use Malowicki isomerisation kinetics at this temperature, so cooler stands bitter less.
+   * Optional contact temperature in °C. Omit (or set ≥ `boiling_point_c`, 100 by default) for boiling-temp additions. Whirlpool / hopstand additions held below the boiling point use Malowicki isomerisation kinetics at this temperature, so cooler stands bitter less.
    */
   temperature_c?: number;
 }

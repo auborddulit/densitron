@@ -133,6 +133,7 @@ function OngletRecette({ f, statut, attention }: { f: FicheAffichee; statut: Rea
             <b>{t.valeur}</b>
             {/* « style : » seulement, le rouge dit la sortie (décidé le 4 décembre 2026) ; le lecteur d'écran l'entend. */}
             {t.style && <span className="style-tuile">style : {t.style}{t.hors && <span className="masque"> (hors du style)</span>}</span>}
+            {t.note && <span className="note-tuile">{t.note}</span>}
           </div>
         ))}
       </div>
