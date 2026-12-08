@@ -45,6 +45,8 @@ export interface Reglages {
   houblonEmpatage: number;
   /** Majoration du houblon de premier moût, en %. */
   premierMout: number;
+  /** Le point d'ébullition de la brasserie, en °C : 100 au niveau de la mer, moins en altitude (ticket n° 98). */
+  pointEbullition: number;
   produits: Produits;
   /** La concentration de vos acides, en % de la masse, comme sur le bidon : leur force en découle. */
   acides: Concentrations;
@@ -70,6 +72,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   couleurCalculee: "Morey",
   houblonEmpatage: 20,
   premierMout: 10,
+  pointEbullition: 100,
   produits: Object.fromEntries([...Object.keys(SELS), ...Object.keys(ACIDES)].map((k) => [k, !!PRODUITS_PAR_DEFAUT[k as keyof Produits]])) as Produits,
   acides: CONCENTRATIONS_PAR_DEFAUT,
   calciumMinimum: CALCIUM_MINIMUM.defaut,
@@ -169,6 +172,7 @@ export function lireReglagesDuTexte(texte: string | null): Reglages {
     couleurCalculee: o.couleurCalculee === "Daniels" ? "Daniels" : "Morey",
     houblonEmpatage: nombre(o.houblonEmpatage, PLAGES_REGLAGES.houblonEmpatage, d.houblonEmpatage),
     premierMout: nombre(o.premierMout, PLAGES_REGLAGES.premierMout, d.premierMout),
+    pointEbullition: nombre(o.pointEbullition, PLAGES_REGLAGES.pointEbullition, d.pointEbullition),
     produits: p ? produits : d.produits,
     acides,
     calciumMinimum: calciumMinimumPermis(o.calciumMinimum),
@@ -186,7 +190,7 @@ export function texteDesReglages(r: Reglages): string {
   return `${JSON.stringify({
     format: "densitron-reglages", version: 1,
     couleur: r.couleur, amertume: r.amertume, couleurCalculee: r.couleurCalculee,
-    houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout,
+    houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout, pointEbullition: r.pointEbullition,
     produits: r.produits, acides: r.acides, calciumMinimum: r.calciumMinimum,
     volumeHabituel: r.volumeHabituel, rendementHabituel: r.rendementHabituel, eau: r.eau, alertes: r.alertes,
     fournisseurs: r.fournisseurs, licence: r.licence,
@@ -242,7 +246,7 @@ export function fusionnerReglages(distant: Reglages, local: Reglages, changees: 
 }
 
 /** Ce que les calculs lisent des réglages. */
-export const reglagesDeCalcul = (r: Reglages): ReglagesCalcul => ({ methode: r.amertume, couleur: r.couleurCalculee, houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout });
+export const reglagesDeCalcul = (r: Reglages): ReglagesCalcul => ({ methode: r.amertume, couleur: r.couleurCalculee, houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout, pointEbullition: r.pointEbullition });
 
 /**
  * Le contexte des calculs tiré des réglages et du matériel : méthodes, produits pour l'eau, calcium minimum, votre eau, alertes,

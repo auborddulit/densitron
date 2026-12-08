@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { ACCENTS, THEMES, type Accent, type Theme } from "../apparence.ts";
 import { ChampNombre, Fenetre } from "../composants.tsx";
 import { PLAGES_REGLAGES } from "../recettes/amertume.ts";
+import { PLAGE_ALTITUDE, pointEbullitionALAltitude } from "../recettes/altitude.ts";
 import { VERSION } from "../a-propos.ts";
 import { FERMENTESCIBLES, LEVURES } from "../recettes/catalogue.ts";
 import { fournisseursDuCatalogue } from "../recettes/choix.ts";
@@ -54,6 +55,33 @@ function Segment<T extends string>({ nom, choix, valeur, surChoix }: { nom: stri
     <span className="segment" role="group" aria-label={nom}>
       {choix.map((c) => <button key={c} type="button" aria-pressed={valeur === c} onClick={() => surChoix(c)}>{c}</button>)}
     </span>
+  );
+}
+
+/**
+ * Le point d'ébullition de la brasserie (ticket n° 98) : un seul champ, la température. « Calculer depuis l'altitude »
+ * ouvre un champ en mètres qui propose la température ; l'altitude n'est pas gardée.
+ */
+function PointEbullition({ valeur, surValeur }: { valeur: number; surValeur: (v: number) => void }) {
+  const [altitude, setAltitude] = useState<number | null | undefined>(undefined);
+  const propose = altitude != null ? pointEbullitionALAltitude(altitude) : null;
+  const [bas, haut] = PLAGES_REGLAGES.pointEbullition;
+  return (
+    <li className="reglage texte-large point-ebullition">
+      <span className="grand">
+        <span>Point d’ébullition</span>
+        <span className="petit">La température à laquelle votre moût bout ({bas} à {haut} °C) : 100 °C au niveau de la mer, moins en altitude, où l’amertume baisse. Un hopstand ne le dépasse pas.</span>
+        <button type="button" className="lien" aria-expanded={altitude !== undefined} onClick={() => setAltitude(altitude === undefined ? null : undefined)}>Calculer depuis l’altitude</button>
+      </span>
+      <ChampNombre compact etiquette="Point d’ébullition, en degrés Celsius" valeur={valeur} decimales={1} min={bas} max={haut} unite="°C" surValeur={(v) => surValeur(Math.round(v * 10) / 10)} />
+      {altitude !== undefined && (
+        <span className="altitude">
+          <ChampNombre compact etiquette="Altitude de la brasserie, en mètres" valeur={altitude} decimales={0} min={PLAGE_ALTITUDE[0]} max={PLAGE_ALTITUDE[1]} unite="m" surValeur={setAltitude} />
+          <span className="petit" aria-live="polite">{propose !== null ? `Eau pure, atmosphère standard : ${formaterNombre(propose, 1)}\u00a0°C` : "Votre altitude, en mètres"}</span>
+          <button type="button" className="lien" disabled={propose === null} onClick={() => { if (propose !== null) { surValeur(propose); setAltitude(undefined); } }}>Prendre cette température</button>
+        </span>
+      )}
+    </li>
   );
 }
 
@@ -287,7 +315,7 @@ export function Reglages(p: Proprietes) {
 
       {/* Les réglages pointus, repliés (décidé le 3 décembre 2026) : on peut brasser sans jamais les ouvrir. */}
       <details className="avance">
-        <summary><h2 className="souligne">Avancé</h2><span className="petit">Formules de calcul et amertume des houblons hors ébullition</span></summary>
+        <summary><h2 className="souligne">Avancé</h2><span className="petit">Formules de calcul, altitude et amertume des houblons hors ébullition</span></summary>
         <ul className="lignes carte">
           <li className="reglage texte-large"><span className="grand"><span>Formule de l’amertume</span><span className="petit">Ce qui calcule les IBU à partir des houblons et de l’ébullition.</span></span><Segment nom="Formule de l’amertume" choix={["Tinseth", "Rager"] as const} valeur={r.amertume} surChoix={(v) => surReglage("amertume", v)} /></li>
           <li className="reglage texte-large"><span className="grand"><span>Formule de la couleur</span><span className="petit">Ce qui tire la couleur de la bière de celle des malts.</span></span><Segment nom="Formule de la couleur" choix={["Morey", "Daniels"] as const} valeur={r.couleurCalculee} surChoix={(v) => surReglage("couleurCalculee", v)} /></li>
@@ -299,6 +327,7 @@ export function Reglages(p: Proprietes) {
             <span className="grand"><span>Houblon de premier moût</span><span className="petit">L’amertume en plus d’un houblon mis dans la chaudière dès le rinçage, par rapport à une ébullition complète ({PLAGES_REGLAGES.premierMout[0]} à {PLAGES_REGLAGES.premierMout[1]} %). Brewtarget compte 10 %.</span></span>
             <ChampNombre compact etiquette="Houblon de premier moût, en pourcentage" valeur={r.premierMout} decimales={0} min={PLAGES_REGLAGES.premierMout[0]} max={PLAGES_REGLAGES.premierMout[1]} unite="%" surValeur={(v) => surReglage("premierMout", v)} />
           </li>
+          <PointEbullition valeur={r.pointEbullition} surValeur={(v) => surReglage("pointEbullition", v)} />
         </ul>
       </details>
 

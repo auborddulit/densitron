@@ -799,6 +799,15 @@ const vitesseRelative = (t) => Math.exp(-11858 * (1 / (t + 273.15) - 1 / 373.15)
 // 9,1 % de rendement contre 44,0 % pour 60 minutes d'ébullition ; Brewtarget compte 0 par défaut). Les deux se règlent.
 const REGLAGES_HOUBLON = { premierMout: { defaut: 10, plage: [0, 20] }, houblonEmpatage: { defaut: 20, plage: [0, 30] } };
 const reglageHoublon = (reglages, cle) => (reglages && reglages[cle] != null ? reglages[cle] : REGLAGES_HOUBLON[cle].defaut);
+// Point d'ébullition de la brasserie (ticket n° 98) : en altitude, le moût bout sous 100 °C. L'ébullition, le premier moût
+// et l'empâtage se corrigent par le rapport de Malowicki entre l'isomérisation à ce point et à 100 °C, à durée égale ;
+// le hopstand garde sa température. L'aide donne la température de l'eau pure à une altitude (atmosphère standard, Antoine).
+const POINT_EBULLITION = { defaut: 100, plage: [85, 100] };
+const pointEbullition = (reglages) => (reglages && reglages.pointEbullition != null ? reglages.pointEbullition : POINT_EBULLITION.defaut);
+const malowicki = (tc, t) => { const T = tc + 273.15, k1 = 7.9e11 * Math.exp(-11858 / T), k2 = 4.1e12 * Math.exp(-12994 / T); return (k1 / (k1 - k2)) * (Math.exp(-k2 * t) - Math.exp(-k1 * t)); };
+const rapportEbullition = (pe, t) => (pe >= 100 || !(t > 0) ? 1 : malowicki(pe, t) / malowicki(100, t));
+const ebullitionAAltitude = (m) => { const mmHg = 101325 * Math.pow(1 - 2.25577e-5 * m, 5.25588) / 133.322368;
+  return Math.min(100, Math.max(85, Math.round((1730.63 / (8.07131 - Math.log10(mmHg)) - 233.426) * 10) / 10)); };
 function tempsEffectif(h, ebu) {
   if (h.moment === 'premier-mout' || h.moment === 'empatage') return ebu;
   if (h.moment === 'ebullition') return h.minutes;
@@ -807,7 +816,8 @@ function tempsEffectif(h, ebu) {
 }
 function ibuDe(h, sgEb, V, methode, ebu, reglages) {
   const t = tempsEffectif(h, ebu);
-  const k = h.moment === 'premier-mout' ? 1 + reglageHoublon(reglages, 'premierMout') / 100 : h.moment === 'empatage' ? reglageHoublon(reglages, 'houblonEmpatage') / 100 : 1;
+  const k = (h.moment === 'premier-mout' ? 1 + reglageHoublon(reglages, 'premierMout') / 100 : h.moment === 'empatage' ? reglageHoublon(reglages, 'houblonEmpatage') / 100 : 1)
+    * (h.moment === 'hopstand' ? 1 : rapportEbullition(pointEbullition(reglages), t));
   if (!(t > 0) || !(V > 0)) return 0;
   if (methode === 'Rager') {
     const util = 18.11 + 13.86 * Math.tanh((t - 31.32) / 18.27);
@@ -877,7 +887,7 @@ function calculer(r, materiels, reglages) {
   const ebc = srm * 1.97;
 
   const eauCalc = r.eau ? eauDe(r, grains, grainKg, eau, Math.max(0, rincage), srm * 1.97) : null;
-  return { m, ferm, grains, totalKg, grainKg, E, Emaische, sucreApres, di, diEquivalente, df, alcool, lev, sgEb, houblons, ibu, srm, ebc, teinte: teinteDe(srm), eauCalc,
+  return { m, ferm, grains, totalKg, grainKg, E, Emaische, sucreApres, di, diEquivalente, df, alcool, lev, sgEb, houblons, ibu, srm, ebc, teinte: teinteDe(srm), eauCalc, pointEbullition: pointEbullition(reglages),
     evap, avant, eau, ratio, tEau, absorption, rincage, maische, diAvant, recupere,
     style: STYLES[r.style] || null };
 }
@@ -1064,6 +1074,11 @@ const REGLES = [
     seuils: [{ cle: 'part', nom: 'Part de Pilsner au-delà de', unite: '%', valeur: 50 }, { cle: 'duree', nom: 'Ébullition de moins de', unite: 'min', valeur: 60 }],
     tester: (r, x, s) => { const pils = part(somme(x.ferm.filter((f) => f.id === 'pils'), (f) => f.kg), x.totalKg);
       return pils > s.part && r.ebullition < s.duree ? [{ niveau: 'attente', titre: `Ébullition de ${fmt(r.ebullition, 0)} min avec ${fmt(pils, 0)} % de Pilsner`, detail: 'Risque de DMS (goût de maïs cuit).', conseil: `Bouillir au moins ${fmt(s.duree, 0)} minutes.` }] : []; } },
+  { id: 'hopstand-ebullition', nom: 'Hopstand au-dessus du point d’ébullition', groupe: 'Ébullition',
+    explication: 'Le moût ne dépasse pas son point d’ébullition (Réglages) : un hopstand plus chaud ne peut pas se tenir. En altitude, il est sous 100 °C.',
+    seuils: [],
+    tester: (r, x) => [...new Set(r.houblons.filter((h) => h.moment === 'hopstand' && (h.temp ?? 80) > x.pointEbullition).map((h) => h.temp ?? 80))]
+      .map((t) => ({ niveau: 'mauvais', titre: `Hopstand à ${fmt(t, 0)} °C : au-dessus du point d’ébullition`, detail: `Votre moût bout à ${fmt(x.pointEbullition, 1)} °C.`, conseil: `Descendre le hopstand à ${fmt(Math.floor(x.pointEbullition), 0)} °C au plus.` })) },
   { id: 'houblonnage', nom: 'Houblonnage à cru très fort', groupe: 'Fermentation',
     explication: 'Au-delà d’environ 15 g/L, le houblon donne des notes végétales et relance la fermentation (hop creep) : surveiller la DF.',
     seuils: [{ cle: 'max', nom: 'À vérifier au-delà de', unite: 'g/L', valeur: 15 }],
@@ -1303,7 +1318,7 @@ function etatDeDepart() {
     filtre: 'actives',
     materiels: clone(MATERIELS_DEPART),
     bib: { malt: clone(MALTS), houblon: clone(HOUBLONS), levure: clone(LEVURES), divers: clone(DIVERS) },
-    reglages: { unite: 'EBC', amertume: 'Tinseth', couleur: 'Morey', premierMout: REGLAGES_HOUBLON.premierMout.defaut, houblonEmpatage: REGLAGES_HOUBLON.houblonEmpatage.defaut },
+    reglages: { unite: 'EBC', amertume: 'Tinseth', couleur: 'Morey', premierMout: REGLAGES_HOUBLON.premierMout.defaut, houblonEmpatage: REGLAGES_HOUBLON.houblonEmpatage.defaut, pointEbullition: POINT_EBULLITION.defaut },
     produits: { ...PRODUITS_PAR_DEFAUT },
     alertes: {},
     fournisseurs: { fabricants: [], laboratoires: [] }, toutCatalogue: false,
@@ -1475,13 +1490,13 @@ function nuancier(x) {
   return `<div class="nuancier" role="img" aria-label="Couleur : ${couleurTexte(x.ebc)}"><div class="cases">${NUANCIER.map((v, k) => `<span style="background:${teinteDe(v / 1.97)}"${k === i ? ' class="choisie"' : ''}></span>`).join('')}</div>
     <figcaption><span>${couleurTexte(4)}</span><span>${couleurTexte(x.ebc)}</span><span>${couleurTexte(110)}+</span></figcaption></div>`;
 }
-const tuile = (titre, valeur, hors) => `<div class="tuile${hors ? ' hors' : ''}"><span>${titre}</span><span>${valeur}</span></div>`;
+const tuile = (titre, valeur, hors, note) => `<div class="tuile${hors ? ' hors' : ''}"><span>${titre}</span><span>${valeur}</span>${note ? `<span class="petit">${note}</span>` : ''}</div>`;
 const hors = (v, plage) => v != null && plage && (v < plage[0] || v > plage[1]);
 function tuiles(x) {
   const s = x.style;
   return [
     tuile('DI', fmtP(x.di), s && hors(x.di, s.di)), tuile('DF', fmtP(x.df), s && hors(x.df, s.df)),
-    tuile('Alcool', `${fmt(x.alcool, 1)} %`, s && hors(x.alcool, s.abv)), tuile('Amertume', `${fmt(x.ibu, 0)} IBU`, s && hors(x.ibu, s.ibu)),
+    tuile('Alcool', `${fmt(x.alcool, 1)} %`, s && hors(x.alcool, s.abv)), tuile('Amertume', `${fmt(x.ibu, 0)} IBU`, s && hors(x.ibu, s.ibu), x.pointEbullition < 100 ? `ébullition à ${fmt(x.pointEbullition, Number.isInteger(x.pointEbullition) ? 0 : 1)} °C` : ''),
     tuile('Couleur', couleurTexte(x.ebc), s && hors(x.ebc, s.ebc)),
   ].join('');
 }
@@ -1876,7 +1891,13 @@ const ECRANS = {
         ${[['unite', 'Couleur', ['EBC', 'SRM']], ['amertume', 'Amertume', ['Tinseth', 'Rager']], ['couleur', 'Couleur calculée', ['Morey', 'Daniels']]].map(([cle, nom, choix]) => `<li style="align-items:center"><span class="grand">${nom}</span><span class="segment" role="group" aria-label="${nom}">${choix.map((c) => `<button type="button" data-action="reglage" data-cle="${cle}" data-valeur="${c}" aria-pressed="${etat.reglages[cle] === c}">${c}</button>`).join('')}</span></li>`).join('')}
         ${[['houblonEmpatage', 'Houblon à l’empâtage', 'de l’amertume d’une ébullition complète. Mesuré à Ballast Point : environ 20 % (Justus, MBAA Technical Quarterly, 2018) ; Brewtarget compte 0.'],
           ['premierMout', 'Houblon de premier moût', 'd’amertume en plus d’une ébullition complète. Brewtarget : 10 % ; mesures de 0 (Oregon State, 2017) à 20 % (Brauwelt, 1995).']].map(([cle, nom, aide]) => `<li style="align-items:center"><span class="grand"><span>${nom}</span><span class="petit">${fmt(REGLAGES_HOUBLON[cle].plage[0], 0)} à ${fmt(REGLAGES_HOUBLON[cle].plage[1], 0)} % ${aide}</span></span>
-          <span class="petit-champ"><input class="saisie" inputmode="decimal" data-champ="reglage-houblon" data-cle="${cle}" value="${fmt(reglageHoublon(etat.reglages, cle), 0)}" aria-label="${nom}, en pourcentage"><span>%</span></span></li>`).join('')}</ul></section>
+          <span class="petit-champ"><input class="saisie" inputmode="decimal" data-champ="reglage-houblon" data-cle="${cle}" value="${fmt(reglageHoublon(etat.reglages, cle), 0)}" aria-label="${nom}, en pourcentage"><span>%</span></span></li>`).join('')}
+        <li style="align-items:center;flex-wrap:wrap"><span class="grand"><span>Point d’ébullition</span><span class="petit">La température à laquelle votre moût bout (${fmt(POINT_EBULLITION.plage[0], 0)} à ${fmt(POINT_EBULLITION.plage[1], 0)} °C) : 100 °C au niveau de la mer, moins en altitude, où l’amertume baisse. Un hopstand ne le dépasse pas.</span>
+          <button type="button" class="lien" data-action="altitude" aria-expanded="${!!etat.altitude}" style="align-self:flex-start">Calculer depuis l’altitude</button></span>
+          <span class="petit-champ"><input class="saisie" inputmode="decimal" data-champ="point-ebullition" value="${fmt(pointEbullition(etat.reglages), 1)}" aria-label="Point d’ébullition, en degrés Celsius"><span>°C</span></span>
+          ${etat.altitude ? `<span style="display:flex;align-items:center;gap:12px;width:100%;flex-wrap:wrap"><span class="petit-champ"><input class="saisie" inputmode="numeric" data-champ="altitude" value="${etat.altitude.metres ?? ''}" aria-label="Altitude de la brasserie, en mètres"><span>m</span></span>
+            <span class="petit" data-altitude>${etat.altitude.metres != null ? `Eau pure, atmosphère standard : ${fmt(ebullitionAAltitude(etat.altitude.metres), 1)} °C` : 'Votre altitude, en mètres'}</span>
+            <button type="button" class="lien" data-action="altitude-garder"${etat.altitude.metres == null ? ' disabled' : ''}>Prendre cette température</button></span>` : ''}</li></ul></section>
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Produits pour l’eau</h2>
       <p class="discret">Ceux que vous avez sous la main : l’assistant d’eau ne propose qu’eux.</p>
       <div class="carte">${[...Object.entries(SELS), ...Object.entries(ACIDES)].map(([k, v]) => `<div class="sel"><button type="button" class="interrupteur" role="switch" aria-checked="${!!etat.produits[k]}" data-action="produit" data-produit="${k}" aria-label="J’ai : ${esc(v.nom)}"></button><span class="grand"><span>${esc(v.nom.split(' (')[0])}</span>${v.formule ? `<span class="petit">${v.formule}</span>` : ''}</span></div>`).join('')}</div></section>
@@ -2244,6 +2265,8 @@ document.addEventListener('input', (e) => {
   const invalide = v == null || isNaN(v) || v < 0 || (POSITIFS_STRICTS.includes(champ) && v === 0);
   el.setAttribute('aria-invalid', String(invalide));
   if (invalide) return;   // la saisie reste telle quelle ; les chiffres gardent la dernière valeur valable
+  if (champ === 'point-ebullition') { const [a, z] = POINT_EBULLITION.plage; const ok = v >= a && v <= z; el.setAttribute('aria-invalid', String(!ok)); if (ok) etat.reglages.pointEbullition = Math.round(v * 10) / 10; return; }
+  if (champ === 'altitude') { const ok = v <= 5000; el.setAttribute('aria-invalid', String(!ok)); if (!ok) return; etat.altitude.metres = v; const t = $('[data-altitude]'); if (t) t.textContent = `Eau pure, atmosphère standard : ${fmt(ebullitionAAltitude(v), 1)} °C`; const b = $('[data-action="altitude-garder"]'); if (b) b.disabled = false; return; }
   if (champ === 'reglage-houblon') { const [a, z] = REGLAGES_HOUBLON[el.dataset.cle].plage; const ok = v >= a && v <= z; el.setAttribute('aria-invalid', String(!ok)); if (ok) etat.reglages[el.dataset.cle] = v; return; }
   if (champ === 'seuil') { const reg = (etat.alertes[el.dataset.id] ||= {}); reg[el.dataset.cle] = v; $$('[data-concernees]').forEach((s) => { const n = etat.recettes.filter((r) => alertes(r).some((a) => a.regle === s.dataset.concernees)).length; if (!s.textContent.startsWith('Règle')) s.textContent = n ? `Concerne ${n} recette${n > 1 ? 's' : ''} aujourd’hui.` : 'Ne concerne aucune recette aujourd’hui.'; }); return; }
   if (champ === 'materiel') { const chemin = el.dataset.chemin.split('.'); let o = etat.brouillonMateriel; while (chemin.length > 1) o = o[chemin.shift()]; o[chemin[0]] = v; return; }
@@ -2498,6 +2521,8 @@ const ACTIONS = {
   'conflit-labas': () => { const r = recette(etat.conflit.id); Object.assign(r, clone(etat.conflit.distante)); r.attente = false; etat.conflit = null; notifier('Version du Nextcloud gardée. Celle de cet appareil est dans la corbeille.'); remplacer(`#/r/${encodeURIComponent(r.id)}`); },
   'conflit-deux': () => { const r = recette(etat.conflit.id); const c = clone(r); c.id = nouvelId(r.nom); c.nom = `${r.nom} (cet appareil)`; Object.assign(r, clone(etat.conflit.distante)); r.attente = false; etat.conflit = null; marquerModifiee(c); etat.recettes.push(c); notifier('Les deux versions sont gardées, en deux recettes.'); repartir('#/recettes'); },
   reglage: (el) => { etat.reglages[el.dataset.cle] = el.dataset.valeur; redessinerEnGardant(); },
+  altitude: () => { etat.altitude = etat.altitude ? null : { metres: null }; redessinerEnGardant(); },
+  'altitude-garder': () => { if (etat.altitude?.metres == null) return; etat.reglages.pointEbullition = ebullitionAAltitude(etat.altitude.metres); etat.altitude = null; redessinerEnGardant(); },
   'regle-actif': (el) => { (etat.alertes[el.dataset.id] ||= {}).actif = el.dataset.valeur === '1'; redessinerEnGardant(); },
   'ajouter-materiel': () => { const m = clone(etat.materiels[0]); m.id = nouvelId('materiel'); m.nom = 'Nouveau matériel'; etat.materiels.push(m); etat.brouillonMateriel = null; aller(`#/reglages/materiel/${encodeURIComponent(m.id)}`); },
   'enregistrer-materiel': () => { const m = etat.brouillonMateriel; const i = etat.materiels.findIndex((x) => x.id === m.id); etat.materiels[i] = clone(m); etat.brouillonMateriel = null; notifier('Matériel enregistré.'); revenir('#/reglages'); },

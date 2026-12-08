@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Les points d'attention d'une recette : les 17 règles du prototype (`docs/prototype.html`), avec ses seuils par
+// Les points d'attention d'une recette : les 18 règles du prototype (`docs/prototype.html`), avec ses seuils par
 // défaut, réglables dans Réglages › Alertes ; chaque règle se désactive (étape 7). Trois niveaux, comme les badges :
 //   - « mauvais » : à corriger (la cuve déborde, il manque la levure) ;
 //   - « attente » : à vérifier (un taux, une température inhabituels) ;
@@ -210,6 +210,25 @@ export const REGLES: Regle[] = [
       return p > s.part! && duree < s.duree!
         ? [{ niveau: "attente", titre: `Ébullition de ${formaterNombre(duree, 0)} min avec ${pc(p)} de Pilsner`, detail: "Risque de DMS (goût de maïs cuit).", conseil: `Bouillir au moins ${formaterNombre(s.duree!, 0)} minutes.` }]
         : [];
+    },
+  },
+  {
+    id: "hopstand-ebullition", nom: "Hopstand au-dessus du point d’ébullition", groupe: "Ébullition",
+    explication: "Le moût ne dépasse pas son point d’ébullition (Réglages › Avancé) : un hopstand plus chaud ne peut pas se tenir. En altitude, il est sous 100 °C.",
+    seuils: [],
+    tester: (r, a) => {
+      const pe = a.pointEbullition, deg = (t: number) => `${formaterNombre(t, Number.isInteger(t) ? 0 : 1)}\u00a0°C`;
+      const chauds = new Set<number>();
+      for (const h of r.ingredients.hop_additions ?? []) {
+        const m = momentAjout(r, h.timing, { houblon: true });
+        if (m.etape === "hopstand" && m.temperature > pe + 1e-9) chauds.add(m.temperature);
+      }
+      return [...chauds].sort((x, y) => y - x).map((t) => ({
+        sujet: deg(t), niveau: "mauvais" as const,
+        titre: `Hopstand à ${deg(t)} : au-dessus du point d’ébullition`,
+        detail: `Votre moût bout à ${deg(pe)}.`,
+        conseil: `Descendre le hopstand à ${deg(Math.floor(pe))} au plus.`,
+      }));
     },
   },
   {

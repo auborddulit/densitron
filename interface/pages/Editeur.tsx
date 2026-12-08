@@ -63,7 +63,7 @@ function ChampDeclencheur({ declencheur, optionnel, nom, surDeclencheur }: { dec
 }
 
 /** `avant` : un champ qui précède le moment dans la ligne ouverte (le genre d'un fermentescible, ticket n° 39). */
-function ChampsMoment({ moment, quoi, genre, nom, choix, explications, surMoment, avant }: { moment: MomentAjout; quoi: Quoi; genre?: e.GenreFermentescible; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; surMoment: (m: MomentAjout) => void; avant?: ReactNode }) {
+function ChampsMoment({ moment, quoi, genre, nom, choix, explications, hopstandMax = 99, surMoment, avant }: { moment: MomentAjout; quoi: Quoi; genre?: e.GenreFermentescible; nom: string; choix: ChoixMoment[]; explications: EditeurAffiche["explications"]; hopstandMax?: number; surMoment: (m: MomentAjout) => void; avant?: ReactNode }) {
   return (
     <div className="moment">
       {avant}
@@ -79,7 +79,7 @@ function ChampsMoment({ moment, quoi, genre, nom, choix, explications, surMoment
       {moment.etape === "hopstand" && (
         <>
           <ChampNombre etiquette="Durée (min)" valeur={moment.minutes} decimales={0} max={240} surValeur={(v) => surMoment({ ...moment, minutes: v })} />
-          <ChampNombre etiquette="Température (°C)" valeur={moment.temperature} decimales={0} min={40} max={99} surValeur={(v) => surMoment({ ...moment, temperature: v })} />
+          <ChampNombre etiquette="Température (°C)" valeur={moment.temperature} decimales={0} min={40} max={hopstandMax} surValeur={(v) => surMoment({ ...moment, temperature: v })} />
         </>
       )}
       {moment.etape === "fermentation" && (
@@ -233,7 +233,7 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
                   {ouvert && (
                     <div id={`houblon-${i}`} className="sous-ligne">
                       <ChampNombre etiquette="Acides alpha (%)" valeur={h.alpha} decimales={2} min={0} max={30} surValeur={(v) => surModifier(e.changerAlphaHoublon(i, v))} />
-                      <ChampsMoment moment={h.moment} quoi="houblon" nom={h.nom} choix={choixMoments("houblon")} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentHoublon(i, m))} />
+                      <ChampsMoment moment={h.moment} quoi="houblon" nom={h.nom} choix={choixMoments("houblon")} explications={ed.explications} hopstandMax={ed.hopstandMax} surMoment={(m) => surModifier(e.changerMomentHoublon(i, m))} />
                     </div>
                   )}
                 </li>
@@ -265,7 +265,7 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
                   {ouvert && (
                     <div id={`divers-${d.indice}`} className="sous-ligne">
                       {d.moment
-                        ? <ChampsMoment moment={d.moment} quoi="divers" nom={d.nom} choix={choixMoments("divers")} explications={ed.explications} surMoment={(m) => surModifier(e.changerMomentDivers(d.indice, m))} />
+                        ? <ChampsMoment moment={d.moment} quoi="divers" nom={d.nom} choix={choixMoments("divers")} explications={ed.explications} hopstandMax={ed.hopstandMax} surMoment={(m) => surModifier(e.changerMomentDivers(d.indice, m))} />
                         : <button type="button" className="lien" onClick={() => surModifier(e.changerMomentDivers(d.indice, { etape: "ebullition", minutesAvantFin: 10 }))}>Donner un moment</button>}
                     </div>
                   )}
