@@ -141,3 +141,12 @@ test("ni les fichiers recette, ni le partage ne disent le point d'ébullition", 
   const ibuDe = (t: string) => Number(/\| (\d+)\s+IBU/.exec(t)![1]);
   assert.ok(ibuDe(md(96.7)) < ibuDe(md(100)), "l'amertume partagée est l'amertume corrigée");
 });
+
+test("un palier par infusion écrit la vraie température de l'eau versée, et aucun champ ne garde le réglage (réponse du 8 décembre 2026)", () => {
+  const r = recettesDuReleve().find(([n]) => n === "variante : paliers par infusion")![1];
+  const ecrit = (pe: number) => finaliserEau(r, reglagesParDefaut(r), contexteA(pe));
+  const temperatures = (x: RecetteBeerJson) => x.mash!.mash_steps.slice(1).map((p) => p.infuse_temperature?.value);
+  assert.deepEqual(temperatures(ecrit(100)), [100, 90]);
+  assert.deepEqual(temperatures(ecrit(96.7)), [96.7, 90], "l'eau réellement versée, avec son volume calculé pour elle");
+  assert.doesNotMatch(JSON.stringify(ecrit(96.7)), /altitude|pointEbullition|boiling_point/i);
+});
