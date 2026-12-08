@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DIVERS, FERMENTESCIBLES, HOUBLONS } from "./catalogue.ts";
 import { ajouterDivers, ajouterFermentescible, ajouterHoublon, changerGenreFermentescible, changerMomentDivers, changerMomentFermentescible, changerMomentHoublon, changerNom, changerQuantiteDivers, changerQuantiteFermentescible, changerRendement, changerStyle, changerVolume, recetteVide } from "./edition.ts";
-import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
+import { GENRES_FERMENTESCIBLE, LIBELLES_GENRE, ajoutDeBallesDeRiz, choixMoments, decrireEntree, effetAjout, fleche, generalDeplieALOuverture, momentChoisi, preparerEditeur, retrait } from "./editeur.ts";
 import { exemple, stoutTropFonce, CONTEXTE_ESSAI } from "./essais.ts";
 import { contexteEau, finaliserEau, passerALaMain, reglagesParDefaut } from "./reglages-eau.ts";
-import { preparerFiche } from "./fiche.ts";
+import { formaterNombre, preparerFiche } from "./fiche.ts";
+import { verifierAvantEnregistrement } from "./fichiers.ts";
+import { analyserRecette } from "./analyse.ts";
+import type { RecetteBeerJson } from "./beerjson.ts";
 import { lireTraitement } from "./traitement.ts";
 
 test("l'éditeur de l'Oatmeal Stout : chiffres, général, lignes et levure", () => {
@@ -371,4 +374,47 @@ test("l'éditeur dit quand la recette est calculée pour une autre eau que la v�
     assert.equal(preparerEditeur(enregistree, contexteEau(g, CONTEXTE_ESSAI), enregistree).fiche.eau!.autreEau, null);
     assert.equal(preparerEditeur(enregistree, contexteEau(g, { ...CONTEXTE_ESSAI, eauParDefaut: null }), enregistree).fiche.eau!.autreEau, null);
   }
+});
+
+// ── Les balles de riz proposées par l'alerte (ticket n° 104) ─────────────────────────────────────────────────────────
+/** L'Oatmeal Stout, avec assez de blé pour l'alerte « Grain sans enveloppe ». */
+const stoutAuBle = () => ajouterFermentescible(FERMENTESCIBLES.find((f) => f.name === "Malt de blé")!, 2.5)(exemple("oatmeal-stout"));
+const proposition = (r: RecetteBeerJson) => preparerEditeur(r, CONTEXTE_ESSAI).alertes.find((a) => a.regle === "sans-enveloppe");
+
+test("« Ajouter » met les balles de riz proposées à l'empâtage ; « Annuler » les retire ; l'alerte n'en propose alors plus", () => {
+  const depart = stoutAuBle();
+  const kg = proposition(depart)!.ajout!.kg;
+  const x = ajoutDeBallesDeRiz(kg);
+  assert.equal(x.annonce, `Balles de riz ajoutées : ${formaterNombre(kg * 1000, 0)} g`);
+  assert.equal(x.retire, "Balles de riz retirées");
+  const avec = x.ajouter(depart);
+  // un fermentescible comme les autres, au catalogue, à l'empâtage, avec la quantité proposée
+  const ajout = avec.ingredients.fermentable_additions.at(-1)!;
+  assert.deepEqual([ajout.name, ajout.type, ajout.amount, ajout.timing?.use], ["Balles de riz", "other", { unit: "kg", value: kg }, "add_to_mash"]);
+  const ligne = preparerEditeur(avec, CONTEXTE_ESSAI).fermentescibles.at(-1)!;
+  assert.deepEqual([ligne.nom, ligne.quantite, ligne.moment], ["Balles de riz", kg, { etape: "empatage" }]);
+  // le fichier reste du BeerJSON valide, sans rien de propre à Densitron
+  assert.deepEqual(verifierAvantEnregistrement(avec), { valide: true });
+  // l'alerte reste (la filtration est lente), mais ne propose plus d'en ajouter
+  const apres = proposition(avec)!;
+  assert.equal(apres.ajout, undefined);
+  assert.doesNotMatch(apres.conseil!, /Ajouter/);
+  // « Annuler » rend la recette telle qu'elle était, et l'alerte propose de nouveau
+  assert.deepEqual(x.annuler(avec), depart);
+  assert.equal(proposition(x.annuler(avec))!.ajout?.kg, kg);
+  // une autre saisie faite entre-temps se garde
+  const touche = x.annuler(changerQuantiteFermentescible(0, 4.2)(avec));
+  assert.equal(touche.ingredients.fermentable_additions.length, depart.ingredients.fermentable_additions.length);
+  assert.equal(touche.ingredients.fermentable_additions[0]!.amount.value, 4.2);
+});
+
+test("ajouter des balles de riz ne change ni la densité ni la couleur calculées", () => {
+  const depart = stoutAuBle();
+  const avec = ajoutDeBallesDeRiz(proposition(depart)!.ajout!.kg).ajouter(depart);
+  const chiffres = (r: RecetteBeerJson) => {
+    const c = analyserRecette(r, CONTEXTE_ESSAI).calcul;
+    return [c.densites.di, c.densites.df, c.densites.avantEbullition, c.couleur.ebc];
+  };
+  assert.deepEqual(chiffres(avec), chiffres(depart));
+  assert.deepEqual(preparerEditeur(avec, CONTEXTE_ESSAI).tuiles, preparerEditeur(depart, CONTEXTE_ESSAI).tuiles);
 });

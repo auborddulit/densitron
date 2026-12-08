@@ -4,7 +4,7 @@
 // dialogue et la liste des points d'attention.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { Alerte, Niveau } from "./recettes/alertes.ts";
+import type { AjoutPropose, Alerte, Niveau } from "./recettes/alertes.ts";
 import { regleDe } from "./recettes/alertes.ts";
 import { formaterSaisie, lireNombreEntre } from "./recettes/saisie.ts";
 
@@ -114,8 +114,12 @@ export function Fenetre({ ouverte, titre, surFermer, children }: ProprietesFenet
 // ── Points d'attention ────────────────────────────────────────────────────────────────────────────────────────────
 export const MOT_DU_NIVEAU: Record<Niveau, string> = { mauvais: "À corriger", attente: "À vérifier", info: "Signalement" };
 
-/** La liste des points d'attention ; chacun s'ouvre sur son explication. */
-export function ListeAlertes({ alertes }: { alertes: Alerte[] }) {
+/**
+ * La liste des points d'attention ; chacun s'ouvre sur son explication. Une alerte qui propose un ajout (les balles de
+ * riz, ticket n° 104) porte le bouton « Ajouter » quand l'écran sait le faire (`surAjouter`) ; `noteAjout` dit alors ce
+ * que fait le bouton (depuis la fiche : il ouvre l'éditeur).
+ */
+export function ListeAlertes({ alertes, surAjouter, noteAjout }: { alertes: Alerte[]; surAjouter?: ((a: AjoutPropose) => void) | undefined; noteAjout?: string | undefined }) {
   const [ouverte, setOuverte] = useState<Alerte | null>(null);
   if (alertes.length === 0) return <p className="statut bon" role="status">Rien à signaler.</p>;
   const regle = ouverte ? regleDe(ouverte.regle) : undefined;
@@ -137,7 +141,13 @@ export function ListeAlertes({ alertes }: { alertes: Alerte[] }) {
             <p>{ouverte.detail}</p>
             {ouverte.conseil && <p><b>Piste :</b> {ouverte.conseil}</p>}
             {regle && <p className="discret">{regle.explication}</p>}
-            <div className="actions"><button type="button" className="bouton secondaire" onClick={() => setOuverte(null)}>Fermer</button></div>
+            {ouverte.ajout && surAjouter && noteAjout && <p className="petit">{noteAjout}</p>}
+            <div className="actions">
+              {ouverte.ajout && surAjouter && (
+                <button type="button" className="bouton" onClick={() => { const a = ouverte.ajout!; setOuverte(null); surAjouter(a); }}>Ajouter</button>
+              )}
+              <button type="button" className="bouton secondaire" onClick={() => setOuverte(null)}>Fermer</button>
+            </div>
           </>
         )}
       </Fenetre>

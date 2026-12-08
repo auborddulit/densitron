@@ -85,3 +85,10 @@ test("les styles BJCP 2021 : plages en °P et EBC, et le style d'une recette d'e
     alcohol_by_volume: { minimum: { unit: "%", value: 4.2 }, maximum: { unit: "%", value: 5.9 } },
   });
 });
+
+test("les balles de riz se reconnaissent à leur nom, en français et en anglais (ticket n° 104)", () => {
+  for (const nom of ["Balles de riz", "balle de riz", "Rice Hulls", "Rice hull", "RICE HULLS (Briess)", "Rice husks"]) assert.ok(profilFermentescible({ name: nom, type: "other" }).ballesDeRiz, nom);
+  for (const nom of ["Riz en flocons", "Flaked Rice", "Barley Hulls", "Malt de blé"]) assert.ok(!profilFermentescible({ name: nom, type: "grain" }).ballesDeRiz, nom);
+  // des balles de riz n'ont pas besoin d'elles-mêmes
+  assert.ok(!profilFermentescible({ name: "Rice Hulls", type: "grain" }).sansEnveloppe);
+});
