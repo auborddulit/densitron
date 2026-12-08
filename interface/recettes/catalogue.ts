@@ -209,6 +209,8 @@ export interface ProfilFermentescible {
   groupe: GroupeGrain | null;
   /** Avoine, blé, seigle : pas d'enveloppe pour le lit filtrant. */
   sansEnveloppe: boolean;
+  /** Des balles de riz (« Rice Hulls ») : l'enveloppe qu'on ajoute aux grains qui n'en ont pas (ticket n° 104). */
+  ballesDeRiz: boolean;
   pilsner: boolean;
   /** Taux conseillé, si le catalogue le connaît. */
   max: number | null;
@@ -239,6 +241,7 @@ export function profilFermentescible(ajout: { name: string; type: string; grain_
   return {
     groupe,
     sansEnveloppe: ajout.type === "grain" && /avoine|oat|\bble\b|froment|wheat|seigle|rye/.test(n) && !/chocolat|choco|roast|torref/.test(n),
+    ballesDeRiz: /\bballes? de riz\b|\brice ?(hulls?|husks?)\b/.test(n),
     pilsner: /pils/.test(n),
     max: cat ? cat.max_in_batch.value : null,
     peutInfuser: cat ? !cat.recommend_mash : groupe === "caramel" || groupe === "roasted",

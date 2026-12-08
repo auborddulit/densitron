@@ -7,15 +7,15 @@
 import { isMass, isVolume, toCelsius, toGrams, toKilograms, toLiters, toMinutes } from "#adapters";
 import type { AjoutFermentescible, RecetteBeerJson } from "./beerjson.ts";
 import { dureeEbullition, momentAjout, type Declencheur, type MomentAjout } from "./ajouts.ts";
-import { alertesDe, nouvellesAlertes, resumeAlertes, type Alerte, type Niveau } from "./alertes.ts";
+import { BALLES_DE_RIZ, alertesDe, formaterBalles, nouvellesAlertes, resumeAlertes, type Alerte, type Niveau } from "./alertes.ts";
 import { analyserRecette, type Contexte } from "./analyse.ts";
 import { REGLAGES_CALCUL } from "./calculs.ts";
 import { codeStyle } from "./eau.ts";
 import {
-  LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
+  FERMENTESCIBLES, LIBELLES_DIVERS, levureDuCatalogue, profilFermentescible,
   type DiversCatalogue, type FermentescibleCatalogue, type HoublonCatalogue, type LevureCatalogue, type TypeDivers,
 } from "./catalogue.ts";
-import { MINUTES_DU_SUCRE, remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type GenreFermentescible, type Modification } from "./edition.ts";
+import { MINUTES_DU_SUCRE, ajouterFermentescible, remettreDivers, remettreFermentescible, remettreHoublon, retirerDivers, retirerFermentescible, retirerHoublon, type GenreFermentescible, type Modification } from "./edition.ts";
 import { formaterCouleur, formaterCouleurDuMalt, formaterLitres, formaterMasse, formaterNombre, formaterPlato, libelleMoment, preparerFiche, selsRecalcules, SELS_RECALCULES, type Courses, type FicheAffichee, type Tuile } from "./fiche.ts";
 import { CONCENTRATIONS_PAR_DEFAUT, PRODUITS_PAR_DEFAUT, SELS, nomDeLAcide, type Ion, type Sel } from "./eau.ts";
 import { libelleRapport, positionDuRapport } from "./reglages-eau.ts";
@@ -355,6 +355,30 @@ export function retrait(recette: RecetteBeerJson, quoi: "fermentescible" | "houb
   if (!h) return null;
   const moment = momentAjout(recette, h.timing, { houblon: true });
   return { retirer: retirerHoublon(i), annonce: `${h.name} retiré`, annuler: remettreHoublon(i, h, moment), remis: `${h.name} remis` };
+}
+
+// ── Les balles de riz proposées par une alerte (ticket n° 104) ─────────────────────────────────────────────────────
+/**
+ * « Ajouter », dans l'alerte « Grain sans enveloppe » : les balles de riz du catalogue s'ajoutent comme tout
+ * fermentescible (`ajouterFermentescible`, à l'empâtage pour le type `other`), avec la quantité proposée ; rien de
+ * propre à Densitron n'entre dans le fichier. L'annonce porte « Annuler », qui retire ces balles-là, et elles seules,
+ * même si d'autres saisies ont suivi.
+ */
+export interface AjoutAnnulable { ajouter: Modification; annonce: string; annuler: Modification; retire: string }
+
+export function ajoutDeBallesDeRiz(kg: number): AjoutAnnulable {
+  const balles = FERMENTESCIBLES.find((f) => f.name === BALLES_DE_RIZ)!;
+  const ajoutees = (f: AjoutFermentescible) => f.name === BALLES_DE_RIZ && isMass(f.amount) && Math.abs(toKilograms(f.amount) - kg) < 1e-6;
+  return {
+    ajouter: ajouterFermentescible(balles, kg),
+    annonce: `Balles de riz ajoutées : ${formaterBalles(kg)}`,
+    annuler: (r) => {
+      const liste = r.ingredients.fermentable_additions;
+      const i = liste.map(ajoutees).lastIndexOf(true);
+      return i < 0 ? r : retirerFermentescible(i)(r);
+    },
+    retire: "Balles de riz retirées",
+  };
 }
 
 // ── L'effet d'un ajout, avant de le faire ─────────────────────────────────────────────────────────────────────────

@@ -31,7 +31,12 @@ export interface Alerte {
   etiquette?: string;
   /** Ce sur quoi porte l'alerte, quand une règle en donne plusieurs (un malt, un palier, un chiffre du style). */
   sujet?: string;
+  /** Un fermentescible que l'alerte propose d'ajouter, et combien : le bouton « Ajouter » (ticket n° 104). */
+  ajout?: AjoutPropose;
 }
+
+/** Un ajout proposé par une alerte : le nom de l'entrée du catalogue, et sa masse en kilogrammes. */
+export interface AjoutPropose { nom: string; kg: number }
 
 /** Un seuil réglable : sa clé, son libellé, son unité, sa valeur par défaut et ses bornes. */
 export interface Seuil { cle: string; nom: string; unite: string; valeur: number; min: number; max: number; decimales: number }
@@ -57,6 +62,34 @@ const degres = (v: number) => `${formaterNombre(v, 0)} °C`;
 /** Les fermentescibles en masse, avec ce qu'on sait d'eux. */
 function fermentescibles(r: RecetteBeerJson) {
   return lireFermentescibles(r).map((f) => ({ ...f, profil: profilFermentescible(f.ajout) }));
+}
+
+// ── Les balles de riz (ticket n° 104) ────────────────────────────────────────────────────────────────────────────
+/** Le nom des balles de riz au catalogue, celui qu'écrit le bouton « Ajouter ». */
+export const BALLES_DE_RIZ = "Balles de riz";
+/** Les fournisseurs conseillent 2 à 5 % du grain, au plus 5 % ; les brasseurs, environ 10 % des grains sans enveloppe. */
+const BALLES_PAR_GRAIN_SANS_ENVELOPPE = 0.1;
+const BALLES_AU_PLUS = 0.05;
+
+/** Une masse de balles de riz à peser : au centième de kilogramme sous le kilogramme, au dixième au-delà. */
+const arrondirBalles = (kg: number): number => (kg >= 1 ? Math.round(kg * 10) / 10 : Math.round(kg * 100) / 100);
+/** Cette masse, comme elle se pèse : « 4,6 kg », « 300 g ». */
+export const formaterBalles = (kg: number): string => (kg >= 1 ? `${formaterNombre(kg, 1)}\u00a0kg` : `${formaterNombre(kg * 1000, 0)}\u00a0g`);
+
+/**
+ * Ce que l'alerte « Grain sans enveloppe » sait des grains empâtés, à l'empâtage : le grain et la part d'avoine, de blé et
+ * de seigle se comptent sans les balles de riz, pour qu'en ajouter ne fasse pas baisser cette part ; la proposition vaut
+ * 10 % des grains sans enveloppe, sans dépasser 5 % du grain, moins les balles de riz déjà empâtées (`complement`, 0
+ * quand il y en a assez).
+ */
+export function ballesDeRiz(r: RecetteBeerJson): { grainKg: number; part: number; dejaKg: number; complement: number } {
+  const grains = fermentescibles(r).filter((f) => f.empate && f.moment.etape === "empatage");
+  const autres = grains.filter((f) => !f.profil.ballesDeRiz);
+  const grainKg = somme(autres.map((f) => f.kg));
+  const sansEnv = somme(autres.filter((f) => f.profil.sansEnveloppe).map((f) => f.kg));
+  const dejaKg = somme(grains.filter((f) => f.profil.ballesDeRiz).map((f) => f.kg));
+  const cible = Math.min(BALLES_PAR_GRAIN_SANS_ENVELOPPE * sansEnv, BALLES_AU_PLUS * grainKg);
+  return { grainKg, part: part(sansEnv, grainKg), dejaKg, complement: Math.max(0, arrondirBalles(cible - dejaKg)) };
 }
 
 export const REGLES: Regle[] = [
@@ -103,9 +136,15 @@ export const REGLES: Regle[] = [
     explication: "Avoine, blé et seigle n’ont pas d’enveloppe pour faire le lit filtrant. Au-delà d’un tiers du grain, la filtration peut se boucher : balles de riz, filtration lente.",
     seuils: [seuil("max", AU_DELA, "% du grain", 30, 0, 100)],
     tester: (r, _a, s) => {
-      const grains = fermentescibles(r).filter((f) => f.empate && f.moment.etape === "empatage");
-      const p = part(somme(grains.filter((f) => f.profil.sansEnveloppe).map((f) => f.kg)), somme(grains.map((f) => f.kg)));
-      return p > s.max! ? [{ niveau: "attente", titre: `Avoine, blé, seigle : ${pc(p)} du grain`, detail: "Filtration lente à prévoir.", conseil: "Ajouter des balles de riz (2 à 5 % du grain) ou filtrer plus lentement." }] : [];
+      const b = ballesDeRiz(r);
+      if (b.part <= s.max!) return [];
+      const alerte = { niveau: "attente" as const, titre: `Avoine, blé, seigle : ${pc(b.part)} du grain`, detail: "Filtration lente à prévoir." };
+      if (b.complement <= 0) return [{ ...alerte, conseil: "Les balles de riz de la recette suffisent : prévoir seulement une filtration lente." }];
+      return [{
+        ...alerte,
+        conseil: `Ajouter ${formaterBalles(b.complement)} de balles de riz${b.dejaKg > 0 ? " de plus" : ""} (${pc(part(b.complement, b.grainKg))} du grain) ou filtrer plus lentement.`,
+        ajout: { nom: BALLES_DE_RIZ, kg: b.complement },
+      }];
     },
   },
   {

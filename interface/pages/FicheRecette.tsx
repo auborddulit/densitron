@@ -11,11 +11,11 @@ import { useMemo } from "react";
 import { ONGLETS, type Onglet } from "../navigation.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import type { Contexte } from "../recettes/analyse.ts";
-import { pointsDAttention, type Alerte } from "../recettes/alertes.ts";
+import { pointsDAttention, type AjoutPropose, type Alerte } from "../recettes/alertes.ts";
 import { ListeAlertes } from "../composants.tsx";
 import { HistoriqueEau } from "./Hubeau.tsx";
 import { RoueEau } from "./RoueEau.tsx";
-import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, pourEcrireLaProposition, pourReprendreMonEau, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
+import { formaterNombre, MESSAGE_SANS_MATERIEL, MESSAGES_SANS_EAU, pourAjouterDepuisLaFiche, pourEcrireLaProposition, pourReprendreMonEau, preparerFiche, type FicheAffichee, type Ligne } from "../recettes/fiche.ts";
 import type { ActionStatut, CarteStatut } from "../recettes/fichiers.ts";
 import type { EtatEnvoi } from "../nextcloud/envoi.ts";
 
@@ -41,6 +41,11 @@ interface Proprietes {
   actions?: React.ReactNode;
   /** Le goût gardé pour cette recette (rapport sulfates / chlorures), s'il a été réglé ; sinon celui du style. */
   rapport?: number | null;
+  /**
+   * « Ajouter », dans une alerte (les balles de riz, ticket n° 104) : ouvrir l'éditeur, ou la version suivante d'une
+   * recette en production, avec l'ajout déjà fait. Sans lui, ou pour une recette archivée, le conseil seul.
+   */
+  surAjouterPropose?: ((a: AjoutPropose) => void) | undefined;
 }
 
 /**
@@ -112,12 +117,13 @@ export function Section({ titre, aDroite, children }: { titre: string; aDroite?:
  * Les points d'attention, avec les textes et les couleurs de l'éditeur (ticket n° 46) ; sans aucun, une ligne le dit.
  * Le renvoi vers Réglages › Alertes suit la liste.
  */
-function PointsDAttention({ alertes, surAlertes }: { alertes: Alerte[]; surAlertes: () => void }) {
+function PointsDAttention({ alertes, surAlertes, surAjouter, noteAjout }: { alertes: Alerte[]; surAlertes: () => void; surAjouter?: ((a: AjoutPropose) => void) | undefined; noteAjout?: string | null }) {
   if (alertes.length === 0) return <ListeAlertes alertes={alertes} />;
+  const ajout = noteAjout ? { surAjouter, noteAjout } : {};
   return (
     <section className="section">
       <h2 className="souligne">Points d’attention</h2>
-      <ListeAlertes alertes={alertes} />
+      <ListeAlertes alertes={alertes} {...ajout} />
       <button type="button" className="lien centre-debut" onClick={surAlertes}>Seuils : Réglages › Alertes</button>
     </section>
   );
@@ -303,7 +309,7 @@ function OngletFermentation({ f, ajout }: { f: FicheAffichee; ajout?: { libelle:
   );
 }
 
-export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifier, statut, surStatut, surTelecharger, surAlertes, envoi = null, surConflit, chemin, contexte: contexteRecu = {}, actions, rapport = null }: Proprietes) {
+export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifier, statut, surStatut, surTelecharger, surAlertes, envoi = null, surConflit, chemin, contexte: contexteRecu = {}, actions, rapport = null, surAjouterPropose }: Proprietes) {
   const contexte = useMemo(() => (rapport === null ? contexteRecu : { ...contexteRecu, rapport }), [contexteRecu, rapport]);
   const f = useMemo(() => preparerFiche(recette, contexte), [recette, contexte]);
   const alertes = useMemo(() => pointsDAttention(recette, contexte), [recette, contexte]);
@@ -334,7 +340,7 @@ export function FicheRecette({ recette, onglet, surOnglet, surRetour, surModifie
           <button key={k} type="button" aria-current={k === onglet ? "page" : undefined} onClick={() => surOnglet(k)}>{t}</button>
         ))}
       </nav>
-      {onglet === "recette" && <OngletRecette f={f} statut={<CarteDuStatut c={statut} surStatut={surStatut} surTelecharger={surTelecharger} />} attention={<PointsDAttention alertes={alertes} surAlertes={surAlertes} />} />}
+      {onglet === "recette" && <OngletRecette f={f} statut={<CarteDuStatut c={statut} surStatut={surStatut} surTelecharger={surTelecharger} />} attention={<PointsDAttention alertes={alertes} surAlertes={surAlertes} surAjouter={surAjouterPropose} noteAjout={pourAjouterDepuisLaFiche(statut)} />} />}
       {onglet === "empatage" && <OngletEmpatage f={f} />}
       {onglet === "eau" && <OngletEau f={f} gout={f.eau ? <GoutVise w={f.eau} pourChanger={statut.statut === "archivee" ? undefined : statut.modifier.libelle} /> : undefined}
         pourEcrire={statut.statut === "archivee" ? undefined : pourEcrireLaProposition(statut.modifier)}

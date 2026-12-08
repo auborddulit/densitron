@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exemple, CONTEXTE_ESSAI, EAU_ESSAI, MATERIELS_ESSAI, PILOTE } from "./essais.ts";
-import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, pourEcrireLaProposition, pourReprendreMonEau, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
+import { filtrerEtTrier, formaterGrammes, formaterNombre, formaterPlato, libelleMoment, preparerCarte, preparerFiche, pourAjouterDepuisLaFiche, pourEcrireLaProposition, pourReprendreMonEau, MESSAGES_SANS_EAU, comparerMoments } from "./fiche.ts";
 import { choisirMateriel } from "./reference.ts";
 import { REGLAGES_PAR_DEFAUT, contexteDesReglages } from "./reglages.ts";
 import { EAUX_DE_DEPART, lireTraitement } from "./traitement.ts";
@@ -567,4 +567,14 @@ test("eau : comment reprendre votre eau, recette en production comprise", () => 
   assert.equal(pourReprendreMonEau({ libelle: "Modifier", action: "modifier" }), "Pour la reprendre : Modifier › Eau › « Reprendre mon eau ».");
   assert.equal(pourReprendreMonEau({ libelle: "Créer la version 3", action: "version" }),
     "La recette est en production, figée : reprendre votre eau passe par une nouvelle version (Créer la version 3 › Eau › « Reprendre mon eau »).");
+});
+
+test("« Ajouter » des balles de riz depuis la fiche ouvre l'éditeur, ou la version suivante en production ; rien pour une archive (ticket n° 104)", () => {
+  assert.equal(pourAjouterDepuisLaFiche({ statut: "brouillon", modifier: { libelle: "Modifier", action: "modifier" } }),
+    "« Ajouter » ouvre l’éditeur avec les balles de riz : rien n’est enregistré avant « Enregistrer ».");
+  assert.equal(pourAjouterDepuisLaFiche({ statut: "test", modifier: { libelle: "Modifier", action: "modifier" } }),
+    "« Ajouter » ouvre l’éditeur avec les balles de riz : rien n’est enregistré avant « Enregistrer ».");
+  assert.equal(pourAjouterDepuisLaFiche({ statut: "production", modifier: { libelle: "Créer la version 3", action: "version" } }),
+    "La recette est en production, figée : « Ajouter » les met dans une nouvelle version (Créer la version 3), qui ne s’enregistre qu’avec « Enregistrer ».");
+  assert.equal(pourAjouterDepuisLaFiche({ statut: "archivee", modifier: { libelle: "Modifier", action: "modifier" } }), null);
 });
