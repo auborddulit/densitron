@@ -14,14 +14,15 @@ const MALT_PAR_LITRE = 0.22;
 
 export interface ApercuMateriel { titre: string; lignes: string[]; alertes: string[] }
 
-export function apercuDuMateriel(p: ParametresMateriel): ApercuMateriel | null {
+/** `pointEbullition` : celui de la brasserie (Réglages › Avancé), comme pour les recettes (ticket n° 109). */
+export function apercuDuMateriel(p: ParametresMateriel, pointEbullition: number): ApercuMateriel | null {
   const volume = p.volumeFermenteur ?? 0;
   if (!(volume > 0)) return null;
   const malt = FERMENTESCIBLES.find((f) => f.name === "Malt Pale Ale") ?? FERMENTESCIBLES[0]!;
   const kg = Math.round(volume * MALT_PAR_LITRE * 100) / 100;
   const base = recetteVide("Aperçu");
   const recette = ajouterFermentescible(malt, kg)({ ...base, batch_size: { unit: "l", value: volume } });
-  const v = calculerVolumes(recette, p);
+  const v = calculerVolumes(recette, p, pointEbullition);
   const nommer = (c: "empatage" | "chaudiere") => (c === "empatage" ? "La cuve d’empâtage-filtration" : "La chaudière");
   return {
     titre: `Pour ${formaterLitres(volume)} en fermenteur, avec ${formaterMasse(kg)} de malt pâle (une bière vers 12 °P) :`,

@@ -116,8 +116,9 @@ const auDixieme = (x: number) => Math.round(x * 10) / 10;
  * Écrit dans les paliers l'eau que l'écran leur montre (ticket n° 47), en champs du schéma BeerJSON : le premier,
  * quel que soit son type (infusion, chauffe ou décoction), reçoit l'eau d'empâtage (`amount`) et la température de
  * l'eau à verser (`infuse_temperature`) ; les suivants montés par infusion, l'eau ajoutée, à la température lue dans
- * le palier ou à l'eau bouillante. Un palier par infusion qui ne reçoit pas d'eau perd le volume écrit auparavant. Les
- * autres paliers suivants (chauffe, décoction) ne changent pas.
+ * le palier ou à l'eau bouillante. Une température écrite au-dessus du point d'ébullition prend celle du calcul, qui
+ * la plafonne (ticket n° 109) : le palier dit l'eau pour laquelle son volume est calculé. Un palier par infusion qui ne
+ * reçoit pas d'eau perd le volume écrit auparavant. Les autres paliers suivants (chauffe, décoction) ne changent pas.
  */
 export function ecrireEauDesPaliers(recette: RecetteBeerJson, v: Volumes): RecetteBeerJson {
   const x = structuredClone(recette);
@@ -136,8 +137,9 @@ export function ecrireEauDesPaliers(recette: RecetteBeerJson, v: Volumes): Recet
     const infusion = v.infusions.find((f) => f.indice === indice);
     if (!infusion) { delete p.amount; return; }
     p.amount = { unit: "l", value: auDixieme(infusion.litres) };
-    // La température d'un palier suivant entre dans le calcul : celle qui est écrite reste telle quelle.
-    p.infuse_temperature ??= { unit: "C", value: infusion.temperature };
+    // La température d'un palier suivant entre dans le calcul : écrite sous le point d'ébullition, c'est un choix du
+    // brasseur, elle reste telle quelle ; au-dessus, le calcul l'a plafonnée, et le palier écrit l'eau réellement versée.
+    if (!p.infuse_temperature || toCelsius(p.infuse_temperature) > infusion.temperature) p.infuse_temperature = { unit: "C", value: infusion.temperature };
   });
   return x;
 }

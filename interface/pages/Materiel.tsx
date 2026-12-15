@@ -16,15 +16,17 @@ interface Proprietes {
   surSupprimer: (() => void) | null;
   surRetour: () => void;
   annoncer: (texte: string, alerte?: boolean) => void;
+  /** Le point d'ébullition des réglages, pour l'aperçu. */
+  pointEbullition: number;
 }
 
 type CleNombre = { [K in keyof ParametresMateriel]: ParametresMateriel[K] extends number | null ? K : never }[keyof ParametresMateriel];
 
-export function Materiel({ depart, chemin, surEnregistrer, surSupprimer, surRetour, annoncer }: Proprietes) {
+export function Materiel({ depart, chemin, surEnregistrer, surSupprimer, surRetour, annoncer, pointEbullition }: Proprietes) {
   const [p, setP] = useState<ParametresMateriel>(depart ?? MATERIEL_NEUF);
   const [suppression, setSuppression] = useState(false);
   // Ce que donnerait une recette type avec ces cuves, recalculé à chaque saisie.
-  const apercu = useMemo(() => apercuDuMateriel(p), [p]);
+  const apercu = useMemo(() => apercuDuMateriel(p, pointEbullition), [p, pointEbullition]);
   const champ = (etiquette: string, cle: CleNombre, decimales = 0, max = 100000) => (
     <ChampNombre etiquette={etiquette} valeur={p[cle]} decimales={decimales} min={0} max={max} surValeur={(v) => setP((x) => ({ ...x, [cle]: v }))} />
   );
