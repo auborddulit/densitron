@@ -186,3 +186,13 @@ test("une température d'infusion écrite sous le point d'ébullition reste cell
   assert.deepEqual(enregistrer(a100, 100), a100, "réenregistrée à 100 °C : le même fichier");
   assert.deepEqual(enregistrer(deuxInfusions(100), 100), a100, "100 °C écrits par le brasseur, ébullition à 100 °C");
 });
+
+test("à 100 °C, une eau écrite plus chaude (105 °C, une recette importée) s'écrit à 100 °C ; revenue à 100 °C, une recette enregistrée à 96,7 °C les garde (décidé le 15 décembre 2026, ticket n° 109)", () => {
+  const enregistrer = (r: RecetteBeerJson, pe: number) => finaliserEau(r, reglagesParDefaut(r), contexteA(pe));
+  const importee = enregistrer(deuxInfusions(105), 100).mash!.mash_steps[1]!;
+  assert.deepEqual(importee.infuse_temperature, c(100), "le critère « à 100 °C, rien ne change » vaut pour une recette écrite par Densitron");
+  const a967 = enregistrer(deuxInfusions(), 96.7);
+  const revenue = enregistrer(a967, 100).mash!.mash_steps[1]!;
+  assert.deepEqual(revenue.infuse_temperature, c(96.7), "rien ne distingue une température calculée d'une température choisie");
+  assert.deepEqual(revenue.amount, a967.mash!.mash_steps[1]!.amount, "le volume écrit reste celui de la température écrite");
+});
