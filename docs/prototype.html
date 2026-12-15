@@ -565,11 +565,11 @@ const HOUBLONS = {
 };
 
 const LEVURES = {
-  's04':   { nom: 'SafAle S-04', labo: 'Fermentis', attenuation: 75, tmin: 15, tmax: 20, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
-  'us05':  { nom: 'SafAle US-05', labo: 'Fermentis', attenuation: 81, tmin: 18, tmax: 22, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
-  'be256': { nom: 'SafAle BE-256', labo: 'Fermentis', attenuation: 84, tmin: 15, tmax: 25, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
-  'w3470': { nom: 'SafLager W-34/70', labo: 'Fermentis', attenuation: 82, tmin: 12, tmax: 18, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 120, type: 'lager' },
-  'wb06':  { nom: 'SafAle WB-06', labo: 'Fermentis', attenuation: 86, tmin: 18, tmax: 24, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75, type: 'wheat' },
+  's04':   { nom: 'SafAle S-04', labo: 'Fermentis', ref: 'S-04', attenuation: 75, tmin: 15, tmax: 20, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
+  'us05':  { nom: 'SafAle US-05', labo: 'Fermentis', ref: 'US-05', attenuation: 81, tmin: 18, tmax: 22, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
+  'be256': { nom: 'SafAle BE-256', labo: 'Fermentis', ref: 'BE-256', attenuation: 84, tmin: 15, tmax: 25, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75 },
+  'w3470': { nom: 'SafLager W-34/70', labo: 'Fermentis', ref: 'W-34/70', attenuation: 82, tmin: 12, tmax: 18, alcoolMax: 11, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 120, type: 'lager' },
+  'wb06':  { nom: 'SafAle WB-06', labo: 'Fermentis', ref: 'WB-06', attenuation: 86, tmin: 18, tmax: 24, alcoolMax: 9, forme: 'sèche', dose: 'sachet de 11,5 g', parHl: 75, type: 'wheat' },
   'verdant': { nom: 'Verdant IPA', labo: 'Lallemand', attenuation: 77, tmin: 18, tmax: 23, alcoolMax: 10, forme: 'sèche', dose: 'sachet de 11 g', parHl: 75 },
   'belle':   { nom: 'Belle Saison', labo: 'Lallemand', attenuation: 90, tmin: 15, tmax: 35, alcoolMax: 12, forme: 'sèche', dose: 'sachet de 11 g', parHl: 75 },
 };
@@ -1137,8 +1137,8 @@ function alertesDe(r, x, reglagesAlertes) {
 
 // Le fichier BeerJSON d'une recette (aperçu ; le vrai logiciel l'écrit avec le moteur et le vérifie au schéma officiel).
 // Le hopstand est une étape de l'ébullition, à sa température, à laquelle le houblon renvoie par « step ».
-// partage : pour publier la recette ; l'eau ne dit plus d'où elle vient (le nom de la commune trahit l'adresse), elle
-// donne l'eau d'empâtage traitée ; les notes ne partent que si on le demande.
+// partage : pour publier la recette, sans eau (ticket n° 106) : en BeerJSON, une eau ajoutée est une eau utilisée, et le
+// nom de la commune trahit l'adresse ; l'eau visée voyage par le Markdown. Les notes ne partent que si on le demande.
 function beerjsonDe(r, x, { auteur = 'Densitron', methode = 'Tinseth', partage = false, notes = true } = {}) {
   const st = STYLES[r.style], lev = r.levure && ingredient('levure', r.levure);
   const doses = lev ? Math.max(1, Math.ceil((r.volume / 100) * lev.parHl / 11.5)) : 0;
@@ -1161,8 +1161,8 @@ function beerjsonDe(r, x, { auteur = 'Densitron', methode = 'Tinseth', partage =
           : h.moment === 'empatage' ? { use: 'add_to_mash' } : { use: 'add_to_boil', step: etapeEb, duration: u('min', h.minutes) } })),
       ...((r.divers || []).length ? { miscellaneous_additions: r.divers.map((d) => { const i = ingredient('divers', d.ing); return { name: i.nom, type: i.type, amount: u('g', d.qte),
         timing: { use: { empatage: 'add_to_mash', ebullition: 'add_to_boil', fermentation: 'add_to_fermentation', conditionnement: 'add_to_package' }[d.moment], ...(d.moment === 'ebullition' ? { duration: u('min', d.minutes) } : d.moment === 'fermentation' && d.quand ? declencheur(d) : {}) } }; }) } : {}),
-      ...(r.eau && x.eauCalc ? { water_additions: [{ name: partage ? 'Eau d’empâtage traitée' : r.eau.nomPerso || EAUX_DEPART[r.eau.depart].nom, amount: u('l', x.eau + Math.max(0, x.rincage)),
-        ...Object.fromEntries([['ca', 'calcium'], ['mg', 'magnesium'], ['na', 'sodium'], ['so4', 'sulfate'], ['cl', 'chloride'], ['hco3', 'bicarbonate']].map(([k, n]) => [n, u('mg/l', (partage ? x.eauCalc.empatageCorrige : x.eauCalc.depart)[k])])) }] } : {}),
+      ...(r.eau && x.eauCalc && !partage ? { water_additions: [{ name: r.eau.nomPerso || EAUX_DEPART[r.eau.depart].nom, amount: u('l', x.eau + Math.max(0, x.rincage)),
+        ...Object.fromEntries([['ca', 'calcium'], ['mg', 'magnesium'], ['na', 'sodium'], ['so4', 'sulfate'], ['cl', 'chloride'], ['hco3', 'bicarbonate']].map(([k, n]) => [n, u('mg/l', x.eauCalc.depart[k])])) }] } : {}),
       ...(lev ? { culture_additions: [{ name: lev.nom, producer: lev.labo, type: 'ale', form: 'dry', attenuation: u('%', lev.attenuation), amount: u('pkg', doses) }] } : {}),
     },
     mash: { name: 'Empâtage par paliers', grain_temperature: u('C', r.empatage.grain), mash_steps: r.empatage.paliers.map((p) => ({ name: p.nom, type: p.type === 'chauffe' ? 'temperature' : 'infusion', step_temperature: u('C', p.temp), step_time: u('min', p.duree) })) },
@@ -1197,40 +1197,76 @@ function timingFerm(f) {
   if (m === 'fermentation') return { use: 'add_to_fermentation', ...declencheur({ ...f, jour: jourFerm(f) }) };
   return { use: m === 'conditionnement' ? 'add_to_package' : 'add_to_mash' };
 }
-// ── Partage en Markdown : de quoi refaire la recette sur n'importe quel matériel. Les fermentescibles en pourcentage,
-// les houblons d'amertume en IBU (avec la formule), ceux d'arôme en g/L avec leur température et leur durée, l'eau visée
-// en mg/L ; les quantités de la recette ne sont qu'une référence. Ni matériel, ni commune, ni notes sauf demande.
+// ── Partage en Markdown : la bière, pas la brasserie (ticket n° 106). Les cibles qui se mesurent (DI, DF, IBU et couleur
+// avec leur méthode, eau visée, pH, CO₂) et les gestes tels quels (parts, moments, températures, durées, paliers) ; ni
+// kilos, ni grammes, ni sels, ni acide, ni sucre de refermentation. Les doses se rapportent au volume de la recette.
+// Ni matériel, ni commune, ni notes sauf demande.
 const LICENCES = { cc0: 'CC0 1.0 (domaine public)', 'cc-by': 'CC BY 4.0 (citer l’auteur)', 'cc-by-sa': 'CC BY-SA 4.0 (citer l’auteur, partager à l’identique)', aucune: '' };
+// Des arrondis entiers dont la somme fait « total » : les parts font 100 %, les IBU des ajouts font l'amertume.
+function repartirArrondis(valeurs, total) {
+  const bas = valeurs.map((v) => Math.floor(v + 1e-9));
+  let reste = total - bas.reduce((s, v) => s + v, 0);
+  for (const { i } of valeurs.map((v, i) => ({ i, r: v - bas[i] })).sort((a, b) => b.r - a.r)) { if (reste <= 0) break; bas[i]++; reste--; }
+  return bas;
+}
 function markdownDe(r, x, { methode = 'Tinseth', couleur = 'Morey', licence = 'cc0', notes = false } = {}) {
   const st = STYLES[r.style], V = r.volume, lev = r.levure && ingredient('levure', r.levure);
   const ligne = (cells) => `| ${cells.join(' | ')} |`;
   const tableau = (tete, lignes) => [ligne(tete), ligne(tete.map(() => '---')), ...lignes.map(ligne)].join('\n');
-  const gL = (g) => `${fmt(g / V, g / V < 1 ? 2 : 1)} g/L`;
-  const qte = (kg) => (kg >= 100 ? `${fmt(kg, 0)} kg` : kg >= 10 ? `${fmt(kg, 1)} kg` : kg >= 1 ? `${fmt(kg, 2)} kg` : `${fmt(kg * 1000, 0)} g`);
-  const momentH = (h) => h.moment === 'ebullition' ? `ébullition, ${fmt(h.minutes, 0)} min` : h.moment === 'hopstand' ? `hopstand, ${fmt(h.minutes, 0)} min à ${fmt(h.temp ?? 80, 0)} °C`
-    : h.moment === 'premier-mout' ? 'premier moût' : h.moment === 'empatage' ? 'empâtage' : `à cru, ${fmt(h.jours, 0)} jours${h.quand === 'densite' ? `, à ${fmt(h.densite ?? 5, 1)} °P` : h.quand === 'ph' ? `, à pH ${fmt(h.ph ?? 4.4, 1)}` : h.quand === 'jour' ? `, dès le jour ${fmt(h.jour ?? 3, 0)}` : ''}`;
-  const momentF = (f) => { const m = momentFerm(f); return m === 'ebullition' ? `ébullition, ${fmt(minutesFerm(f), 0)} min avant la fin` : m === 'infusion' ? `infusé ${fmt(f.minutes ?? 30, 0)} min avant l’ébullition`
-    : m === 'fermentation' ? `fermentation, ${f.quand === 'densite' ? `à ${fmt(f.densite ?? 5, 1)} °P` : f.quand === 'ph' ? `à pH ${fmt(f.ph ?? 4.4, 1)}` : `jour ${fmt(jourFerm(f), 0)}`}` : m === 'conditionnement' ? 'conditionnement' : 'empâtage'; };
-  const amer = (h) => ['ebullition', 'premier-mout', 'empatage'].includes(h.moment);
-  const w = x.eauCalc, o = w && w.objectif;
+  const court = (n, d) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: d });
+  const dose = (q, u = 'g') => { const v = q / V; return `${court(v, v >= 10 ? 1 : v >= 0.1 ? 2 : 3)} ${u}/L`; };
+  const sansFabricant = (n) => (/^\s*\S.*?\s[-–]\s+(\S.*)$/.exec(n) || [null, n])[1].trim();
+  const jours = (n) => `${fmt(n, 0)} jour${Math.round(n) > 1 ? 's' : ''}`;
+  const quand = (o) => (o.quand === 'densite' ? `à ${fmt(o.densite ?? 5, 1)} °P` : o.quand === 'ph' ? `à pH ${fmt(o.ph ?? 4.4, 1)}` : o.quand === 'jour' ? `au jour ${fmt(o.jour ?? 3, 0)}` : '');
+  const momentH = (h) => h.moment === 'ebullition' ? (h.minutes ? `${fmt(h.minutes, 0)} min avant la fin` : 'à la fin de l’ébullition')
+    : h.moment === 'hopstand' ? `hopstand à ${fmt(h.temp ?? 80, 0)} °C, ${fmt(h.minutes, 0)} min`
+    : h.moment === 'premier-mout' ? 'premier moût' : h.moment === 'empatage' ? 'à l’empâtage'
+    : ['en fermentation', quand(h), h.jours != null ? `${jours(h.jours)} de contact` : ''].filter(Boolean).join(', ');
+  const momentF = (f) => { const m = momentFerm(f); return m === 'ebullition' ? (minutesFerm(f) ? `${fmt(minutesFerm(f), 0)} min avant la fin` : 'à la fin de l’ébullition')
+    : m === 'fermentation' ? `en fermentation, ${quand({ ...f, quand: f.quand || 'jour', jour: jourFerm(f) })}` : m === 'conditionnement' ? 'au conditionnement' : 'à l’empâtage'; };
+  const amer = (h) => ['ebullition', 'hopstand', 'premier-mout', 'empatage'].includes(h.moment);
+  const w = x.eauCalc, e = r.eau;
+  // Malts : le sucre de refermentation est un résultat, les fruits se donnent en g/L, les grains infusés à part.
+  const type = (f) => typeFerm(f.ing).beerjson;
+  const amorcage = x.ferm.filter((f) => momentFerm(f) === 'conditionnement' && ['sugar', 'honey', 'extract', 'dry extract'].includes(type(f)));
+  const fruits = x.ferm.filter((f) => ['fruit', 'juice'].includes(type(f)));
+  const avecPart = x.ferm.filter((f) => !amorcage.includes(f) && !fruits.includes(f));
+  const principaux = avecPart.filter((f) => momentFerm(f) !== 'infusion'), infuses = avecPart.filter((f) => momentFerm(f) === 'infusion');
+  const total = somme(avecPart, (f) => f.kg);
+  const dixiemes = repartirArrondis(avecPart.map((f) => (total > 0 ? (1000 * f.kg) / total : 0)), total > 0 ? 1000 : 0);
+  const part = (f) => `${court(dixiemes[avecPart.indexOf(f)] / 10, 1)} %`;
+  const aLExtrait = !avecPart.some((f) => typeFerm(f.ing).empate && momentFerm(f) === 'empatage') && avecPart.some((f) => ['extract', 'dry extract'].includes(type(f)));
+  const avecMoment = principaux.some((f) => momentFerm(f) !== 'empatage');
+  const tousGrains = principaux.every((f) => typeFerm(f.ing).empate);
+  const houblons = x.houblons, ibus = repartirArrondis(houblons.map((h) => (amer(h) ? h.ibu : 0)), Math.round(x.ibu));
+  const rincageTraite = w && x.rincage > 0 && (Object.values(e.rincage || {}).some((g) => g > 0) || e.acideRincage > 0);
+  const ions = (i) => IONS.map(([k]) => fmt(i[k], 0));
   const parties = [
     `# ${r.nom}`,
     `${st ? `${st.nom} · BJCP 2021 ${st.code}` : 'Sans style'}${r.version > 1 ? ` · version ${r.version}` : ''}`,
-    tableau(['DI', 'DF', 'Alcool', 'Amertume', 'Couleur', 'Gaz carbonique'],
-      [[`${fmt(x.di, 1)} °P`, `${fmt(x.df, 1)} °P`, `${fmt(x.alcool, 1)} %`, `${fmt(x.ibu, 0)} IBU (${methode})`, `${fmt(x.ebc, 0)} EBC (${couleur})`, r.co2 ? `${fmt(r.co2, 1)} vol.` : '—']]),
-    `Les pourcentages, les IBU et les doses en g/L suffisent pour refaire la recette sur un autre matériel. Quantités de référence : ${fmt(V, V >= 100 ? 0 : 1)} L en fermenteur, rendement de ${fmt(r.rendement, 0)} %, ébullition de ${fmt(r.ebullition, 0)} min.`,
-    '## Fermentescibles',
-    tableau(['Ingrédient', 'Couleur', 'Part', 'Ajout', `Pour ${fmt(V, V >= 100 ? 0 : 1)} L`], x.ferm.map((f) => [f.ing.nom, `${fmt(f.ing.ebc, 0)} EBC`, `${fmt((100 * f.kg) / x.totalKg, 1)} %`, momentF(f), qte(f.kg)])),
-    '## Empâtage',
-    `Eau / grain : ${fmt(r.empatage.ratio, 1)} L/kg.\n\n${r.empatage.paliers.map((p) => `- ${fmt(p.temp, 0)} °C, ${fmt(p.duree, 0)} min (${p.nom.toLowerCase()})`).join('\n')}`,
-    '## Houblons',
-    tableau(['Houblon', 'Acides alpha', 'Ajout', 'Amertume', 'Dose', `Pour ${fmt(V, V >= 100 ? 0 : 1)} L`],
-      x.houblons.map((h) => [h.ing.nom, `${fmt(h.aa, 1)} %`, momentH(h), amer(h) || h.ibu > 0.5 ? `${fmt(h.ibu, 1)} IBU` : '—', gL(h.g), `${fmt(h.g, 0)} g`])),
-    ...((r.divers || []).length ? ['## Divers', tableau(['Ingrédient', 'Ajout', 'Dose', `Pour ${fmt(V, V >= 100 ? 0 : 1)} L`],
-      r.divers.map((d) => { const i = ingredient('divers', d.ing); return [i ? i.nom : d.ing, d.moment === 'ebullition' ? `ébullition, ${fmt(d.minutes, 0)} min` : ({ empatage: 'empâtage', fermentation: 'fermentation', conditionnement: 'conditionnement' })[d.moment] || d.moment, gL(d.qte), `${fmt(d.qte, d.qte < 10 ? 1 : 0)} g`]; }))] : []),
-    ...(w ? ['## Eau', `Eau d’empâtage visée, après traitement, en mg/L : ${IONS.map(([k, n]) => `${n.toLowerCase()} ${fmt(w.empatageCorrige[k], 0)}`).join(', ')}. Sulfates / chlorures : ${fmt(o.ratio, 1)}. pH d’empâtage visé : ${fmt(r.eau.phCible, 1)}.`] : []),
-    ...(lev ? ['## Levure', `${lev.nom} (${lev.labo}), ${fmt(lev.parHl, 0)} g/hL ; atténuation ${fmt(lev.attenuation, 0)} %.`] : []),
-    ...((r.fermentation || []).length ? ['## Fermentation', r.fermentation.map((e) => `- ${fmt(e.temp, 0)} °C, ${fmt(e.jours, 0)} jours (${e.nom.toLowerCase()})`).join('\n')] : []),
+    tableau(['DI', 'DF', 'Alcool', 'Amertume', 'Couleur'],
+      [[`${fmt(x.di, 1)} °P`, `${fmt(x.df, 1)} °P`, `${fmt(x.alcool, 1)} %`, `${fmt(x.ibu, 0)} IBU (${methode})`, `${fmt(x.ebc, 0)} EBC (${couleur})`]]),
+    `## Malts · DI ${fmt(x.di, 1)} °P, couleur ${fmt(x.ebc, 0)} EBC (${couleur})`,
+    ...(aLExtrait ? ['Recette à l’extrait.'] : []),
+    ...(principaux.length ? [tableau([tousGrains ? 'Malt' : 'Ingrédient', 'EBC', 'Part', ...(avecMoment ? ['Quand'] : [])],
+      principaux.map((f) => [sansFabricant(f.ing.nom), fmt(f.ing.ebc, 0), part(f), ...(avecMoment ? [momentF(f)] : [])]))] : []),
+    ...(infuses.length ? ['Grains infusés, avant l’ébullition :', tableau(['Grain', 'EBC', 'Part', 'Durée'], infuses.map((f) => [sansFabricant(f.ing.nom), fmt(f.ing.ebc, 0), part(f), `${fmt(f.minutes ?? 30, 0)} min`]))] : []),
+    ...(avecPart.length ? [`Chez l’auteur : ${[...principaux, ...infuses].map((f) => f.ing.nom).join(', ')}.`] : []),
+    ...(fruits.length ? ['Fruits et jus :', tableau(['Ingrédient', 'Quand', 'Dose'], fruits.map((f) => [f.ing.nom, momentF(f), dose(f.kg * 1000)]))] : []),
+    '## Brassage',
+    ...(r.empatage.paliers.length ? [tableau(['Palier', 'Type', 'Température', 'Durée'], r.empatage.paliers.map((p) => [p.nom, p.type === 'chauffe' ? 'chauffe' : 'infusion', `${fmt(p.temp, 0)} °C`, `${fmt(p.duree, 0)} min`]))] : []),
+    `Ébullition : ${fmt(r.ebullition || 0, 0)} min.`,
+    ...(houblons.length ? [`## Houblons · ${fmt(x.ibu, 0)} IBU (${methode}), doses par litre de bière`, tableau(['Houblon', 'Quand', 'Dose', 'Alpha', 'IBU'],
+      houblons.map((h, i) => [`${h.ing.nom}, pellets`, momentH(h), dose(h.g), `${court(h.aa, 1)} %`, amer(h) ? String(ibus[i]) : '—']))] : []),
+    ...((r.divers || []).length ? ['## Divers · doses par litre de bière', tableau(['Divers', 'Quand', 'Dose'],
+      r.divers.map((d) => { const i = ingredient('divers', d.ing); return [i ? i.nom : d.ing, d.moment === 'ebullition' ? (d.minutes ? `${fmt(d.minutes, 0)} min avant la fin` : 'à la fin de l’ébullition') : ({ empatage: 'à l’empâtage', fermentation: 'en fermentation', conditionnement: 'au conditionnement' })[d.moment] || d.moment, dose(d.qte)]; }))] : []),
+    ...(w ? ['## Eau', 'En mg/L, après traitement :', tableau(['Eau', 'Ca', 'Mg', 'Na', 'SO₄', 'Cl', 'HCO₃'], [['Empâtage', ...ions(w.empatageCorrige)], ...(rincageTraite ? [['Rinçage', ...ions(w.rincageCorrige)]] : [])]),
+      `${w.empatageCorrige.cl > 0 ? `Rapport sulfates/chlorures : ${fmt(w.empatageCorrige.so4 / w.empatageCorrige.cl, 1)}. ` : ''}pH d’empâtage visé : ${court(e.phCible, 2)}.`] : []),
+    ...(lev ? ['## Levure', `- ${lev.nom} (${[lev.labo, lev.ref].filter(Boolean).join(', ')})`] : []),
+    ...((r.fermentation || []).length || r.co2 || amorcage.length ? ['## Fermentation',
+      ...((r.fermentation || []).length ? [tableau(['Étape', 'Température', 'Durée'], r.fermentation.map((s) => [s.nom, `${fmt(s.temp, 0)} °C`, jours(s.jours)]))] : []),
+      ...(r.co2 ? [`Carbonatation : ${fmt(r.co2, 1)} volumes de CO₂.`] : []),
+      ...(amorcage.length ? [`Refermentation en bouteille (${amorcage.map((f) => f.ing.nom).join(', ')}).`] : [])] : []),
     ...(notes && r.notes ? ['## Notes', r.notes] : []),
     '---',
     `${LICENCES[licence] ? `Licence : ${LICENCES[licence]}. ` : ''}Recette conçue avec Densitron.`,
@@ -2088,7 +2124,7 @@ function textePartage() {
 function fenetrePartage() {
   const r = route().r, p = etat.partage;
   ouvrirFenetre(`<h2>Partager « ${esc(r.nom)} »</h2>
-    <p class="discret">Deux fichiers : le Markdown se lit (Gitea, GitHub, un forum), le BeerJSON s’importe dans un autre logiciel. Ni votre matériel ni votre commune n’y figurent : l’eau donne le profil visé.</p>
+    <p class="discret">Deux fichiers : le Markdown décrit la bière, pour la refaire ailleurs (Gitea, GitHub, un forum) ; le BeerJSON s’importe dans un autre logiciel, avec vos quantités. Ni votre matériel ni votre commune n’y figurent, et le BeerJSON ne contient pas d’eau : le Markdown donne le profil visé, après traitement.</p>
     <label class="champ">Licence<select data-change="partage-licence">${Object.entries({ cc0: 'CC0 1.0 : domaine public', 'cc-by': 'CC BY 4.0 : citer l’auteur', 'cc-by-sa': 'CC BY-SA 4.0 : citer, partager à l’identique', aucune: 'Aucune' }).map(([k, t]) => `<option value="${k}"${k === p.licence ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <div class="sel"><button type="button" class="interrupteur" role="switch" aria-checked="${p.notes}" data-action="partage-notes" aria-label="Joindre les notes"></button><span class="grand"><span>Joindre les notes</span><span class="petit">${r.notes ? 'Elles restent privées si ce n’est pas coché.' : 'Cette recette n’a pas de notes.'}</span></span></div>
     <pre class="apercu-md" tabindex="0" aria-label="Aperçu du Markdown">${esc(textePartage().md)}</pre>
