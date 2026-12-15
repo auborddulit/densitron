@@ -65,11 +65,12 @@ const proposer = (depart: object, style: string, equilibre: number | null, produ
 const SELS_COURANTS = { gypse: true, chlorure: true };
 const EAU_DOUCE = { ca: 12, mg: 1, na: 3, so4: 6, cl: 1, hco3: 38 };
 
-test('Oatmeal Stout : les chiffres des maquettes (couleur 82 EBC, empâtage à 73,7 °C)', () => {
+test('Oatmeal Stout : les chiffres des maquettes (couleur 82 EBC, empâtage à 73,3 °C)', () => {
   const { x } = essai(recette('oatmeal-stout-91bc'));
   assert.ok(Math.abs(x.ebc - 82) < 1, `couleur ${x.ebc}`);
-  assert.ok(Math.abs(x.tEau - 73.7) < 0.1, `eau d’empâtage ${x.tEau}`);
-  assert.ok(Math.abs(x.eau - 15.3) < 0.05, `volume d’empâtage ${x.eau}`);
+  // Depuis le ticket n° 105, l'eau d'empâtage remplit aussi la perte de 1 L du pilote : 15,3 + 1 L, à 73,3 °C au lieu de 73,7.
+  assert.ok(Math.abs(x.tEau - 73.3) < 0.1, `eau d’empâtage ${x.tEau}`);
+  assert.ok(Math.abs(x.eau - 16.3) < 0.05, `volume d’empâtage ${x.eau}`);
   assert.ok(Math.abs(x.avant - 24.2) < 0.05, `avant ébullition ${x.avant}`);
   assert.ok(x.di > 13 && x.di < 14.5, `DI ${x.di}`);
 });

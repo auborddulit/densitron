@@ -177,13 +177,15 @@ const sels = (nom: string, depart: Ions, minimum?: number, produits = PRODUITS_P
 };
 
 test("calcium minimum à 50 : les sels proposés pour les recettes d'exemple sont ceux d'avant le réglage", () => {
-  // Relevés sur main le 4 décembre 2026, avant le réglage : eau d'essai (dure) puis eau douce.
+  // Relevés sur main le 4 décembre 2026, avant le réglage : eau d'essai (dure) puis eau douce. Refaits au ticket n° 105,
+  // la perte de 1 L du pilote passant du rinçage à l'empâtage : la même concentration, sur 1 L de plus à l'empâtage et
+  // 1 L de moins au rinçage. Le calcium minimum à 50 donne toujours les sels sans minimum.
   const avant: Record<string, [object, object, object, object]> = {
-    "brewdog-punk-ipa-2007": [{ gypse: 1.8, chlorure: 0.9 }, { gypse: 1.7, chlorure: 0.8 }, { gypse: 2.7, chlorure: 1.6 }, { gypse: 2.6, chlorure: 1.6 }],
-    "cascade-pale-ale": [{ gypse: 1.6, chlorure: 0.8 }, { gypse: 1.8, chlorure: 0.9 }, { gypse: 2.5, chlorure: 1.5 }, { gypse: 2.8, chlorure: 1.7 }],
-    "double-ipa-mandarina": [{ gypse: 2.5, chlorure: 1.2 }, { gypse: 1.5, chlorure: 0.7 }, { gypse: 3.7, chlorure: 2.3 }, { gypse: 2.3, chlorure: 1.4 }],
-    "mosaic-smash-neipa": [{ gypse: 0.3, chlorure: 0.3, epsom: 0.1, sel: 1.9 }, { gypse: 0.2, chlorure: 0.3, epsom: 0.1, sel: 1.8 }, { gypse: 1.3, chlorure: 3.3, sel: 0.1 }, { gypse: 1.2, chlorure: 3.1, sel: 0.1 }],
-    "oatmeal-stout": [{ epsom: 0.5, sel: 0.7 }, { epsom: 0.5, sel: 0.7 }, { gypse: 1.2, chlorure: 1.6 }, { gypse: 1.3, chlorure: 1.6 }],
+    "brewdog-punk-ipa-2007": [{ gypse: 1.9, chlorure: 0.9 }, { gypse: 1.6, chlorure: 0.8 }, { gypse: 2.8, chlorure: 1.7 }, { gypse: 2.4, chlorure: 1.5 }],
+    "cascade-pale-ale": [{ gypse: 1.7, chlorure: 0.8 }, { gypse: 1.7, chlorure: 0.8 }, { gypse: 2.6, chlorure: 1.6 }, { gypse: 2.6, chlorure: 1.6 }],
+    "double-ipa-mandarina": [{ gypse: 2.6, chlorure: 1.3 }, { gypse: 1.4, chlorure: 0.7 }, { gypse: 3.9, chlorure: 2.4 }, { gypse: 2.1, chlorure: 1.3 }],
+    "mosaic-smash-neipa": [{ gypse: 0.3, chlorure: 0.3, epsom: 0.1, sel: 2 }, { gypse: 0.2, chlorure: 0.2, epsom: 0.1, sel: 1.7 }, { gypse: 1.4, chlorure: 3.5, sel: 0.1 }, { gypse: 1.2, chlorure: 2.9, sel: 0.1 }],
+    "oatmeal-stout": [{ epsom: 0.5, sel: 0.7 }, { epsom: 0.5, sel: 0.6 }, { gypse: 1.3, chlorure: 1.7 }, { gypse: 1.2, chlorure: 1.5 }],
   };
   for (const [nom, [dureE, dureR, douceE, douceR]] of Object.entries(avant)) {
     for (const minimum of [undefined, 50]) {

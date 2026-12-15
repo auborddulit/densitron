@@ -118,7 +118,8 @@ test("l'eau : l'eau de départ et les sels, empâtage et rinçage séparés", ()
   // Avec l'eau du robinet d'essai, calcaire, il faut de l'acide ; avec l'eau osmosée, du gypse et du chlorure de calcium.
   assert.deepEqual(ligne(parties, "Eau", "Sel d’Epsom, empâtage"), { libelle: "Sel d’Epsom, empâtage", a: "0,5\u00a0g", b: "", nature: "retiree" });
   assert.equal(ligne(parties, "Eau", "Sel d’Epsom, rinçage")!.a, "0,5\u00a0g");
-  assert.equal(ligne(parties, "Eau", "Acide lactique 80 %, empâtage")!.a, "8,2\u00a0mL");
+  // 8,5 mL depuis le ticket n° 105 : la perte de 1 L du pilote se remplit avec l'eau d'empâtage, calcaire.
+  assert.equal(ligne(parties, "Eau", "Acide lactique 80 %, empâtage")!.a, "8,5\u00a0mL");
   assert.ok(partie(parties, "Eau").some((l) => l.nature === "ajoutee" && /empâtage$/.test(l.libelle)));
 });
 

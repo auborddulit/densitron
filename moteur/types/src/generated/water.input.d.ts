@@ -33,6 +33,10 @@ export interface WaterInput {
    */
   mash_dead_space_l?: number;
   /**
+   * Volume under the false bottom, above the outlet (liters): filled by the strike water before it reaches the grain, and drained with the wort. When provided (even 0), mash water = grain × thickness + this + mash_dead_space, and sparge water = pre_boil + grain_absorption − grain × thickness − this. Ignored in BIAB mode.
+   */
+  false_bottom_volume_l?: number;
+  /**
    * Volume left behind in the boil kettle after transfer (liters).
    */
   kettle_dead_space_l?: number;

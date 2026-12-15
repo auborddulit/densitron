@@ -595,12 +595,12 @@ const STYLES = {
 const MATERIELS_DEPART = [
   { id: 'pilote', nom: 'Pilote 25 L', rendement: 72, volume: 20, cuves: {
       eauChaude: { volume: 40, pertes: 0.5 },
-      empatage: { volume: 30, pertes: 1.0, absorption: 1.0 },
+      empatage: { volume: 30, pertes: 1.0, absorption: 1.0 },   // enregistré avant le volume sous le faux fond : la fiche porte la remarque
       chaudiere: { volume: 30, evaporation: 3, pertes: 1.2 },
       fermenteur: { volume: 30, pertes: 0.5 } } },
   { id: 'salle', nom: 'Salle de brassage 10 hL', rendement: 75, volume: 1000, cuves: {
       eauChaude: { volume: 2000, pertes: 20 },
-      empatage: { volume: 1200, pertes: 40, absorption: 1.0 },
+      empatage: { volume: 1200, fauxFond: 0, pertes: 40, absorption: 1.0 },
       chaudiere: { volume: 1300, evaporation: 50, pertes: 35 },
       fermenteur: { volume: 1200, pertes: 30 } } },
 ];
@@ -866,10 +866,13 @@ function calculer(r, materiels, reglages) {
   const evap = c.chaudiere.evaporation * (r.ebullition || 0) / 60;
   const avant = V + evap + c.chaudiere.pertes;
   const absorption = c.empatage.absorption * grainKg;
-  const eau = emp.ratio * grainKg;
-  const ratio = grainKg > 0 ? eau / grainKg : null;
+  // L'eau d'empâtage remplit d'abord la cuve sous le grain : le volume sous le faux fond (il ressort avec le moût) et la
+  // perte (elle reste dans la cuve). Toute cette eau chauffe avec le grain (ticket n° 105, comme Brewtarget).
+  const fauxFond = c.empatage.fauxFond || 0;
+  const eau = emp.ratio * grainKg + (grainKg > 0 ? fauxFond + c.empatage.pertes : 0);
+  const ratio = grainKg > 0 ? emp.ratio : null;
   const premier = emp.paliers[0];
-  const tEau = premier && ratio ? (0.41 / ratio) * (premier.temp - emp.grain) + premier.temp : null;
+  const tEau = premier && ratio ? (0.41 / (eau / grainKg)) * (premier.temp - emp.grain) + premier.temp : null;
   const recupere = eau - absorption - c.empatage.pertes;
   const rincage = avant - recupere;
   const maische = eau + grainKg * 0.67;
@@ -1778,11 +1781,13 @@ const ECRANS = {
       <button type="button" class="lien" data-action="ajouter-palier">+ Ajouter un palier</button></section>
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Volumes et températures</h2>
       <ul class="lignes carte">
-        <li><span class="grand"><span>Eau d’empâtage</span><span class="petit">${fmt(e.ratio, 1)} L/kg × ${fmtKg(x.grainKg)}</span></span><span class="valeur">${fmtL(x.eau)} à ${fmt(x.tEau, 1)} °C</span></li>
+        <li><span class="grand"><span>Eau d’empâtage</span><span class="petit">${fmt(e.ratio, 1)} L/kg × ${fmtKg(x.grainKg)}${(m.cuves.empatage.fauxFond || 0) + m.cuves.empatage.pertes > 0 ? ', plus le faux fond et la perte' : ''}</span></span><span class="valeur">${fmtL(x.eau)} à ${fmt(x.tEau, 1)} °C</span></li>
         <li><span class="grand"><span>Absorption du grain</span><span class="petit">${fmt(m.cuves.empatage.absorption, 1)} L/kg, réglage du matériel</span></span><span class="valeur">${fmtL(x.absorption)}</span></li>
-        <li><span class="grand"><span>Pertes sous faux fond</span><span class="petit">réglage du matériel</span></span><span class="valeur">${fmtL(m.cuves.empatage.pertes)}</span></li>
-        <li><span class="grand"><span>Eau de rinçage</span><span class="petit">pour atteindre le volume avant ébullition</span></span><span class="valeur">${fmtL(Math.max(0, x.rincage))} à 78 °C</span></li>
+        <li><span class="grand"><span>Volume sous le faux fond</span><span class="petit">réglage du matériel, ressort avec le moût</span></span><span class="valeur">${fmtL(m.cuves.empatage.fauxFond || 0)}</span></li>
+        <li><span class="grand"><span>Perte de la cuve d’empâtage</span><span class="petit">réglage du matériel, reste dans la cuve</span></span><span class="valeur">${fmtL(m.cuves.empatage.pertes)}</span></li>
+        <li><span class="grand"><span>Eau de rinçage</span><span class="petit">au plus : s’arrêter à la densité à viser après filtration</span></span><span class="valeur">${fmtL(Math.max(0, x.rincage))} à 78 °C</span></li>
         <li><span class="grand"><span>Avant ébullition</span><span class="petit">${fmtL(b.volume)} + ${fmtL(x.evap)} évaporés + ${fmtL(m.cuves.chaudiere.pertes)} de pertes${x.sucreApres.length ? ` ; densité sans ce qui est ajouté plus tard (${esc(nomsPlusTard(x))})` : ''}</span></span><span class="valeur">${fmtL(x.avant)} · ${fmtP(x.diAvant)}</span></li>
+        ${x.diAvant != null ? `<li><span class="grand"><span>Densité à viser après filtration</span><span class="petit">sans les sucres ajoutés à l’ébullition</span></span><span class="valeur">${fmtP(x.diAvant)}</span></li>` : ''}
         <li><span class="grand"><span>Volume final</span><span class="petit">dans le fermenteur</span></span><span class="valeur">${fmtL(b.volume)} · ${fmtP(x.di)}</span></li>
       </ul></section>
     ${statut}</fieldset>
@@ -1936,7 +1941,7 @@ const ECRANS = {
     const champ = (nom, chemin, valeur, d = 0) => `<label class="champ">${nom}<input inputmode="decimal" data-champ="materiel" data-chemin="${chemin}" value="${valeur == null ? '' : fmt(valeur, d)}"></label>`;
     const cuves = [
       ['eauChaude', 'Cuve d’eau chaude', 'facultative', [['Volume utile (L)', 'volume'], ['Pertes (L)', 'pertes']]],
-      ['empatage', 'Cuve d’empâtage-filtration', 'empâtage et filtration', [['Volume utile (L)', 'volume'], ['Pertes sous faux fond (L)', 'pertes', 1], ['Absorption du grain (L/kg)', 'absorption', 1]]],
+      ['empatage', 'Cuve d’empâtage-filtration', 'empâtage et filtration', [['Volume utile (L)', 'volume'], ['Volume sous le faux fond (L)', 'fauxFond', 1], ['Perte de la cuve d’empâtage (L)', 'pertes', 1], ['Absorption du grain (L/kg)', 'absorption', 1]]],
       ['chaudiere', 'Chaudière-whirlpool', 'ébullition et whirlpool', [['Volume utile (L)', 'volume'], ['Évaporation (L/h)', 'evaporation', 1], ['Pertes au whirlpool (L)', 'pertes', 1]]],
       ['fermenteur', 'Fermenteur', 'fermentation', [['Volume utile (L)', 'volume'], ['Pertes (L)', 'pertes', 1]]],
     ];
@@ -1953,7 +1958,7 @@ const ECRANS = {
     <nav class="entete-section"><a class="lien" href="#/reglages" data-action="retour" data-defaut="#/reglages">${ICONES.retour}Réglages</a><button type="button" class="bouton compact" data-action="enregistrer-materiel">Enregistrer</button></nav>
     <header style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:24px">${esc(m.nom)}</h1><p class="discret">Une fiche par cuve, comme dans Brewtarget. Chaque fiche dit ce que la cuve contient et ce qu’elle perd en route.</p></header>
     <section class="carte pad"><label class="champ">Nom<input data-champ="materiel-nom" value="${esc(m.nom)}"></label><div class="grille2">${champ('Rendement (%)', 'rendement', m.rendement)}${champ('Volume en fermenteur (L)', 'volume', m.volume)}</div></section>
-    ${cuves.map(([k, nom, role, champs]) => `<section class="carte pad"><div class="entete-section"><h2 class="souligne">${nom}</h2><span class="petit">${role}</span></div><div class="grille2">${champs.map(([n, c, d]) => champ(n, `cuves.${k}.${c}`, m.cuves[k][c], d || 0)).join('')}</div></section>`).join('')}
+    ${cuves.map(([k, nom, role, champs]) => `<section class="carte pad"><div class="entete-section"><h2 class="souligne">${nom}</h2><span class="petit">${role}</span></div><div class="grille2">${champs.map(([n, c, d]) => champ(n, `cuves.${k}.${c}`, m.cuves[k][c], d || 0)).join('')}</div>${k === 'empatage' && m.cuves.empatage.fauxFond == null && m.cuves.empatage.pertes ? '<p class="statut attente" role="status" id="remarque-faux-fond">Vérifiez ces deux volumes : la perte ne compte plus que ce qui reste sous la sortie.</p>' : ''}</section>`).join('')}
     <div id="exemple-materiel">${ex}</div>
     <p class="petit">Enregistré dans Brassage/materiel/, au format BeerJSON (une entrée par cuve). Les volumes sont des exemples : remplacez-les par ceux de votre salle.</p>`;
   },
@@ -2289,7 +2294,12 @@ document.addEventListener('input', (e) => {
   if (champ === 'altitude') { const ok = v <= 5000; el.setAttribute('aria-invalid', String(!ok)); if (!ok) return; etat.altitude.metres = v; const t = $('[data-altitude]'); if (t) t.textContent = `Eau pure, atmosphère standard : ${fmt(ebullitionAAltitude(v), 1)} °C`; const b = $('[data-action="altitude-garder"]'); if (b) b.disabled = false; return; }
   if (champ === 'reglage-houblon') { const [a, z] = REGLAGES_HOUBLON[el.dataset.cle].plage; const ok = v >= a && v <= z; el.setAttribute('aria-invalid', String(!ok)); if (ok) etat.reglages[el.dataset.cle] = v; return; }
   if (champ === 'seuil') { const reg = (etat.alertes[el.dataset.id] ||= {}); reg[el.dataset.cle] = v; $$('[data-concernees]').forEach((s) => { const n = etat.recettes.filter((r) => alertes(r).some((a) => a.regle === s.dataset.concernees)).length; if (!s.textContent.startsWith('Règle')) s.textContent = n ? `Concerne ${n} recette${n > 1 ? 's' : ''} aujourd’hui.` : 'Ne concerne aucune recette aujourd’hui.'; }); return; }
-  if (champ === 'materiel') { const chemin = el.dataset.chemin.split('.'); let o = etat.brouillonMateriel; while (chemin.length > 1) o = o[chemin.shift()]; o[chemin[0]] = v; return; }
+  if (champ === 'materiel') {
+    const chemin = el.dataset.chemin.split('.'); let o = etat.brouillonMateriel; while (chemin.length > 1) o = o[chemin.shift()]; o[chemin[0]] = v;
+    // Le volume sous le faux fond ou la perte modifiés : la remarque des matériels d'avant le ticket n° 105 s'efface.
+    if (/^cuves\.empatage\.(fauxFond|pertes)$/.test(el.dataset.chemin)) { etat.brouillonMateriel.cuves.empatage.fauxFond ??= 0; $('#remarque-faux-fond')?.remove(); }
+    return;
+  }
   if (rt.ecran === 'empatage' || rt.ecran === 'eau') {
     const b = rt.brouillon ? brouillon(rt.r) : rt.r;
     CHAMPS_NUMERIQUES[champ](b, v, el);
@@ -2552,7 +2562,7 @@ const ACTIONS = {
   'altitude-garder': () => { if (etat.altitude?.metres == null) return; etat.reglages.pointEbullition = ebullitionAAltitude(etat.altitude.metres); etat.altitude = null; redessinerEnGardant(); },
   'regle-actif': (el) => { (etat.alertes[el.dataset.id] ||= {}).actif = el.dataset.valeur === '1'; redessinerEnGardant(); },
   'ajouter-materiel': () => { const m = clone(etat.materiels[0]); m.id = nouvelId('materiel'); m.nom = 'Nouveau matériel'; etat.materiels.push(m); etat.brouillonMateriel = null; aller(`#/reglages/materiel/${encodeURIComponent(m.id)}`); },
-  'enregistrer-materiel': () => { const m = etat.brouillonMateriel; const i = etat.materiels.findIndex((x) => x.id === m.id); etat.materiels[i] = clone(m); etat.brouillonMateriel = null; notifier('Matériel enregistré.'); revenir('#/reglages'); },
+  'enregistrer-materiel': () => { const m = etat.brouillonMateriel; m.cuves.empatage.fauxFond ??= 0; const i = etat.materiels.findIndex((x) => x.id === m.id); etat.materiels[i] = clone(m); etat.brouillonMateriel = null; notifier('Matériel enregistré.'); revenir('#/reglages'); },
   deconnecter: () => ouvrirFenetre(`<h2>Se déconnecter ?</h2><p>Les recettes copiées sur cet appareil sont effacées. Elles restent sur le Nextcloud.${etat.recettes.some((r) => r.attente) ? ' <b>Attention : des modifications n’ont pas encore été envoyées.</b>' : ''}</p>
       <div class="actions"><button type="button" class="bouton danger" data-action="valider-deconnexion">Se déconnecter</button><button type="button" class="bouton secondaire" data-action="fermer-fenetre">Annuler</button></div>`, 'Déconnexion'),
   'valider-deconnexion': () => { fermerFenetre(); nouvelEtat(); repartir('#/connexion'); },

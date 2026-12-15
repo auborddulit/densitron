@@ -5,6 +5,8 @@
 // S'y ajoutent trois variantes, pour ce que les exemples n'ont pas : premier moût, houblon à l'empâtage et hopstand,
 // et des paliers montés par infusion. `valeurs-a-100.json` est ce relevé fait avant le ticket, à 100 °C ; il se
 // refait par `node interface/recettes/essais/releve-a-100.ts`, ce qu'on ne fait que si un calcul change exprès.
+// Refait au ticket n° 105 : la perte de la cuve d'empâtage passe du rinçage à l'empâtage. N'y ont changé que l'eau
+// d'empâtage, sa température, l'eau de rinçage, l'eau des infusions et la maische (avec ce qui en déborde).
 
 import { writeFileSync } from "node:fs";
 import { recipeToIbuInput, type BeerJsonRecipe } from "#adapters";

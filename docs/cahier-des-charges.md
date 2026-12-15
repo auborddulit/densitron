@@ -211,7 +211,7 @@ L'assistant transforme les paliers voulus en consignes chiffrées : quelle quant
 - Les paliers, un à un : l'éditeur part d'un palier unique à 66 °C, et on en ajoute. Les profils tout faits (BIAB, profil enregistré) ne sont pas faits.
 - Pour chaque palier : son type (infusion ou chauffe ; une décoction déjà écrite dans une recette importée est gardée), la température visée, la durée. Le rinçage est une étape à part, que l'assistant d'eau écrit.
 - La température du grain et le ratio eau/grain du premier palier.
-- Le matériel (Réglages › Matériel), une fois pour toutes : contenance et pertes de la cuve d'empâtage, de la chaudière, du fermenteur et de la cuve d'eau chaude, eau retenue par le grain, évaporation par heure. La masse et la capacité thermique de la cuve ne sont pas prises en compte. Sans matériel, les volumes ne se calculent pas, et la fiche le dit.
+- Le matériel (Réglages › Matériel), une fois pour toutes : contenance et pertes de la cuve d'empâtage, de la chaudière, du fermenteur et de la cuve d'eau chaude, eau retenue par le grain, évaporation par heure. La cuve d'empâtage a deux volumes sous le grain : le volume sous le faux fond, au-dessus de la sortie, qui ressort avec le moût, et la perte, sous la sortie, qui reste dans la cuve et s'écrit dans le `loss` de BeerJSON. BeerJSON n'a pas de champ pour le premier : il se garde dans les réglages, une valeur par matériel rattachée au nom de son fichier, jamais dans le fichier du matériel ni de la recette ; renommer le matériel la garde, le supprimer la supprime, et la copie d'un matériel changé sur deux appareils la reprend. Un matériel enregistré avant, sans cette valeur et avec une perte, porte « Vérifiez ces deux volumes : la perte ne compte plus que ce qui reste sous la sortie. », jusqu'à ce qu'on modifie l'un des deux ou qu'on l'enregistre (15 décembre 2026, ticket n° 105). La masse et la capacité thermique de la cuve ne sont pas prises en compte. Sans matériel, les volumes ne se calculent pas, et la fiche le dit.
 
 ### Ce que l'assistant calcule
 
@@ -229,9 +229,9 @@ W_a = \frac{(T_2 - T_1)\,(0{,}41\,G + W_m)}{T_w - T_2}
 
 Volumes du jour :
 
-- Eau d'empâtage = ratio × masse de grain. L'eau bouillante des infusions suivantes est prise sur le rinçage : le total d'eau ne change pas.
+- Eau d'empâtage = ratio × masse de grain + volume sous le faux fond + perte de la cuve d'empâtage : elle remplit d'abord la cuve sous le grain, et toute cette eau chauffe avec la maische (sa température, ses sels et la contenance de la cuve se comptent avec elle). Le fichier de la recette l'écrit sur son premier palier, avec le rapport eau / grain du grain seul. L'eau bouillante des infusions suivantes est prise sur le rinçage : le total d'eau ne change pas.
 - Volume avant ébullition = (volume final + pertes de fin d'ébullition) ÷ 0,96 + évaporation × durée : le moût chaud perd 4 % de son volume en refroidissant, et la chaudière doit en tenir compte.
-- Eau de rinçage = volume avant ébullition − (eau d'empâtage − absorption du grain − pertes sous faux fond). L'absorption par kg de grain est un réglage de l'équipement.
+- Eau de rinçage = volume avant ébullition + absorption du grain − ratio × masse de grain − volume sous le faux fond. L'eau totale vaut volume avant ébullition + absorption + perte. L'absorption par kg de grain est un réglage de l'équipement. C'est un maximum : l'onglet Empâtage dit de s'arrêter à la densité à viser après filtration (15 décembre 2026, ticket n° 105, le modèle de Brewtarget).
 - Décoction : le volume de moût épais à prélever n'est pas calculé.
 
 ### Ce que l'assistant affiche

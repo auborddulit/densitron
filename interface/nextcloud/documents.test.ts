@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ecrireMateriel, lireFichierMateriel, MATERIEL_NEUF, texteDuMateriel } from "../recettes/materiel.ts";
-import { changerReglage, changerRegle, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages } from "../recettes/reglages.ts";
+import { changerReglage, changerRegle, lireReglagesDuTexte, REGLAGES_PAR_DEFAUT, texteDesReglages, volumeSousFauxFondDe } from "../recettes/reglages.ts";
 import {
-  aEnvoyerDocuments, CHEMIN_REGLAGES, ecrireDocument, ETAT_DOCUMENTS_VIDE, supprimerDocument, synchroniserDocuments,
+  aEnvoyerDocuments, avecSousFauxFond, CHEMIN_REGLAGES, ecrireDocument, ETAT_DOCUMENTS_VIDE, supprimerDocument, synchroniserDocuments,
   type EtatDocuments, type MagasinDocuments,
 } from "./documents.ts";
 import { FauxNextcloud } from "./essais-nextcloud.ts";
@@ -331,4 +331,66 @@ test("documents : les réglages supprimés sans ETag connu suivent la même règ
   await synchroniserDocuments(nc, tel, O);
   assert.deepEqual(nc.corbeille, [`Brassage/${CHEMIN_REGLAGES}`]);
   assert.deepEqual(nc.sansIfMatch, []);
+});
+
+// ── Le volume sous le faux fond (ticket n° 105) ─────────────────────────────────────────────────────────────────────
+
+const sousFauxFond = (e: EtatDocuments, chemin: string) => volumeSousFauxFondDe(lireReglagesDuTexte(e.textes[CHEMIN_REGLAGES] ?? null), chemin);
+
+test("faux fond : enregistrer un matériel écrit son entrée dans les réglages, 0 compris ; renommé, il la garde ; supprimé, elle part", () => {
+  let e = avecSousFauxFond(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", salle), "materiel/salle.beerjson", 0);
+  assert.equal(sousFauxFond(e, "materiel/salle.beerjson"), 0);
+  assert.deepEqual(e.suivis[CHEMIN_REGLAGES]?.changees, ["sousFauxFond.salle.beerjson"], "une clé par matériel, pour la fusion");
+  e = avecSousFauxFond(e, "materiel/salle.beerjson", 100);
+  // Renommer le matériel réécrit le même fichier : l'entrée reste la sienne.
+  e = avecSousFauxFond(ecrireDocument(e, "materiel/salle.beerjson", texteDuMateriel({ ...lireFichierMateriel(salle)!, name: "Grande salle" })), "materiel/salle.beerjson", 100);
+  assert.equal(sousFauxFond(e, "materiel/salle.beerjson"), 100);
+  assert.equal(avecSousFauxFond(e, "materiel/salle.beerjson", 100), e, "rien ne s'écrit quand l'entrée est déjà celle-là");
+  e = avecSousFauxFond(supprimerDocument(e, "materiel/salle.beerjson"), "materiel/salle.beerjson", null);
+  assert.equal(sousFauxFond(e, "materiel/salle.beerjson"), null);
+  assert.deepEqual(lireReglagesDuTexte(e.textes[CHEMIN_REGLAGES]!).sousFauxFond, {});
+});
+
+test("faux fond : la suppression d'un matériel retire son entrée des réglages du Nextcloud, même changés ailleurs", async () => {
+  const nc = serveur();
+  const tel = magasin(avecSousFauxFond(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", salle), "materiel/salle.beerjson", 100));
+  await synchroniserDocuments(nc, tel, O);
+  assert.equal(lireReglagesDuTexte(nc.fichiers.get("Brassage/reglages-densitron.json")!.contenu).sousFauxFond["salle.beerjson"], 100);
+  // Ailleurs, la couleur change pendant que le téléphone supprime la salle.
+  nc.ecrireAilleurs("Brassage/reglages-densitron.json", texteDesReglages({ ...lireReglagesDuTexte(nc.fichiers.get("Brassage/reglages-densitron.json")!.contenu), couleur: "SRM" }));
+  tel.e = avecSousFauxFond(supprimerDocument(tel.e, "materiel/salle.beerjson"), "materiel/salle.beerjson", null);
+  await synchroniserDocuments(nc, tel, O);
+  const la = lireReglagesDuTexte(nc.fichiers.get("Brassage/reglages-densitron.json")!.contenu);
+  assert.deepEqual(la.sousFauxFond, {});
+  assert.equal(la.couleur, "SRM");
+  assert.deepEqual(nc.corbeille, ["Brassage/materiel/salle.beerjson"]);
+});
+
+test("faux fond : la copie d'un matériel changé sur deux appareils reçoit le volume sous le faux fond de l'origine", async () => {
+  const nc = serveur();
+  const tel = magasin(avecSousFauxFond(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", salle), "materiel/salle.beerjson", 100));
+  await synchroniserDocuments(nc, tel, O);
+  nc.ecrireAilleurs("Brassage/materiel/salle.beerjson", texteDuMateriel({ ...lireFichierMateriel(salle)!, name: "Salle modifiée ailleurs" }));
+  tel.e = ecrireDocument(tel.e, "materiel/salle.beerjson", texteDuMateriel({ ...lireFichierMateriel(salle)!, name: "Salle modifiée ici" }));
+  assert.equal((await synchroniserDocuments(nc, tel, O)).conflits, 1);
+  const copie = Object.keys(tel.e.textes).find((c) => c.startsWith("materiel/") && c !== "materiel/salle.beerjson")!;
+  assert.equal(sousFauxFond(tel.e, copie), 100, "c'est la même cuve");
+  assert.equal(sousFauxFond(tel.e, "materiel/salle.beerjson"), 100);
+  await synchroniserDocuments(nc, tel, O);
+  const la = lireReglagesDuTexte(nc.fichiers.get("Brassage/reglages-densitron.json")!.contenu);
+  assert.equal(volumeSousFauxFondDe(la, copie), 100, "l'entrée de la copie part sur le Nextcloud");
+  assert.equal(aEnvoyerDocuments(tel.e), 0);
+});
+
+test("faux fond : un matériel d'origine sans entrée donne une copie sans entrée", async () => {
+  const nc = serveur();
+  const tel = magasin(ecrireDocument(ecrireDocument(ETAT_DOCUMENTS_VIDE, "materiel/salle.beerjson", salle), CHEMIN_REGLAGES, texteDesReglages(REGLAGES_PAR_DEFAUT), ["couleur"]));
+  await synchroniserDocuments(nc, tel, O);
+  nc.ecrireAilleurs("Brassage/materiel/salle.beerjson", texteDuMateriel({ ...lireFichierMateriel(salle)!, name: "Salle modifiée ailleurs" }));
+  tel.e = ecrireDocument(tel.e, "materiel/salle.beerjson", texteDuMateriel({ ...lireFichierMateriel(salle)!, name: "Salle modifiée ici" }));
+  await synchroniserDocuments(nc, tel, O);
+  const copie = Object.keys(tel.e.textes).find((c) => c.startsWith("materiel/") && c !== "materiel/salle.beerjson")!;
+  assert.ok(copie);
+  assert.equal(sousFauxFond(tel.e, copie), null, "sans entrée : la remarque de la fiche du matériel s'y affichera");
+  assert.deepEqual(lireReglagesDuTexte(tel.e.textes[CHEMIN_REGLAGES]!).sousFauxFond, {});
 });

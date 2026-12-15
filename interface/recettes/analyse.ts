@@ -21,6 +21,11 @@ export const PH_VISE = 5.4;
 
 export interface Contexte {
   materiels?: MaterielBeerJson[];
+  /**
+   * Le volume sous le faux fond de chaque matériel (Réglages, une valeur par matériel, ticket n° 105) ; un matériel
+   * absent compte 0.
+   */
+  sousFauxFond?: ReadonlyMap<MaterielBeerJson, number>;
   /** L'eau imposée (Hub'eau, analyse saisie dans l'éditeur), avant celle de la recette. */
   eau?: EauDepart;
   /** Votre eau (réglages) : celle des recettes qui n'écrivent pas la leur. */
@@ -73,7 +78,7 @@ export interface Analyse {
 
 export function analyserRecette(recette: RecetteBeerJson, contexte: Contexte = {}): Analyse {
   const materielBj = choisirMateriel(recette, contexte.materiels);
-  const materiel = materielBj ? lireMateriel(materielBj) : null;
+  const materiel = materielBj ? { ...lireMateriel(materielBj), volumeSousFauxFond: contexte.sousFauxFond?.get(materielBj) ?? 0 } : null;
   const calcul = calculerRecette(recette, materiel, contexte.reglages ?? REGLAGES_CALCUL);
   const v = calcul.volumes;
   let eau: AnalyseEau | null = null;

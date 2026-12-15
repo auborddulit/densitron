@@ -15,10 +15,11 @@ test("le matériel se lit dans son profil BeerJSON", () => {
   assert.ok(Math.abs(qtlb.absorptionGrain - 0.26) < 0.01);
 });
 
-test("eau d'empâtage : le rapport eau / grain fois les grains empâtés ; sa température atteint le premier palier", () => {
+test("eau d'empâtage : le rapport eau / grain fois les grains empâtés, plus la perte de la cuve ; sa température atteint le premier palier", () => {
   const r = exemple("oatmeal-stout");
   const v = calculerVolumes(r, lireMateriel(PILOTE));
-  assert.ok(Math.abs(v.eauEmpatage - RAPPORT_PAR_DEFAUT * v.grainKg) < 1e-6);
+  // La perte de 1 L du pilote se remplit avec l'eau d'empâtage (ticket n° 105) ; pas de faux fond dans son fichier.
+  assert.ok(Math.abs(v.eauEmpatage - (RAPPORT_PAR_DEFAUT * v.grainKg + 1)) < 1e-6);
   assert.ok(v.temperatureEau! > r.mash!.mash_steps[0]!.step_temperature.value, `${v.temperatureEau} °C`);
   // avant ébullition = ce qui reste après les pertes, plus l'évaporation ; le rinçage comble l'écart
   assert.ok(Math.abs(v.eauEmpatage + v.eauRincage - v.absorption - 1 - v.avantEbullition) < 1e-6);
@@ -32,8 +33,9 @@ test("une cuve trop petite est signalée", () => {
 });
 
 test("un palier monté par infusion reçoit l'eau bouillante de la formule de Palmer, prise sur le rinçage", () => {
-  // 4 kg de grain empâtés à 3 L/kg (12 L) à 50 °C, puis infusion jusqu'à 65 °C :
-  // W = (65 − 50) × (0,41 × 4 + 12) / (100 − 65) = 5,846 L
+  // 4 kg de grain empâtés à 3 L/kg (12 L), plus la perte de 1 L du pilote (ticket n° 105 : toute l'eau d'empâtage
+  // chauffe avec le grain), à 50 °C, puis infusion jusqu'à 65 °C :
+  // W = (65 − 50) × (0,41 × 4 + 13) / (100 − 65) = 6,274 L
   const r = ajouterFermentescible(FERMENTESCIBLES.find((f) => f.name === "Malt Pale Ale")!, 4)(recetteVide());
   r.mash!.mash_steps = [
     { name: "Protéines", type: "infusion", step_temperature: { unit: "C", value: 50 }, step_time: { unit: "min", value: 15 }, water_grain_ratio: { unit: "l/kg", value: 3 } },
@@ -43,7 +45,7 @@ test("un palier monté par infusion reçoit l'eau bouillante de la formule de Pa
   const v = calculerVolumes(r, lireMateriel(PILOTE));
   assert.equal(v.infusions.length, 1);
   assert.equal(v.infusions[0]!.indice, 1);
-  assert.ok(Math.abs(v.infusions[0]!.litres - 5.846) < 0.001, `${v.infusions[0]!.litres}`);
+  assert.ok(Math.abs(v.infusions[0]!.litres - 6.274) < 0.001, `${v.infusions[0]!.litres}`);
   // l'eau totale ne change pas : ce qui part en infusion manque au rinçage
   assert.ok(Math.abs(v.eauRincage - (sans.eauRincage - v.infusions[0]!.litres)) < 1e-9);
   assert.ok(v.maische > sans.maische + 5.8);
