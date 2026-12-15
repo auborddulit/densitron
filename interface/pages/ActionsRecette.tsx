@@ -41,7 +41,7 @@ export function ActionsRecette(p: Proprietes) {
   const fermer = () => setOuverte(null);
   const base = p.fichier.replace(/\.beerjson$/, "");
   const md = useMemo(() => (ouverte === "partage" ? markdownDePartage(p.recette, p.contexte, { licence, notes }) : ""), [ouverte, p.recette, p.contexte, licence, notes]);
-  // Sans eau de départ (ni dans la recette, ni dans vos réglages), il n'y a pas de profil visé à partager.
+  // Sans eau de départ (ni dans la recette, ni dans vos réglages), la fiche n'a pas de profil visé à donner.
   const avecEau = useMemo(() => ouverte === "partage" && analyserRecette(p.recette, p.contexte).eau !== null, [ouverte, p.recette, p.contexte]);
   const copier = async () => {
     try {
@@ -79,7 +79,7 @@ export function ActionsRecette(p: Proprietes) {
         </div>
       </Fenetre>
       <Fenetre ouverte={ouverte === "partage"} titre={`Partager « ${p.recette.name} »`} surFermer={fermer}>
-        <p className="discret">Deux fichiers : le Markdown se lit (Gitea, GitHub, un forum), le BeerJSON s’importe dans un autre logiciel. Ni votre matériel ni votre commune n’y figurent : {avecEau ? "l’eau donne le profil visé, celle à obtenir après traitement." : "sans eau choisie, le fichier ne contient pas d’eau."}</p>
+        <p className="discret">Deux fichiers : le Markdown décrit la bière, pour la refaire ailleurs (Gitea, GitHub, un forum) ; le BeerJSON s’importe dans un autre logiciel, avec vos quantités. Ni votre matériel ni votre commune n’y figurent, et le BeerJSON ne contient pas d’eau{avecEau ? " : le Markdown donne le profil visé, après traitement." : "."}</p>
         <label className="champ">Licence
           <select value={licence} onChange={(e) => setLicence(e.target.value as Licence)}>
             {Object.entries(LICENCES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}

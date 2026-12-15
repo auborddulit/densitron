@@ -194,13 +194,15 @@ test('une recette se parcourt en cinq onglets, les mêmes en lecture et en modif
   assert.match(script, /onglet: \(el, e\) => \{ e\.preventDefault\(\); remplacer\(/, 'changer d’onglet remplace l’adresse : le retour quitte la recette');
 });
 
-test('partage : un Markdown pour refaire la recette sur tout matériel, et un BeerJSON sans commune ni notes', () => {
+test('partage : un Markdown qui décrit la bière, et un BeerJSON sans eau, sans commune ni notes (ticket n° 106)', () => {
   const p = (bac as unknown as { partage: (r: Recette, o?: object) => { md: string; fichier: unknown } }).partage;
   const r = recette('oatmeal-stout-91bc') as unknown as Recette & { notes: string };
   const { md, fichier } = recopie(p(r));
-  // de quoi refaire la recette ailleurs : pourcentages, IBU avec la formule, doses en g/L, eau visée en mg/L
-  for (const attendu of ['# Oatmeal Stout', 'BJCP 2021 16B', '| Maris Otter |', '%', 'IBU (Tinseth)', 'g/L', 'Eau d’empâtage visée, après traitement, en mg/L', 'Licence : CC0 1.0'])
+  // la bière : parts, IBU avec la formule, doses en g/L, eau visée en mg/L ; ni volume, ni rendement, ni masse
+  for (const attendu of ['# Oatmeal Stout', 'BJCP 2021 16B', '| Maris Otter |', '%', 'IBU (Tinseth), doses par litre de bière', 'g/L', 'En mg/L, après traitement', '| Eau | Ca | Mg | Na | SO₄ | Cl | HCO₃ |', 'pH d’empâtage visé', 'Chez l’auteur :', 'Licence : CC0 1.0'])
     assert.ok(md.includes(attendu), `le Markdown doit contenir « ${attendu} »`);
+  assert.doesNotMatch(md, /rendement|en fermenteur|Pour \d|sachet|\d[\u00a0 ](kg|g|L)(?![/\w])/);
+  assert.equal(JSON.stringify(fichier).includes('water_additions'), false, 'le BeerJSON partagé ne contient pas d’eau');
   // rien de privé : ni matériel, ni commune, ni notes
   for (const interdit of ['Pilote', 'Val-Claire', '00000', r.notes.slice(0, 20)]) assert.ok(!md.includes(interdit) && !JSON.stringify(fichier).includes(interdit), `« ${interdit} » ne doit pas partir`);
   const v = validateBeerJson(fichier);
