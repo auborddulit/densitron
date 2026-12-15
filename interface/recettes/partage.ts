@@ -218,7 +218,7 @@ export function markdownDePartage(recette: RecetteBeerJson, contexte: Contexte, 
       ])));
     }
     if (recette.carbonation) parts.push(`Carbonatation : ${formaterNombre(recette.carbonation, 1)} volumes de CO₂.`);
-    if (amorcage.length) parts.push(`Refermentation en bouteille (${amorcage.map((f) => f.ajout.name).join(", ")}).`);
+    if (amorcage.length) parts.push(`Refermentation au conditionnement (${amorcage.map((f) => f.ajout.name).join(", ")}).`);
   }
 
   if (o.notes && recette.notes?.trim()) parts.push("## Notes", recette.notes.trim());

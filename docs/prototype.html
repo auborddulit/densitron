@@ -1266,7 +1266,7 @@ function markdownDe(r, x, { methode = 'Tinseth', couleur = 'Morey', licence = 'c
     ...((r.fermentation || []).length || r.co2 || amorcage.length ? ['## Fermentation',
       ...((r.fermentation || []).length ? [tableau(['Étape', 'Température', 'Durée'], r.fermentation.map((s) => [s.nom, `${fmt(s.temp, 0)} °C`, jours(s.jours)]))] : []),
       ...(r.co2 ? [`Carbonatation : ${fmt(r.co2, 1)} volumes de CO₂.`] : []),
-      ...(amorcage.length ? [`Refermentation en bouteille (${amorcage.map((f) => f.ing.nom).join(', ')}).`] : [])] : []),
+      ...(amorcage.length ? [`Refermentation au conditionnement (${amorcage.map((f) => f.ing.nom).join(', ')}).`] : [])] : []),
     ...(notes && r.notes ? ['## Notes', r.notes] : []),
     '---',
     `${LICENCES[licence] ? `Licence : ${LICENCES[licence]}. ` : ''}Recette conçue avec Densitron.`,

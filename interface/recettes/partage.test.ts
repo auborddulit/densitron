@@ -223,7 +223,7 @@ test("fiche de partage : ni sel, ni acide, ni sucre de refermentation ; le profi
   const md = fiche(r);
   assert.doesNotMatch(md, /Gypsum|Calcium Chloride|gypse|chlorure de calcium|acide|lactique|phosphorique/i);
   assert.ok(!tableau(md, "## Malts").lignes.some((l) => l[0] === "Dextrose"), "le sucre de refermentation n'est pas un malt");
-  assert.match(md, /\nRefermentation en bouteille \(Dextrose\)\.\n/);
+  assert.match(md, /\nRefermentation au conditionnement \(Dextrose\)\.\n/);
   assert.match(md, /\nCarbonatation : 2,6 volumes de CO₂\.\n/);
   const a = analyserRecette(r, contexte).eau!;
   const w = a.resultat.empatageTraitee;
