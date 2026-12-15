@@ -88,7 +88,8 @@ test("un palier monté par infusion porte l'eau bouillante ajoutée, telle que l
   const [premier, second] = finaliserEau(r, AUTO, CONTEXTE_ESSAI).mash!.mash_steps;
   assert.equal(fiche[0]!.detail, `Empâter avec ${formaterLitres(premier!.amount!.value)} à ${formaterNombre(premier!.infuse_temperature!.value, 1)} °C`);
   assert.equal(fiche[1]!.detail, `Ajouter ${formaterLitres(second!.amount!.value)} d’eau à ${formaterNombre(second!.infuse_temperature!.value, 0)} °C`);
-  assert.equal(second!.amount!.value, 5.8, "W = (65 − 50) × (0,41 × 4 + 12) / (100 − 65) = 5,85 L");
+  // Toute l'eau d'empâtage chauffe avec le grain : les 12 L sur le grain et la perte de 1 L du pilote (ticket n° 105).
+  assert.equal(second!.amount!.value, 6.3, "W = (65 − 50) × (0,41 × 4 + 13) / (100 − 65) = 6,27 L");
   assert.equal(second!.infuse_temperature!.value, 100);
 });
 

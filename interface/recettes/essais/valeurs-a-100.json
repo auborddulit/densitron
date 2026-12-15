@@ -15,14 +15,14 @@
   "volumes": {
    "grainKg": 5.3,
    "rapport": 3,
-   "eauEmpatage": 15.899999999999999,
-   "temperatureEau": 71.15,
-   "eauRincage": 15.483333333333334,
+   "eauEmpatage": 16.9,
+   "temperatureEau": 70.78609467455621,
+   "eauRincage": 14.483333333333334,
    "infusions": [],
    "absorption": 5.3,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 19.451,
+   "maische": 20.451,
    "depassements": []
   },
   "ibu": 49.474909780692734,
@@ -113,14 +113,14 @@
   "volumes": {
    "grainKg": 5.3,
    "rapport": 3,
-   "eauEmpatage": 15.899999999999999,
-   "temperatureEau": 71.15,
-   "eauRincage": 15.483333333333334,
+   "eauEmpatage": 16.9,
+   "temperatureEau": 70.78609467455621,
+   "eauRincage": 14.483333333333334,
    "infusions": [],
    "absorption": 5.3,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 19.451,
+   "maische": 20.451,
    "depassements": []
   },
   "ibu": 77.60987802304969,
@@ -303,14 +303,14 @@
   "volumes": {
    "grainKg": 4.8500000000000005,
    "rapport": 3,
-   "eauEmpatage": 14.55,
-   "temperatureEau": 72.28666666666666,
-   "eauRincage": 16.383333333333333,
+   "eauEmpatage": 15.55,
+   "temperatureEau": 71.88237942122187,
+   "eauRincage": 15.383333333333333,
    "infusions": [],
    "absorption": 4.8500000000000005,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 17.799500000000002,
+   "maische": 18.799500000000002,
    "depassements": []
   },
   "ibu": 36.758004930468736,
@@ -361,14 +361,14 @@
   "volumes": {
    "grainKg": 4.8500000000000005,
    "rapport": 3,
-   "eauEmpatage": 14.55,
-   "temperatureEau": 72.28666666666666,
-   "eauRincage": 16.383333333333333,
+   "eauEmpatage": 15.55,
+   "temperatureEau": 71.88237942122187,
+   "eauRincage": 15.383333333333333,
    "infusions": [],
    "absorption": 4.8500000000000005,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 17.799500000000002,
+   "maische": 18.799500000000002,
    "depassements": []
   },
   "ibu": 46.54476413106153,
@@ -461,14 +461,14 @@
   "volumes": {
    "grainKg": 7.4,
    "rapport": 3,
-   "eauEmpatage": 22.200000000000003,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 13.366666666666665,
+   "eauEmpatage": 23.200000000000003,
+   "temperatureEau": 73.14646551724138,
+   "eauRincage": 12.366666666666665,
    "infusions": [],
    "absorption": 7.4,
    "evaporation": 3,
    "avantEbullition": 27.166666666666668,
-   "maische": 27.158,
+   "maische": 28.158,
    "depassements": []
   },
   "ibu": 99.62897311748654,
@@ -533,14 +533,14 @@
   "volumes": {
    "grainKg": 7.4,
    "rapport": 3,
-   "eauEmpatage": 22.200000000000003,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 13.366666666666665,
+   "eauEmpatage": 23.200000000000003,
+   "temperatureEau": 73.14646551724138,
+   "eauRincage": 12.366666666666665,
    "infusions": [],
    "absorption": 7.4,
    "evaporation": 3,
    "avantEbullition": 27.166666666666668,
-   "maische": 27.158,
+   "maische": 28.158,
    "depassements": []
   },
   "ibu": 100.7684683994519,
@@ -637,14 +637,14 @@
   "volumes": {
    "grainKg": 5.649999999999999,
    "rapport": 3,
-   "eauEmpatage": 16.949999999999996,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 15.825000000000003,
+   "eauEmpatage": 17.949999999999996,
+   "temperatureEau": 73.06548746518106,
+   "eauRincage": 14.825000000000003,
    "infusions": [],
    "absorption": 5.649999999999999,
    "evaporation": 3,
    "avantEbullition": 26.125,
-   "maische": 20.735499999999995,
+   "maische": 21.735499999999995,
    "depassements": []
   },
   "ibu": 44.08899533978354,
@@ -706,14 +706,14 @@
   "volumes": {
    "grainKg": 5.649999999999999,
    "rapport": 3,
-   "eauEmpatage": 16.949999999999996,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 15.825000000000003,
+   "eauEmpatage": 17.949999999999996,
+   "temperatureEau": 73.06548746518106,
+   "eauRincage": 14.825000000000003,
    "infusions": [],
    "absorption": 5.649999999999999,
    "evaporation": 3,
    "avantEbullition": 26.125,
-   "maische": 20.735499999999995,
+   "maische": 21.735499999999995,
    "depassements": []
   },
   "ibu": 45.97522386361394,
@@ -817,14 +817,14 @@
   "volumes": {
    "grainKg": 5.1,
    "rapport": 3,
-   "eauEmpatage": 15.299999999999999,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 15.883333333333333,
+   "eauEmpatage": 16.299999999999997,
+   "temperatureEau": 73.02926380368098,
+   "eauRincage": 14.883333333333333,
    "infusions": [],
    "absorption": 5.1,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 18.717,
+   "maische": 19.717,
    "depassements": []
   },
   "ibu": 27.874683710195413,
@@ -867,14 +867,14 @@
   "volumes": {
    "grainKg": 5.1,
    "rapport": 3,
-   "eauEmpatage": 15.299999999999999,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 15.883333333333333,
+   "eauEmpatage": 16.299999999999997,
+   "temperatureEau": 73.02926380368098,
+   "eauRincage": 14.883333333333333,
    "infusions": [],
    "absorption": 5.1,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 18.717,
+   "maische": 19.717,
    "depassements": []
   },
   "ibu": 34.31705475609153,
@@ -949,14 +949,14 @@
   "volumes": {
    "grainKg": 5.449999999999999,
    "rapport": 3,
-   "eauEmpatage": 16.349999999999998,
-   "temperatureEau": 68.87666666666667,
-   "eauRincage": 15.183333333333334,
+   "eauEmpatage": 17.349999999999998,
+   "temperatureEau": 68.53795389048992,
+   "eauRincage": 14.183333333333334,
    "infusions": [],
    "absorption": 5.449999999999999,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 20.001499999999997,
+   "maische": 21.001499999999997,
    "depassements": []
   },
   "ibu": 34.10243687074365,
@@ -1037,14 +1037,14 @@
   "volumes": {
    "grainKg": 5.449999999999999,
    "rapport": 3,
-   "eauEmpatage": 16.349999999999998,
-   "temperatureEau": 68.87666666666667,
-   "eauRincage": 15.183333333333334,
+   "eauEmpatage": 17.349999999999998,
+   "temperatureEau": 68.53795389048992,
+   "eauRincage": 14.183333333333334,
    "infusions": [],
    "absorption": 5.449999999999999,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 20.001499999999997,
+   "maische": 21.001499999999997,
    "depassements": []
   },
   "ibu": 48.6336327596055,
@@ -1177,14 +1177,14 @@
   "volumes": {
    "grainKg": 5.1,
    "rapport": 3,
-   "eauEmpatage": 15.299999999999999,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 15.883333333333333,
+   "eauEmpatage": 16.299999999999997,
+   "temperatureEau": 73.02926380368098,
+   "eauRincage": 14.883333333333333,
    "infusions": [],
    "absorption": 5.1,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 18.717,
+   "maische": 19.717,
    "depassements": []
   },
   "ibu": 34.194718163436036,
@@ -1242,14 +1242,14 @@
   "volumes": {
    "grainKg": 5.1,
    "rapport": 3,
-   "eauEmpatage": 15.299999999999999,
-   "temperatureEau": 73.42333333333333,
-   "eauRincage": 15.883333333333333,
+   "eauEmpatage": 16.299999999999997,
+   "temperatureEau": 73.02926380368098,
+   "eauRincage": 14.883333333333333,
    "infusions": [],
    "absorption": 5.1,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 18.717,
+   "maische": 19.717,
    "depassements": []
   },
   "ibu": 42.22550627618293,
@@ -1349,29 +1349,29 @@
   "volumes": {
    "grainKg": 5.449999999999999,
    "rapport": 3,
-   "eauEmpatage": 16.349999999999998,
-   "temperatureEau": 68.87666666666667,
-   "eauRincage": 1.0237142857142878,
+   "eauEmpatage": 17.349999999999998,
+   "temperatureEau": 68.53795389048992,
+   "eauRincage": 0,
    "infusions": [
     {
      "indice": 1,
-     "litres": 4.336383333333333,
+     "litres": 4.569716666666666,
      "temperature": 100
     },
     {
      "indice": 2,
-     "litres": 9.823235714285714,
+     "litres": 10.351807142857142,
      "temperature": 90
     }
    ],
    "absorption": 5.449999999999999,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 34.161119047619046,
+   "maische": 35.923023809523805,
    "depassements": [
     {
      "cuve": "empatage",
-     "volume": 34.161119047619046,
+     "volume": 35.923023809523805,
      "contenance": 30
     }
    ]
@@ -1454,29 +1454,29 @@
   "volumes": {
    "grainKg": 5.449999999999999,
    "rapport": 3,
-   "eauEmpatage": 16.349999999999998,
-   "temperatureEau": 68.87666666666667,
-   "eauRincage": 1.0237142857142878,
+   "eauEmpatage": 17.349999999999998,
+   "temperatureEau": 68.53795389048992,
+   "eauRincage": 0,
    "infusions": [
     {
      "indice": 1,
-     "litres": 4.336383333333333,
+     "litres": 4.569716666666666,
      "temperature": 100
     },
     {
      "indice": 2,
-     "litres": 9.823235714285714,
+     "litres": 10.351807142857142,
      "temperature": 90
     }
    ],
    "absorption": 5.449999999999999,
    "evaporation": 3,
    "avantEbullition": 25.083333333333332,
-   "maische": 34.161119047619046,
+   "maische": 35.923023809523805,
    "depassements": [
     {
      "cuve": "empatage",
-     "volume": 34.161119047619046,
+     "volume": 35.923023809523805,
      "contenance": 30
     }
    ]

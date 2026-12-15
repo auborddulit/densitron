@@ -11,6 +11,12 @@
  *   post_boil (hot)        + boil_off                                       →  pre_boil (hot)
  *   pre_boil (hot)         + grain_absorption + mash_dead_space - mash_water →  sparge_water
  *
+ * With a false-bottom volume (the space under the false bottom, above the outlet: it must fill before the water
+ * reaches the grain, and drains out with the wort), the strike water fills it and the dead space first:
+ * `mash_water = grain × thickness + false_bottom + mash_dead_space` and
+ * `sparge_water = pre_boil + grain_absorption − grain × thickness − false_bottom`. Total water is unchanged.
+ * Without it, the historical split applies (dead space in the sparge water).
+ *
  * BIAB mode collapses mash + sparge into a single full-volume kettle
  * mash: `mash_water = pre_boil + grain_absorption + mash_dead_space`
  * and `sparge_water = 0`. The downstream boil-off / shrinkage / loss
@@ -29,6 +35,7 @@ export function computeWater(input: WaterInput): WaterOutput {
     mash_thickness_l_per_kg,
     grain_absorption_l_per_kg = 0.96,
     mash_dead_space_l = 0,
+    false_bottom_volume_l,
     kettle_dead_space_l = 0,
     evaporation_rate_l_per_hour = 3,
     post_boil_shrinkage_pct = 4,
@@ -61,6 +68,10 @@ export function computeWater(input: WaterInput): WaterOutput {
     // the water at once.
     mash_water_l = pre_boil_volume_l + grain_absorption_l + mash_dead_space_l;
     sparge_water_l = 0;
+  } else if (false_bottom_volume_l !== undefined) {
+    const on_grain_l = total_grain_kg * mash_thickness_l_per_kg;
+    mash_water_l = on_grain_l + false_bottom_volume_l + mash_dead_space_l;
+    sparge_water_l = pre_boil_volume_l - on_grain_l + grain_absorption_l - false_bottom_volume_l;
   } else {
     mash_water_l = total_grain_kg * mash_thickness_l_per_kg;
     sparge_water_l =

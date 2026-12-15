@@ -61,6 +61,12 @@ export interface Reglages {
   alertes: ReglagesAlertes;
   fournisseurs: Fournisseurs;
   licence: Licence;
+  /**
+   * Le volume sous le faux fond de chaque matériel, en litres (ticket n° 105), rattaché au nom du fichier du matériel
+   * (« salle.beerjson ») : BeerJSON n'a pas ce champ, il ne va jamais dans le fichier du matériel. Renommer le matériel
+   * garde l'entrée (son fichier ne change pas de nom) ; le supprimer la supprime ; une entrée sans matériel s'ignore.
+   */
+  sousFauxFond: Record<string, number>;
 }
 
 /** Les bornes du volume et du rendement habituels : celles de l'éditeur de recette. */
@@ -82,7 +88,14 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   alertes: {},
   fournisseurs: { fabricants: [], laboratoires: [] },
   licence: "cc-by",
+  sousFauxFond: {},
 };
+
+/** Les bornes du volume sous le faux fond, celles des volumes du matériel, en litres. */
+export const PLAGE_SOUS_FAUX_FOND = [0, 100000] as const;
+/** Le nom du fichier d'un matériel, clé de son volume sous le faux fond : « materiel/salle.beerjson » → « salle.beerjson ». */
+export const fichierDuMateriel = (chemin: string): string => chemin.slice(chemin.lastIndexOf("/") + 1);
+const NOM_DE_FICHIER_MATERIEL = /^[^/\\]+\.beerjson$/;
 
 export const NOM_DU_FICHIER_REGLAGES = "reglages-densitron.json";
 
@@ -151,6 +164,18 @@ function lireFournisseurs(x: unknown): Fournisseurs {
   return { fabricants: lireNoms(o?.fabricants), laboratoires: lireNoms(o?.laboratoires) };
 }
 
+/** Les volumes sous le faux fond ; une entrée bizarre est laissée, jamais le reste ; hors bornes, elle y revient. */
+function lireSousFauxFond(x: unknown): Record<string, number> {
+  const o = objet(x);
+  const out: Record<string, number> = {};
+  for (const [fichier, v] of Object.entries(o ?? {}).slice(0, 500)) {
+    if (!NOM_DE_FICHIER_MATERIEL.test(fichier) || fichier.length > 200 || typeof v !== "number" || !Number.isFinite(v)) continue;
+    out[fichier] = nombre(v, PLAGE_SOUS_FAUX_FOND, 0);
+  }
+  return rangerCles(out);
+}
+const rangerCles = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
 /** Les réglages d'un fichier : ce qui manque ou ne se lit pas prend sa valeur par défaut ; rien ne fait tomber l'appli. */
 export function lireReglagesDuTexte(texte: string | null): Reglages {
   let o: Record<string, unknown> | null = null;
@@ -182,6 +207,7 @@ export function lireReglagesDuTexte(texte: string | null): Reglages {
     alertes: lireAlertes(o.alertes),
     fournisseurs: lireFournisseurs(o.fournisseurs),
     licence: typeof o.licence === "string" && o.licence in LICENCES ? (o.licence as Licence) : d.licence,
+    sousFauxFond: lireSousFauxFond(o.sousFauxFond),
   };
 }
 
@@ -193,15 +219,15 @@ export function texteDesReglages(r: Reglages): string {
     houblonEmpatage: r.houblonEmpatage, premierMout: r.premierMout, pointEbullition: r.pointEbullition,
     produits: r.produits, acides: r.acides, calciumMinimum: r.calciumMinimum,
     volumeHabituel: r.volumeHabituel, rendementHabituel: r.rendementHabituel, eau: r.eau, alertes: r.alertes,
-    fournisseurs: r.fournisseurs, licence: r.licence,
+    fournisseurs: r.fournisseurs, licence: r.licence, sousFauxFond: rangerCles(r.sousFauxFond),
   }, null, 2)}\n`;
 }
 
 /** Les réglages qui se changent d'un bloc, sous une seule clé. */
-export type CleSimple = Exclude<keyof Reglages, "alertes" | "fournisseurs">;
+export type CleSimple = Exclude<keyof Reglages, "alertes" | "fournisseurs" | "sousFauxFond">;
 
-/** Les clés d'un réglage, pour la fusion : une par réglage, une par règle d'alerte, une par fournisseur. */
-export type CleReglage = CleSimple | `alertes.${string}` | `fournisseurs.${ListeDeFournisseurs}.${string}`;
+/** Les clés d'un réglage, pour la fusion : une par réglage, une par règle d'alerte, une par fournisseur, une par matériel. */
+export type CleReglage = CleSimple | `alertes.${string}` | `fournisseurs.${ListeDeFournisseurs}.${string}` | `sousFauxFond.${string}`;
 
 /** Change un réglage et note la clé changée. */
 export function changerReglage<K extends CleSimple>(r: Reglages, cle: K, valeur: Reglages[K]): { reglages: Reglages; cle: CleReglage } {
@@ -209,6 +235,20 @@ export function changerReglage<K extends CleSimple>(r: Reglages, cle: K, valeur:
 }
 export function changerRegle(r: Reglages, id: string, f: (x: ReglageRegle) => ReglageRegle): { reglages: Reglages; cle: CleReglage } {
   return { reglages: { ...r, alertes: { ...r.alertes, [id]: f(r.alertes[id] ?? {}) } }, cle: `alertes.${id}` };
+}
+
+/** Le volume sous le faux fond d'un matériel, d'après son chemin ; null sans entrée. */
+export function volumeSousFauxFondDe(r: Reglages, chemin: string): number | null {
+  const v = r.sousFauxFond[fichierDuMateriel(chemin)];
+  return typeof v === "number" ? v : null;
+}
+
+/** Règle (ou retire, avec null) le volume sous le faux fond d'un matériel, et note sa clé : une par matériel. */
+export function changerSousFauxFond(r: Reglages, chemin: string, litres: number | null): { reglages: Reglages; cle: CleReglage } {
+  const fichier = fichierDuMateriel(chemin);
+  const { [fichier]: _ancien, ...autres } = r.sousFauxFond;
+  const sousFauxFond = litres === null ? autres : rangerCles({ ...autres, [fichier]: nombre(litres, PLAGE_SOUS_FAUX_FOND, 0) });
+  return { reglages: { ...r, sousFauxFond }, cle: `sousFauxFond.${fichier}` };
 }
 
 /** Coche ou décoche un fournisseur et note sa clé : deux appareils qui cochent des fournisseurs différents gardent les deux. */
@@ -227,8 +267,15 @@ function avecNom(noms: string[], nom: string, coche: boolean): string[] {
  * de l'appareil. Deux appareils qui changent des réglages différents gardent donc chacun les leurs.
  */
 export function fusionnerReglages(distant: Reglages, local: Reglages, changees: Iterable<CleReglage>): Reglages {
-  const out: Reglages = { ...distant, alertes: { ...distant.alertes } };
+  const out: Reglages = { ...distant, alertes: { ...distant.alertes }, sousFauxFond: { ...distant.sousFauxFond } };
   for (const cle of changees) {
+    if (cle.startsWith("sousFauxFond.")) {
+      const fichier = cle.slice("sousFauxFond.".length);
+      const v = local.sousFauxFond[fichier];
+      if (typeof v === "number") out.sousFauxFond[fichier] = v;
+      else delete out.sousFauxFond[fichier];
+      continue;
+    }
     const f = /^fournisseurs\.(fabricants|laboratoires)\.(.+)$/s.exec(cle);
     if (f) {
       const liste = f[1] as ListeDeFournisseurs, nom = f[2]!;
@@ -242,6 +289,7 @@ export function fusionnerReglages(distant: Reglages, local: Reglages, changees: 
       (out as unknown as Record<string, unknown>)[k] = local[k];
     }
   }
+  out.sousFauxFond = rangerCles(out.sousFauxFond);
   return out;
 }
 
@@ -250,10 +298,17 @@ export const reglagesDeCalcul = (r: Reglages): ReglagesCalcul => ({ methode: r.a
 
 /**
  * Le contexte des calculs tiré des réglages et du matériel : méthodes, produits pour l'eau, calcium minimum, votre eau, alertes,
- * unité de couleur. Sans matériel ni eau, rien n'est inventé : la fiche dit ce qui manque.
+ * unité de couleur. Sans matériel ni eau, rien n'est inventé : la fiche dit ce qui manque. `chemins` : le chemin du
+ * fichier de chaque matériel, dans le même ordre, pour son volume sous le faux fond ; sans eux, il compte 0.
  */
-export function contexteDesReglages(r: Reglages, materiels: MaterielBeerJson[]): Contexte {
+export function contexteDesReglages(r: Reglages, materiels: MaterielBeerJson[], chemins: readonly string[] = []): Contexte {
+  const sousFauxFond = new Map<MaterielBeerJson, number>();
+  materiels.forEach((m, i) => {
+    const v = chemins[i] !== undefined ? volumeSousFauxFondDe(r, chemins[i]!) : null;
+    if (v !== null) sousFauxFond.set(m, v);
+  });
   return {
+    sousFauxFond,
     reglages: reglagesDeCalcul(r),
     produits: r.produits,
     acides: r.acides,

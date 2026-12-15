@@ -116,9 +116,11 @@ test("l'eau : l'eau de départ et les sels, empâtage et rinçage séparés", ()
   const parties = comparer(a, b, CONTEXTE_ESSAI);
   assert.deepEqual(ligne(parties, "Eau", "Eau de départ"), { libelle: "Eau de départ", a: "Robinet · Val-Claire (00000)", b: "Eau osmosée", nature: "changee" });
   // Avec l'eau du robinet d'essai, calcaire, il faut de l'acide ; avec l'eau osmosée, du gypse et du chlorure de calcium.
-  assert.deepEqual(ligne(parties, "Eau", "Sel d’Epsom, empâtage"), { libelle: "Sel d’Epsom, empâtage", a: "0,5\u00a0g", b: "", nature: "retiree" });
+  // 0,6 g et 8,4 mL depuis le ticket n° 105 : la perte de 1 L du pilote se remplit avec l'eau d'empâtage, calcaire, et
+  // le sel d'Epsom, que l'arrondi au plus proche (0,5 g) laissait sous le bas de la plage des sulfates, monte d’un cran.
+  assert.deepEqual(ligne(parties, "Eau", "Sel d’Epsom, empâtage"), { libelle: "Sel d’Epsom, empâtage", a: "0,6\u00a0g", b: "", nature: "retiree" });
   assert.equal(ligne(parties, "Eau", "Sel d’Epsom, rinçage")!.a, "0,5\u00a0g");
-  assert.equal(ligne(parties, "Eau", "Acide lactique 80 %, empâtage")!.a, "8,2\u00a0mL");
+  assert.equal(ligne(parties, "Eau", "Acide lactique 80 %, empâtage")!.a, "8,4\u00a0mL");
   assert.ok(partie(parties, "Eau").some((l) => l.nature === "ajoutee" && /empâtage$/.test(l.libelle)));
 });
 

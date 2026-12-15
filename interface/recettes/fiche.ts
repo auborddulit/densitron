@@ -313,11 +313,14 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
     };
   });
   const volumes: Ligne[] = v ? [
-    { nom: "Eau d’empâtage", detail: `${formaterNombre(v.rapport, 1)}\u00a0L/kg × ${formaterMasse(v.grainKg)}`, valeur: v.temperatureEau ? `${formaterLitres(v.eauEmpatage)} à ${formaterNombre(v.temperatureEau, 1)}\u00a0°C` : formaterLitres(v.eauEmpatage) },
+    { nom: "Eau d’empâtage", detail: `${formaterNombre(v.rapport, 1)}\u00a0L/kg × ${formaterMasse(v.grainKg)}${materiel!.volumeSousFauxFond + materiel!.pertesCuveEmpatage > 0 ? ", plus le faux fond et la perte" : ""}`, valeur: v.temperatureEau ? `${formaterLitres(v.eauEmpatage)} à ${formaterNombre(v.temperatureEau, 1)}\u00a0°C` : formaterLitres(v.eauEmpatage) },
     ...(v.infusions.length ? [{ nom: "Eau des infusions", detail: `${v.infusions.length === 1 ? "un palier monté" : `${v.infusions.length} paliers montés`} à l’eau bouillante`, valeur: formaterLitres(v.infusions.reduce((a, x) => a + x.litres, 0)) }] : []),
     { nom: "Absorption du grain", detail: `${formaterNombre(materiel!.absorptionGrain, 1)}\u00a0L/kg, réglage du matériel`, valeur: formaterLitres(v.absorption) },
-    { nom: "Pertes sous faux fond", detail: "réglage du matériel", valeur: formaterLitres(materiel!.pertesCuveEmpatage) },
-    { nom: "Eau de rinçage", detail: "pour atteindre le volume avant ébullition", valeur: `${formaterLitres(v.eauRincage)} à 78\u00a0°C` },
+    // La cuve sous le grain (ticket n° 105) : le volume sous le faux fond ressort avec le moût, la perte reste dans la cuve.
+    { nom: "Volume sous le faux fond", detail: "réglage du matériel, ressort avec le moût", valeur: formaterLitres(materiel!.volumeSousFauxFond) },
+    { nom: "Perte de la cuve d’empâtage", detail: "réglage du matériel, reste dans la cuve", valeur: formaterLitres(materiel!.pertesCuveEmpatage) },
+    // Un maximum : on arrête souvent le rinçage quand le moût atteint sa densité, pas quand l'eau est finie.
+    { nom: "Eau de rinçage", detail: d.avantEbullition !== null ? "au plus : s’arrêter à la densité à viser après filtration" : "pour atteindre le volume avant ébullition", valeur: `${formaterLitres(v.eauRincage)} à 78\u00a0°C` },
     { nom: "Avant ébullition", detail: `${formaterLitres(V)} + ${formaterLitres(v.evaporation)} évaporés + pertes et retrait`, valeur: formaterLitres(v.avantEbullition) },
     // La maische seule, à vérifier au densimètre avant d'ajouter quoi que ce soit ; sans maische (tout en extraits), pas de ligne.
     ...(d.avantEbullition !== null ? [{ nom: "Densité à viser après filtration", detail: "Sans les sucres ajoutés à l’ébullition", valeur: formaterPlato(d.avantEbullition) }] : []),

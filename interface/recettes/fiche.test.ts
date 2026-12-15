@@ -35,7 +35,7 @@ test("la fiche de l'Oatmeal Stout : en-tête, chiffres en °P, parts des grains,
   const parts = f.recette.fermentescibles.reduce((s, l) => s + Number(l.part!.replace("\u00a0%", "").replace(",", ".")), 0);
   assert.ok(Math.abs(parts - 100) <= 3, `parts : ${parts}`);
   assert.match(f.recette.houblons[0]!.detail, /^Ébullition, 60\u00a0min · \d+\u00a0IBU$/);
-  assert.ok(f.empatage.volumes.length === 7 && f.empatage.cuves.length === 1 && !f.empatage.cuves[0]!.includes("déborde"));
+  assert.ok(f.empatage.volumes.length === 8 && f.empatage.cuves.length === 1 && !f.empatage.cuves[0]!.includes("déborde"));
   assert.ok(f.eau && f.eau.verification.length === 6 && f.eau.aAjouter.length === 2);
   assert.equal(f.eau.verification.find((v) => v.ion === "Bicarbonates")!.plage, "selon le pH");
   // Eau d'exemple dure (calcium 92 mg/L, au-dessus du style) : sulfates et chlorures montent à 50 sans sel de calcium,
@@ -294,36 +294,39 @@ test("bière finie : sans pertes saisies, la ligne affiche le volume en fermente
 // Relevé sur main avant le ticket n° 57 : le matériel des essais (pertes au fermenteur de 0,5 L), votre eau d'essai.
 // Depuis le ticket n° 38, la densité d'avant ébullition a sa propre ligne, avec les mêmes chiffres ; seule celle de la
 // West Coast IPA a changé (12,9 °P avec son dextrose, 11,9 °P sans), c'est ce que le ticket a décidé.
+// Depuis le ticket n° 105, la perte de 1 L du pilote passe du rinçage à l'empâtage (1 L de plus à empâter, une eau un
+// peu moins chaude, 1 L de moins à rincer), et la cuve a deux lignes : le volume sous le faux fond (0 L, sans réglage)
+// et la perte. Les densités, l'avant ébullition et le volume final ne bougent pas.
 const CHIFFRES_AVANT_57: Record<string, { meta: string; tuiles: string[]; volumes: string[] }> = {
   "brewdog-punk-ipa-2007": {
     meta: "American IPA (BJCP 21A) · 20,0 L · rendement 82 % · Pilote 25 L",
     tuiles: ["16,7 °P", "4,4 °P", "6,7 %", "49 IBU", "8 EBC"],
-    volumes: ["Eau d’empâtage : 15,9 L à 71,2 °C", "Absorption du grain : 5,3 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,5 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 13,5 °P", "Volume final : 20,0 L · 16,7 °P"],
+    volumes: ["Eau d’empâtage : 16,9 L à 70,8 °C", "Absorption du grain : 5,3 L", "Volume sous le faux fond : 0,0 L", "Perte de la cuve d’empâtage : 1,0 L", "Eau de rinçage : 14,5 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 13,5 °P", "Volume final : 20,0 L · 16,7 °P"],
   },
   "cascade-pale-ale": {
     meta: "American Pale Ale (BJCP 18B) · 20,0 L · rendement 72 % · Pilote 25 L",
     tuiles: ["13,3 °P", "2,6 °P", "5,7 %", "37 IBU", "15 EBC"],
-    volumes: ["Eau d’empâtage : 14,6 L à 72,3 °C", "Absorption du grain : 4,9 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 16,4 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 10,7 °P", "Volume final : 20,0 L · 13,3 °P"],
+    volumes: ["Eau d’empâtage : 15,6 L à 71,9 °C", "Absorption du grain : 4,9 L", "Volume sous le faux fond : 0,0 L", "Perte de la cuve d’empâtage : 1,0 L", "Eau de rinçage : 15,4 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 10,7 °P", "Volume final : 20,0 L · 13,3 °P"],
   },
   "double-ipa-mandarina": {
     meta: "Double IPA (BJCP 22A) · 22,0 L · rendement 75 % · Pilote 25 L",
     tuiles: ["19,0 °P", "4,4 °P", "8,0 %", "100 IBU", "14 EBC"],
-    volumes: ["Eau d’empâtage : 22,2 L à 73,4 °C", "Absorption du grain : 7,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 13,4 L à 78 °C", "Avant ébullition : 27,2 L", "Densité à viser après filtration : 15,6 °P", "Volume final : 22,0 L · 19,0 °P"],
+    volumes: ["Eau d’empâtage : 23,2 L à 73,1 °C", "Absorption du grain : 7,4 L", "Volume sous le faux fond : 0,0 L", "Perte de la cuve d’empâtage : 1,0 L", "Eau de rinçage : 12,4 L à 78 °C", "Avant ébullition : 27,2 L", "Densité à viser après filtration : 15,6 °P", "Volume final : 22,0 L · 19,0 °P"],
   },
   "mosaic-smash-neipa": {
     meta: "New England IPA (BJCP 21C) · 21,0 L · rendement 65 % · Pilote 25 L",
     tuiles: ["13,5 °P", "2,8 °P", "5,7 %", "44 IBU", "11 EBC"],
-    volumes: ["Eau d’empâtage : 16,9 L à 73,4 °C", "Absorption du grain : 5,6 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,8 L à 78 °C", "Avant ébullition : 26,1 L", "Densité à viser après filtration : 10,9 °P", "Volume final : 21,0 L · 13,5 °P"],
+    volumes: ["Eau d’empâtage : 17,9 L à 73,1 °C", "Absorption du grain : 5,6 L", "Volume sous le faux fond : 0,0 L", "Perte de la cuve d’empâtage : 1,0 L", "Eau de rinçage : 14,8 L à 78 °C", "Avant ébullition : 26,1 L", "Densité à viser après filtration : 10,9 °P", "Volume final : 21,0 L · 13,5 °P"],
   },
   "oatmeal-stout": {
     meta: "Oatmeal Stout (BJCP 16B) · 20,0 L · rendement 70 % · Pilote 25 L",
     tuiles: ["13,2 °P", "3,4 °P", "5,3 %", "28 IBU", "68 EBC"],
-    volumes: ["Eau d’empâtage : 15,3 L à 73,4 °C", "Absorption du grain : 5,1 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,9 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 10,7 °P", "Volume final : 20,0 L · 13,2 °P"],
+    volumes: ["Eau d’empâtage : 16,3 L à 73,0 °C", "Absorption du grain : 5,1 L", "Volume sous le faux fond : 0,0 L", "Perte de la cuve d’empâtage : 1,0 L", "Eau de rinçage : 14,9 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 10,7 °P", "Volume final : 20,0 L · 13,2 °P"],
   },
   "west-coast-ipa": {
     meta: "American IPA (BJCP 21A) · 20,0 L · rendement 72 % · Pilote 25 L",
     tuiles: ["15,9 °P", "3,2 °P", "6,9 %", "34 IBU", "16 EBC"],
-    volumes: ["Eau d’empâtage : 16,3 L à 68,9 °C", "Absorption du grain : 5,4 L", "Pertes sous faux fond : 1,0 L", "Eau de rinçage : 15,2 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 11,9 °P", "Volume final : 20,0 L · 15,9 °P"],
+    volumes: ["Eau d’empâtage : 17,3 L à 68,5 °C", "Absorption du grain : 5,4 L", "Volume sous le faux fond : 0,0 L", "Perte de la cuve d’empâtage : 1,0 L", "Eau de rinçage : 14,2 L à 78 °C", "Avant ébullition : 25,1 L", "Densité à viser après filtration : 11,9 °P", "Volume final : 20,0 L · 15,9 °P"],
   },
 };
 

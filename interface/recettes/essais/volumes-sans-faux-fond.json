@@ -1,0 +1,1082 @@
+{
+ "brewdog-punk-ipa-2007 · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 5.3,
+   "rapport": 3,
+   "eauEmpatage": 15.899999999999999,
+   "temperatureEau": 71.15,
+   "eauRincage": 14.483333333333334,
+   "infusions": [],
+   "absorption": 5.3,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 19.451,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.9
+    },
+    {
+     "unit": "C",
+     "value": 71.2
+    }
+   ]
+  ]
+ },
+ "brewdog-punk-ipa-2007 · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 5.3,
+   "rapport": 3,
+   "eauEmpatage": 15.899999999999999,
+   "temperatureEau": 71.15,
+   "eauRincage": 14.483333333333334,
+   "infusions": [],
+   "absorption": 5.3,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 19.451,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.9
+    },
+    {
+     "unit": "C",
+     "value": 71.2
+    }
+   ]
+  ]
+ },
+ "cascade-pale-ale · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 4.8500000000000005,
+   "rapport": 3,
+   "eauEmpatage": 14.55,
+   "temperatureEau": 72.28666666666666,
+   "eauRincage": 15.383333333333333,
+   "infusions": [],
+   "absorption": 4.8500000000000005,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 17.799500000000002,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 14.6
+    },
+    {
+     "unit": "C",
+     "value": 72.3
+    }
+   ]
+  ]
+ },
+ "cascade-pale-ale · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 4.8500000000000005,
+   "rapport": 3,
+   "eauEmpatage": 14.55,
+   "temperatureEau": 72.28666666666666,
+   "eauRincage": 15.383333333333333,
+   "infusions": [],
+   "absorption": 4.8500000000000005,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 17.799500000000002,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 14.6
+    },
+    {
+     "unit": "C",
+     "value": 72.3
+    }
+   ]
+  ]
+ },
+ "double-ipa-mandarina · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 7.4,
+   "rapport": 3,
+   "eauEmpatage": 22.200000000000003,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 12.366666666666665,
+   "infusions": [],
+   "absorption": 7.4,
+   "evaporation": 3,
+   "avantEbullition": 27.166666666666668,
+   "maische": 27.158,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 22.2
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "double-ipa-mandarina · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 7.4,
+   "rapport": 3,
+   "eauEmpatage": 22.200000000000003,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 12.366666666666665,
+   "infusions": [],
+   "absorption": 7.4,
+   "evaporation": 3,
+   "avantEbullition": 27.166666666666668,
+   "maische": 27.158,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 22.2
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "mosaic-smash-neipa · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 5.649999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.949999999999996,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 14.825000000000003,
+   "infusions": [],
+   "absorption": 5.649999999999999,
+   "evaporation": 3,
+   "avantEbullition": 26.125,
+   "maische": 20.735499999999995,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.9
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ]
+  ]
+ },
+ "mosaic-smash-neipa · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 5.649999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.949999999999996,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 14.825000000000003,
+   "infusions": [],
+   "absorption": 5.649999999999999,
+   "evaporation": 3,
+   "avantEbullition": 26.125,
+   "maische": 20.735499999999995,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.9
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ]
+  ]
+ },
+ "oatmeal-stout · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 14.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "oatmeal-stout · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 14.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "west-coast-ipa · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 14.183333333333334,
+   "infusions": [],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 20.001499999999997,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "west-coast-ipa · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 14.183333333333334,
+   "infusions": [],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 20.001499999999997,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 14.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 14.883333333333333,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "variante : paliers par infusion · Pilote 25 L · 100 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 0.023714285714287797,
+   "infusions": [
+    {
+     "indice": 1,
+     "litres": 4.336383333333333,
+     "temperature": 100
+    },
+    {
+     "indice": 2,
+     "litres": 9.823235714285714,
+     "temperature": 90
+    }
+   ],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 34.161119047619046,
+   "depassements": [
+    {
+     "cuve": "empatage",
+     "volume": 34.161119047619046,
+     "contenance": 30
+    }
+   ]
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 4.3
+    },
+    {
+     "unit": "C",
+     "value": 100
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 9.8
+    },
+    {
+     "unit": "C",
+     "value": 90
+    }
+   ]
+  ]
+ },
+ "variante : paliers par infusion · Pilote 25 L · 95 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 0,
+   "infusions": [
+    {
+     "indice": 1,
+     "litres": 5.20366,
+     "temperature": 95
+    },
+    {
+     "indice": 2,
+     "litres": 10.194925714285713,
+     "temperature": 90
+    }
+   ],
+   "absorption": 5.449999999999999,
+   "evaporation": 3,
+   "avantEbullition": 25.083333333333332,
+   "maische": 35.40008571428571,
+   "depassements": [
+    {
+     "cuve": "empatage",
+     "volume": 35.40008571428571,
+     "contenance": 30
+    }
+   ]
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 5.2
+    },
+    {
+     "unit": "C",
+     "value": 95
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 10.2
+    },
+    {
+     "unit": "C",
+     "value": 90
+    }
+   ]
+  ]
+ },
+ "brewdog-punk-ipa-2007 · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 5.3,
+   "rapport": 3,
+   "eauEmpatage": 15.899999999999999,
+   "temperatureEau": 71.15,
+   "eauRincage": 96.69166666666668,
+   "infusions": [],
+   "absorption": 5.3,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 19.451,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.9
+    },
+    {
+     "unit": "C",
+     "value": 71.2
+    }
+   ]
+  ]
+ },
+ "brewdog-punk-ipa-2007 · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 5.3,
+   "rapport": 3,
+   "eauEmpatage": 15.899999999999999,
+   "temperatureEau": 71.15,
+   "eauRincage": 96.69166666666668,
+   "infusions": [],
+   "absorption": 5.3,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 19.451,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.9
+    },
+    {
+     "unit": "C",
+     "value": 71.2
+    }
+   ]
+  ]
+ },
+ "cascade-pale-ale · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 4.8500000000000005,
+   "rapport": 3,
+   "eauEmpatage": 14.55,
+   "temperatureEau": 72.28666666666666,
+   "eauRincage": 97.59166666666667,
+   "infusions": [],
+   "absorption": 4.8500000000000005,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 17.799500000000002,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 14.6
+    },
+    {
+     "unit": "C",
+     "value": 72.3
+    }
+   ]
+  ]
+ },
+ "cascade-pale-ale · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 4.8500000000000005,
+   "rapport": 3,
+   "eauEmpatage": 14.55,
+   "temperatureEau": 72.28666666666666,
+   "eauRincage": 97.59166666666667,
+   "infusions": [],
+   "absorption": 4.8500000000000005,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 17.799500000000002,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 14.6
+    },
+    {
+     "unit": "C",
+     "value": 72.3
+    }
+   ]
+  ]
+ },
+ "double-ipa-mandarina · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 7.4,
+   "rapport": 3,
+   "eauEmpatage": 22.200000000000003,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 94.575,
+   "infusions": [],
+   "absorption": 7.4,
+   "evaporation": 50,
+   "avantEbullition": 109.375,
+   "maische": 27.158,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 22.2
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "double-ipa-mandarina · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 7.4,
+   "rapport": 3,
+   "eauEmpatage": 22.200000000000003,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 94.575,
+   "infusions": [],
+   "absorption": 7.4,
+   "evaporation": 50,
+   "avantEbullition": 109.375,
+   "maische": 27.158,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 22.2
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "mosaic-smash-neipa · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 5.649999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.949999999999996,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 97.03333333333336,
+   "infusions": [],
+   "absorption": 5.649999999999999,
+   "evaporation": 50,
+   "avantEbullition": 108.33333333333334,
+   "maische": 20.735499999999995,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.9
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ]
+  ]
+ },
+ "mosaic-smash-neipa · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 5.649999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.949999999999996,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 97.03333333333336,
+   "infusions": [],
+   "absorption": 5.649999999999999,
+   "evaporation": 50,
+   "avantEbullition": 108.33333333333334,
+   "maische": 20.735499999999995,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.9
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ]
+  ]
+ },
+ "oatmeal-stout · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 97.09166666666667,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "oatmeal-stout · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 97.09166666666667,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "west-coast-ipa · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 96.39166666666668,
+   "infusions": [],
+   "absorption": 5.449999999999999,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 20.001499999999997,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "west-coast-ipa · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 96.39166666666668,
+   "infusions": [],
+   "absorption": 5.449999999999999,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 20.001499999999997,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 97.09166666666667,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "variante : premier moût, empâtage, hopstand, 15 min · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 5.1,
+   "rapport": 3,
+   "eauEmpatage": 15.299999999999999,
+   "temperatureEau": 73.42333333333333,
+   "eauRincage": 97.09166666666667,
+   "infusions": [],
+   "absorption": 5.1,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 18.717,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 15.3
+    },
+    {
+     "unit": "C",
+     "value": 73.4
+    }
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ },
+ "variante : paliers par infusion · Salle de brassage 10 hL · 100 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 82.23204761904763,
+   "infusions": [
+    {
+     "indice": 1,
+     "litres": 4.336383333333333,
+     "temperature": 100
+    },
+    {
+     "indice": 2,
+     "litres": 9.823235714285714,
+     "temperature": 90
+    }
+   ],
+   "absorption": 5.449999999999999,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 34.161119047619046,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 4.3
+    },
+    {
+     "unit": "C",
+     "value": 100
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 9.8
+    },
+    {
+     "unit": "C",
+     "value": 90
+    }
+   ]
+  ]
+ },
+ "variante : paliers par infusion · Salle de brassage 10 hL · 95 °C": {
+  "volumes": {
+   "grainKg": 5.449999999999999,
+   "rapport": 3,
+   "eauEmpatage": 16.349999999999998,
+   "temperatureEau": 68.87666666666667,
+   "eauRincage": 80.99308095238096,
+   "infusions": [
+    {
+     "indice": 1,
+     "litres": 5.20366,
+     "temperature": 95
+    },
+    {
+     "indice": 2,
+     "litres": 10.194925714285713,
+     "temperature": 90
+    }
+   ],
+   "absorption": 5.449999999999999,
+   "evaporation": 50,
+   "avantEbullition": 107.29166666666667,
+   "maische": 35.40008571428571,
+   "depassements": []
+  },
+  "paliers": [
+   [
+    {
+     "unit": "l",
+     "value": 16.3
+    },
+    {
+     "unit": "C",
+     "value": 68.9
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 5.2
+    },
+    {
+     "unit": "C",
+     "value": 95
+    }
+   ],
+   [
+    {
+     "unit": "l",
+     "value": 10.2
+    },
+    {
+     "unit": "C",
+     "value": 90
+    }
+   ]
+  ]
+ }
+}

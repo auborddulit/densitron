@@ -321,6 +321,40 @@ export function proposerSels(depart: Ions, o: Objectif, produits: Produits, calc
 /** Grammes à peser : au gramme près dès 100 L d'eau, au dixième de gramme en dessous. */
 export const arrondiSel = (g: number, litres: number): number => (litres >= 100 ? Math.round(g) : Math.round(g * 10) / 10);
 
+/**
+ * Les grammes à peser pour des sels exacts : `arrondiSel`, sauf quand l'arrondi le plus proche fait passer un ion sous
+ * le bas de sa plage (il y était avec les grammes exacts). Un seul sel monte alors d'un cran de l'arrondi (0,1 g sous
+ * 100 L d'eau, 1 g à partir de 100 L) : un sel que la proposition contient déjà, qui apporte cet ion, et qui ne fait
+ * sortir aucun ion du haut de sa plage, lue au sens strict ; entre plusieurs, celui qui change le moins les autres ions.
+ * Sans sel qui convienne, l'arrondi au plus proche reste (ticket n° 105, réponses de l'administrateur du 15 décembre
+ * 2026). Les bicarbonates, que l'acide règle, n'y entrent pas.
+ */
+export function arrondirLesSels(exacts: Sels, litres: number, depart: Ions, plages: Record<Ion, Plage>): Sels {
+  const g: Sels = {};
+  for (const [k, x] of Object.entries(exacts) as [Sel, number][]) g[k] = arrondiSel(x, litres);
+  if (litres > 0) {
+    const cran = litres >= 100 ? 1 : 0.1;
+    const exact = ionsApres(depart, exacts, litres);
+    const ions = Object.keys(plages) as Ion[];
+    for (const ion of ["ca", "mg", "na", "so4", "cl"] as const) {
+      const bas = plages[ion][0], avant = ionsApres(depart, g, litres);
+      // Le calcul vise le bas de la plage : les grammes exacts y sont, au centième de mg/L près.
+      if (exact[ion] < bas - 0.01 || avant[ion] >= bas) continue;
+      let choisi: { sel: Sel; ecart: number } | null = null;
+      for (const k of Object.keys(exacts) as Sel[]) {
+        if (!(ion in SELS[k].ions) || !(g[k]! > 0)) continue;
+        const essai = { ...g, [k]: Math.round((g[k]! + cran) * 10) / 10 }, apres = ionsApres(depart, essai, litres);
+        // La plage au sens strict : aucun ion qui monte ne finit au-dessus du haut de la sienne.
+        if (ions.some((i) => apres[i] > avant[i] && apres[i] > plages[i][1])) continue;
+        const ecart = ions.reduce((t, i) => (i === ion ? t : t + Math.abs(apres[i] - avant[i])), 0);
+        if (!choisi || ecart < choisi.ecart) choisi = { sel: k, ecart };
+      }
+      if (choisi) g[choisi.sel] = Math.round((g[choisi.sel]! + cran) * 10) / 10;
+    }
+  }
+  return Object.fromEntries(Object.entries(g).filter(([, x]) => x > 0));
+}
+
 // ── pH d'empâtage ──────────────────────────────────────────────────────────────────────────────────────────────────
 export const TAMPON = 35;   // mEq par kg de grain et par unité de pH
 
@@ -401,7 +435,7 @@ export function calculerEau(recette: RecetteBeerJson, eauEmpatage: number, eauRi
  */
 export function traitementAutomatique(recette: RecetteBeerJson, eauEmpatage: number, eauRincage: number, depart: Ions, o: Objectif, produits: Produits, phVise: number, acide: Acide = "lactique", acides: Concentrations = CONCENTRATIONS_PAR_DEFAUT, calciumMinimum: number = CALCIUM_MINIMUM.defaut): TraitementEau {
   const c = proposerSels(depart, o, produits, calciumMinimum);
-  const grammes = (v: number): Sels => Object.fromEntries(Object.entries(c).map(([k, cc]) => [k, arrondiSel((cc ?? 0) * v, v)]).filter(([, g]) => (g as number) > 0));
+  const grammes = (v: number): Sels => arrondirLesSels(Object.fromEntries(Object.entries(c).map(([k, cc]) => [k, (cc ?? 0) * v])), v, depart, o.plages);
   const choisi: Acide = produits[acide] ? acide : (Object.keys(ACIDES) as Acide[]).find((a) => produits[a]) ?? acide;
   const t: TraitementEau = { empatage: grammes(eauEmpatage), rincage: grammes(eauRincage), acide: choisi, concentration: concentrationPermise(choisi, acides[choisi]), acideEmpatage: 0, acideRincage: 0 };
   let w = calculerEau(recette, eauEmpatage, eauRincage, depart, t, phVise);

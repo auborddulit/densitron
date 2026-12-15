@@ -7,7 +7,8 @@
 // Quand un document a changé ici et ailleurs à la fois :
 //   - les réglages se fusionnent clé par clé (chaque appareil garde les réglages qu'il a changés) ;
 //   - un matériel garde la version du Nextcloud, et celle de l'appareil devient un second matériel, « (téléphone) »
-//     ou « (ordinateur) », à envoyer : rien n'est perdu, l'utilisateur supprime celui qu'il ne veut pas.
+//     ou « (ordinateur) », à envoyer : rien n'est perdu, l'utilisateur supprime celui qu'il ne veut pas. C'est la même
+//     cuve : la copie reçoit le volume sous le faux fond du matériel d'origine, s'il en a un (ticket n° 105).
 //
 // Aucun DELETE ne part sans If-Match (ticket n° 50) : un document supprimé ici dont l'ETag n'est pas connu est d'abord
 // lu (GET) et comparé au texte gardé dans son suivi ; le même, il part avec l'ETag de la version lue ; un autre, il
@@ -21,7 +22,9 @@
 //   - rejoindre un autre dossier (`rejoindre`) retire les uns et les autres : c'est ce qu'on a demandé.
 
 import { cheminDuMateriel, lireFichierMateriel, texteDuMateriel } from "../recettes/materiel.ts";
-import { fusionnerReglages, lireReglagesDuTexte, NOM_DU_FICHIER_REGLAGES, texteDesReglages, type CleReglage } from "../recettes/reglages.ts";
+import {
+  changerSousFauxFond, fusionnerReglages, lireReglagesDuTexte, NOM_DU_FICHIER_REGLAGES, texteDesReglages, volumeSousFauxFondDe, type CleReglage,
+} from "../recettes/reglages.ts";
 import { CORPS_PROPFIND, lireDossier, lireEntrees } from "./propfind.ts";
 import { retraitEnMasse } from "./synchro.ts";
 import { enTete, ErreurNextcloud, etagNet, type ReponseDav, type Transport } from "./transport.ts";
@@ -100,6 +103,17 @@ export function supprimerDocument(e: EtatDocuments, chemin: string): EtatDocumen
   }
   const texte = e.textes[chemin];
   return { textes, suivis: { ...e.suivis, [chemin]: { ...s, supprime: true, aEnvoyer: false, ...(texte !== undefined ? { texte } : {}) } } };
+}
+
+/**
+ * Le volume sous le faux fond d'un matériel, dans les réglages de l'appareil (ticket n° 105) : réglé, ou retiré avec
+ * null ; la clé changée est notée, pour la fusion. Rien ne s'écrit quand l'entrée est déjà celle-là.
+ */
+export function avecSousFauxFond(e: EtatDocuments, chemin: string, litres: number | null): EtatDocuments {
+  const avant = lireReglagesDuTexte(e.textes[CHEMIN_REGLAGES] ?? null);
+  if (volumeSousFauxFondDe(avant, chemin) === litres) return e;
+  const { reglages, cle } = changerSousFauxFond(avant, chemin, litres);
+  return ecrireDocument(e, CHEMIN_REGLAGES, texteDesReglages(reglages), [cle]);
 }
 
 export const aEnvoyerDocuments = (e: EtatDocuments): number =>
@@ -194,6 +208,9 @@ export async function synchroniserDocuments(t: Transport, m: MagasinDocuments, o
         const nom = `${materiel.name} (${o.appareil})`;
         const copie = cheminDuMateriel(nom, [...Object.keys(y.textes), ...distants.keys()]);
         y = ecrireDocument(y, copie, texteDuMateriel({ ...materiel, name: nom }));
+        // La même cuve : la copie reprend le volume sous le faux fond du matériel d'origine, s'il en a un.
+        const litres = volumeSousFauxFondDe(lireReglagesDuTexte(y.textes[CHEMIN_REGLAGES] ?? null), c);
+        if (litres !== null) y = avecSousFauxFond(y, copie, litres);
       }
       return y;
     });

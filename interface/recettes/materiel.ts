@@ -13,8 +13,14 @@ export interface ParametresMateriel {
   nom: string;
   /** Contenance utile de la cuve d'empâtage, en litres (null si le profil n'en a pas). */
   volumeCuveEmpatage: number | null;
-  /** Ce qui reste sous le faux fond de la cuve d'empâtage, en litres. */
+  /** La perte de la cuve d'empâtage, en litres : ce qui reste dans la cuve, sous la sortie (le `loss` de BeerJSON). */
   pertesCuveEmpatage: number;
+  /**
+   * Le volume sous le faux fond, au-dessus de la sortie, en litres : l'eau d'empâtage le remplit avant d'atteindre le
+   * grain, et il ressort avec le moût (ticket n° 105). BeerJSON n'a pas ce champ : il se garde dans les réglages, une
+   * valeur par matériel (`Reglages.sousFauxFond`), jamais dans le fichier du matériel ; 0 sans entrée.
+   */
+  volumeSousFauxFond: number;
   /** Eau retenue par le grain, en L/kg. */
   absorptionGrain: number;
   volumeChaudiere: number | null;
@@ -44,6 +50,8 @@ export function lireMateriel(m: MaterielBeerJson): ParametresMateriel {
     nom: m.name,
     volumeCuveEmpatage: cuve ? toLiters(cuve.maximum_volume) : null,
     pertesCuveEmpatage: cuve ? toLiters(cuve.loss) : 0,
+    // Le fichier n'en dit rien : le volume des réglages s'y ajoute (analyse.ts, l'écran du matériel).
+    volumeSousFauxFond: 0,
     absorptionGrain: absorption ? absorption.value * (LITRES_PAR_KG[absorption.unit] ?? 1) : 1.0,
     volumeChaudiere: chaudiere ? toLiters(chaudiere.maximum_volume) : null,
     evaporation: chaudiere?.boil_rate_per_hour ? toLiters(chaudiere.boil_rate_per_hour) : 3,
@@ -109,10 +117,22 @@ export function cheminDuMateriel(nom: string, existants: Iterable<string>): stri
 /** Ce que l'écran du matériel dit de la cuve d'eau chaude (ticket n° 57). */
 export const NOTE_EAU_CHAUDE = "Pour mémoire : elle part dans le fichier pour le logiciel de brassage, sans effet sur les calculs de Densitron.";
 
+/**
+ * La remarque des matériels enregistrés avant le ticket n° 105, quand « Pertes sous faux fond » comptait les deux
+ * volumes : elle s'affiche tant que les réglages n'ont aucune entrée pour ce matériel et que sa perte n'est pas nulle,
+ * et disparaît dès qu'on modifie l'un des deux champs. Enregistrer le matériel écrit son entrée (0 compris) : elle ne
+ * revient plus. Un matériel neuf écrit son entrée dès son premier enregistrement, et ne l'affiche jamais (réponses de
+ * l'administrateur du 15 décembre 2026).
+ */
+export const REMARQUE_FAUX_FOND = "Vérifiez ces deux volumes : la perte ne compte plus que ce qui reste sous la sortie.";
+export function remarqueDuFauxFond(x: { entree: boolean; modifie: boolean; perte: number }): string | null {
+  return !x.entree && !x.modifie && x.perte !== 0 ? REMARQUE_FAUX_FOND : null;
+}
+
 /** Un matériel neuf à remplir : celui du pilote d'exemple, à modifier. */
 export const MATERIEL_NEUF: ParametresMateriel = {
   nom: "Mon matériel", volumeEauChaude: null, pertesEauChaude: 0,
-  volumeCuveEmpatage: 30, pertesCuveEmpatage: 1, absorptionGrain: 1,
+  volumeCuveEmpatage: 30, pertesCuveEmpatage: 1, volumeSousFauxFond: 0, absorptionGrain: 1,
   volumeChaudiere: 30, evaporation: 3, pertesChaudiere: 1.2,
   volumeFermenteur: 30, pertesFermenteur: 0.5,
 };

@@ -8,6 +8,11 @@
 // Palmer (cahier des charges, fonction 2), W = (T2 − T1)(0,41 G + Wm) / (Tw − T2). Cette eau vient en déduction du
 // rinçage : le total d'eau ne change pas. Une étape « sparge » de BeerJSON est le rinçage, pas un palier. L'eau ajoutée
 // ne dépasse pas le point d'ébullition de la brasserie (ticket n° 98) : en altitude, elle bout sous 100 °C.
+//
+// L'eau d'empâtage remplit d'abord la cuve sous le grain (ticket n° 105, le modèle de Brewtarget) : le volume sous le
+// faux fond, qui ressort avec le moût, et la perte, sous la sortie, qui reste dans la cuve. Eau d'empâtage = grain ×
+// rapport + volume sous le faux fond + perte ; eau de rinçage = avant ébullition + absorption − grain × rapport − volume
+// sous le faux fond. L'eau totale ne change pas, et toute l'eau d'empâtage chauffe avec la maische.
 
 import { toCelsius, toLiters } from "#adapters";
 import { computeStrikeTemp, computeWater } from "#calc";
@@ -67,6 +72,7 @@ export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMa
     mash_thickness_l_per_kg: rapport,
     grain_absorption_l_per_kg: materiel.absorptionGrain,
     mash_dead_space_l: materiel.pertesCuveEmpatage,
+    false_bottom_volume_l: materiel.volumeSousFauxFond,
     kettle_dead_space_l: materiel.pertesChaudiere,
     evaporation_rate_l_per_hour: materiel.evaporation,
     kettle_to_fermenter_loss_l: 0,
@@ -76,7 +82,8 @@ export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMa
     ? computeStrikeTemp({
         mash_target_c: toCelsius(premier.step_temperature),
         grain_temp_c: recette.mash?.grain_temperature ? toCelsius(recette.mash.grain_temperature) : 18,
-        thickness_l_per_kg: rapport,
+        // Toute l'eau d'empâtage, faux fond et perte compris, se mélange au grain.
+        thickness_l_per_kg: eau.mash_water_l / grainKg,
       }).strike_temp_c
     : null;
   // Paliers suivants montés par infusion : l'eau à ajouter, palier après palier.

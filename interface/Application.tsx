@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appliquerAccent, appliquerTheme, garderAccent, garderTheme, lireAccent, lireTheme, suivreLesBarres, themeDuTelephone, type Accent, type Theme } from "./apparence.ts";
-import { CHEMIN_REGLAGES, DOSSIER_MATERIEL, ecrireDocument, supprimerDocument, synchroniserDocuments, type EtatDocuments, type MagasinDocuments, type OptionsDocuments } from "./nextcloud/documents.ts";
+import { avecSousFauxFond, CHEMIN_REGLAGES, DOSSIER_MATERIEL, ecrireDocument, supprimerDocument, synchroniserDocuments, type EtatDocuments, type MagasinDocuments, type OptionsDocuments } from "./nextcloud/documents.ts";
 import { ActionsRecette } from "./pages/ActionsRecette.tsx";
 import { Alertes } from "./pages/Alertes.tsx";
 import { APropos } from "./pages/APropos.tsx";
@@ -31,7 +31,7 @@ import { cheminDuMateriel, ecrireMateriel, lireFichierMateriel, lireMateriel, te
 import { mettreALEchelle, sansProfilVise } from "./recettes/partage.ts";
 import { ingredientsUtilises } from "./recettes/choix.ts";
 import {
-  changerFournisseur, changerReglage, changerRegle, contexteDesReglages, lireReglagesDuTexte, texteDesReglages, type CleReglage, type CleSimple, type ListeDeFournisseurs, type ReglageRegle, type Reglages as LesReglages,
+  changerFournisseur, changerReglage, changerRegle, contexteDesReglages, lireReglagesDuTexte, texteDesReglages, volumeSousFauxFondDe, type CleReglage, type CleSimple, type ListeDeFournisseurs, type ReglageRegle, type Reglages as LesReglages,
 } from "./recettes/reglages.ts";
 import { Annonce, Fenetre, ListeAlertes, type ActionAnnonce } from "./composants.tsx";
 import { LISTE, lireAdresse, maniereDAller, pasDeSortieDeLEdition, quitteLEdition, type Adresse, type Onglet, type QuoiAjouter } from "./navigation.ts";
@@ -185,7 +185,7 @@ export function Application() {
     .filter(([c]) => c.startsWith(DOSSIER_MATERIEL))
     .flatMap(([chemin, texte]) => { const m = lireFichierMateriel(texte); return m ? [{ chemin, materiel: m }] : []; })
     .sort((a, b) => a.materiel.name.localeCompare(b.materiel.name, "fr")), [docs]);
-  const contexte = useMemo(() => contexteDesReglages(reglages, materiels.map((m) => m.materiel)), [reglages, materiels]);
+  const contexte = useMemo(() => contexteDesReglages(reglages, materiels.map((m) => m.materiel), materiels.map((m) => m.chemin)), [reglages, materiels]);
   const [accent, setAccent] = useState<Accent>(() => lireAccent(stockageLocal()));
   const [theme, setTheme] = useState<Theme>(() => lireTheme(stockageLocal()));
   /** Le relais local tourne (appli de bureau) : « Ouvrir dans le navigateur ». */
@@ -236,7 +236,9 @@ export function Application() {
   const surRegle = (id: string, f: (r: ReglageRegle) => ReglageRegle) => changerLesReglages(changerRegle(reglagesCourants(), id, f));
   const enregistrerMateriel = (chemin: string | null, p: ParametresMateriel) => {
     const c = chemin ?? cheminDuMateriel(p.nom, Object.keys(docsRef.current.textes));
-    if (!ecrireDocs(ecrireDocument(docsRef.current, c, texteDuMateriel(ecrireMateriel(p))))) {
+    // Le volume sous le faux fond va dans les réglages, jamais dans le fichier du matériel : son entrée s'écrit à chaque
+    // enregistrement, 0 compris (ticket n° 105).
+    if (!ecrireDocs(avecSousFauxFond(ecrireDocument(docsRef.current, c, texteDuMateriel(ecrireMateriel(p))), c, p.volumeSousFauxFond))) {
       annoncer("Le matériel n’a pas pu être gardé sur cet appareil : le stockage est plein ou refusé.", true);
       return;
     }
@@ -245,7 +247,7 @@ export function Application() {
     window.history.back();
   };
   const supprimerMateriel = (chemin: string) => {
-    ecrireDocs(supprimerDocument(docsRef.current, chemin));
+    ecrireDocs(avecSousFauxFond(supprimerDocument(docsRef.current, chemin), chemin, null));
     annoncer("Matériel supprimé. Il part dans la corbeille de Nextcloud.");
     void synchroniserMaintenant();
     window.history.back();
@@ -912,7 +914,8 @@ export function Application() {
     ecran = (
       <Materiel
         key={adresse.chemin ?? "nouveau"}
-        depart={m ? lireMateriel(m.materiel) : null}
+        depart={m ? { ...lireMateriel(m.materiel), volumeSousFauxFond: volumeSousFauxFondDe(reglages, m.chemin) ?? 0 } : null}
+        entreeFauxFond={!m || volumeSousFauxFondDe(reglages, m.chemin) !== null}
         chemin={m ? m.chemin : null}
         surEnregistrer={(p) => enregistrerMateriel(m ? m.chemin : null, p)}
         surSupprimer={m ? () => supprimerMateriel(m.chemin) : null}
