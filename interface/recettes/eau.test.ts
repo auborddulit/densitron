@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calculerRecette } from "./calculs.ts";
 import {
-  CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, calciumMinimumPermis, calculerEau, concentrationDuNom, concentrationPermise, forceDeLAcide, ionsApres, nomDeLAcide, objectifEau, PRODUITS_PAR_DEFAUT, proposerSels, rangeeDe, traitementAutomatique, type Ions,
+  arrondiSel, CALCIUM_MINIMUM, CONCENTRATIONS_PAR_DEFAUT, calciumMinimumPermis, calculerEau, concentrationDuNom, concentrationPermise, forceDeLAcide, ionsApres, nomDeLAcide, objectifEau, PRODUITS_PAR_DEFAUT, proposerSels, rangeeDe, traitementAutomatique, type Ions,
 } from "./eau.ts";
-import { exemple, PILOTE } from "./essais.ts";
+import { exemple, MATERIELS_ESSAI, PILOTE } from "./essais.ts";
 import { lireMateriel } from "./materiel.ts";
+import { SELS, type Ion, type Sel, type Sels } from "./eau.ts";
 
 const DOUCE: Ions = { ca: 12, mg: 1, na: 3, so4: 6, cl: 1, hco3: 38 };
 const DURE: Ions = { ca: 92, mg: 8, na: 12, so4: 38, cl: 24, hco3: 268 };
@@ -250,4 +251,64 @@ test("un style que le livre range dans deux rangées le dit : la couleur de la r
   assert.deepEqual([rangeeDe(neipa.r, neipa.c).selon, rangeeDe(neipa.r, neipa.c).deuxRangees], ["style", false]);
   const { style: _, ...sansStyle } = r;
   assert.equal(rangeeDe(sansStyle, { di: 15, ibu: 30, srm: 35 }).deuxRangees, false);
+});
+
+// ── L'arrondi des sels (ticket n° 105, réponse de l'administrateur du 15 décembre 2026) ────────────────────────────
+// Quand l'arrondi au dixième de gramme le plus proche fait passer un ion sous le bas de sa plage, le sel s'arrondit au
+// dixième de gramme au-dessus ; au dixième, jamais au gramme. Dans tous les autres cas, l'arrondi reste le même.
+
+const EXEMPLES_EAU = ["brewdog-punk-ipa-2007", "cascade-pale-ale", "double-ipa-mandarina", "mosaic-smash-neipa", "oatmeal-stout", "west-coast-ipa"];
+const IONS_VISES: Ion[] = ["ca", "mg", "na", "so4", "cl"];
+/** Les sels calculés d'une recette d'exemple, sur un matériel d'essai : leurs grammes exacts et proposés, et la plage. */
+function selsDe(nom: string, depart: Ions, materiel = PILOTE) {
+  const r = exemple(nom);
+  const x = calculerRecette(r, lireMateriel(materiel));
+  const v = x.volumes!;
+  const o = objectifEau(r, rangeeDe(r, { di: x.densites.di, ibu: x.amertume.ibu, srm: x.couleur.srm }));
+  const c = proposerSels(depart, o, PRODUITS_PAR_DEFAUT);
+  const t = traitementAutomatique(r, v.eauEmpatage, v.eauRincage, depart, o, PRODUITS_PAR_DEFAUT, 5.4);
+  const exacts = (l: number): Sels => Object.fromEntries(Object.entries(c).map(([k, cc]) => [k, (cc ?? 0) * l]));
+  return { o, v, t, exacts };
+}
+const auPlusProche = (e: Sels, l: number): Sels => Object.fromEntries(Object.entries(e).map(([k, g]) => [k, arrondiSel(g!, l)]).filter(([, g]) => (g as number) > 0));
+
+test("arrondi des sels : la Cascade sur eau douce prend 2,7 g de gypse à l'empâtage, et ses sulfates atteignent le bas de la plage", () => {
+  const { o, v, t, exacts } = selsDe("cascade-pale-ale", DOUCE);
+  assert.ok(Math.abs(exacts(v.eauEmpatage).gypse! - 2.62) < 0.01, `${exacts(v.eauEmpatage).gypse} g exacts`);
+  assert.equal(auPlusProche(exacts(v.eauEmpatage), v.eauEmpatage).gypse, 2.6, "au plus proche : 2,6 g");
+  assert.ok(ionsApres(DOUCE, auPlusProche(exacts(v.eauEmpatage), v.eauEmpatage), v.eauEmpatage).so4 < o.plages.so4[0], "qui laissent les sulfates sous la plage");
+  assert.equal(t.empatage.gypse, 2.7);
+  assert.ok(ionsApres(DOUCE, t.empatage, v.eauEmpatage).so4 >= o.plages.so4[0]);
+});
+
+test("arrondi des sels : au-dessus seulement quand le plus proche ferait passer un ion sous sa plage, d'un dixième, jamais au gramme ; sinon le même", () => {
+  let auDessus = 0;
+  for (const nom of EXEMPLES_EAU) for (const depart of [DOUCE, DURE]) for (const m of MATERIELS_ESSAI) {
+    const { o, v, t, exacts } = selsDe(nom, depart, m);
+    for (const [ou, l] of [["empatage", v.eauEmpatage], ["rincage", v.eauRincage]] as const) {
+      const e = exacts(l), proche = auPlusProche(e, l), propose = t[ou];
+      if (l >= 100) { assert.deepEqual(propose, proche, `${nom}, ${l} L : au gramme, comme avant`); continue; }
+      const sous = IONS_VISES.filter((k) => ionsApres(depart, e, l)[k] >= o.plages[k][0] - 0.01 && ionsApres(depart, proche, l)[k] < o.plages[k][0]);
+      for (const sel of Object.keys(e) as Sel[]) {
+        const g = propose[sel] ?? 0, p = proche[sel] ?? 0;
+        if (g === p) continue;
+        auDessus++;
+        // Un dixième au-dessus de l'exact, et pour un ion que le plus proche laissait sous sa plage.
+        assert.equal(g, Math.ceil(e[sel]! * 10 - 1e-9) / 10, `${nom}, ${sel} : au dixième au-dessus`);
+        assert.ok(sous.some((k) => k in SELS[sel].ions), `${nom}, ${sel} : seulement pour un ion sous sa plage`);
+      }
+      if (sous.length === 0) assert.deepEqual(propose, proche, `${nom} : aucun ion ne passe sous sa plage, l'arrondi reste le même`);
+    }
+  }
+  assert.ok(auDessus > 0, "le cas se présente parmi les recettes d'essai");
+});
+
+test("arrondi des sels : arrondir au-dessus ne fait dépasser le haut de la plage d'aucun autre ion, pour les recettes d'essai", () => {
+  for (const nom of EXEMPLES_EAU) for (const depart of [DOUCE, DURE]) for (const m of MATERIELS_ESSAI) {
+    const { o, v, t, exacts } = selsDe(nom, depart, m);
+    for (const [ou, l] of [["empatage", v.eauEmpatage], ["rincage", v.eauRincage]] as const) {
+      const avant = ionsApres(depart, auPlusProche(exacts(l), l), l), apres = ionsApres(depart, t[ou], l);
+      for (const k of IONS_VISES) if (avant[k] <= o.plages[k][1]) assert.ok(apres[k] <= o.plages[k][1], `${nom}, ${ou}, ${k} : ${apres[k]} au-dessus de ${o.plages[k][1]}`);
+    }
+  }
 });

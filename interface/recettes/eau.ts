@@ -321,6 +321,29 @@ export function proposerSels(depart: Ions, o: Objectif, produits: Produits, calc
 /** Grammes à peser : au gramme près dès 100 L d'eau, au dixième de gramme en dessous. */
 export const arrondiSel = (g: number, litres: number): number => (litres >= 100 ? Math.round(g) : Math.round(g * 10) / 10);
 
+/**
+ * Les grammes à peser pour des sels exacts : `arrondiSel`, sauf quand l'arrondi au dixième de gramme le plus proche fait
+ * passer un ion sous le bas de sa plage (il y était avec les grammes exacts) ; les sels de cet ion arrondis vers le bas
+ * s'arrondissent alors au dixième de gramme au-dessus, jamais au gramme. Au gramme près (dès 100 L), rien ne change
+ * (ticket n° 105, réponse de l'administrateur du 15 décembre 2026). Les bicarbonates, que l'acide règle, n'y entrent pas.
+ */
+export function arrondirLesSels(exacts: Sels, litres: number, depart: Ions, plages: Record<Ion, Plage>): Sels {
+  const g: Sels = {};
+  for (const [k, x] of Object.entries(exacts) as [Sel, number][]) g[k] = arrondiSel(x, litres);
+  if (litres < 100 && litres > 0) {
+    const exact = ionsApres(depart, exacts, litres), proche = ionsApres(depart, g, litres);
+    for (const ion of ["ca", "mg", "na", "so4", "cl"] as const) {
+      const bas = plages[ion][0];
+      // Le calcul vise le bas de la plage : les grammes exacts y sont, au centième de mg/L près.
+      if (exact[ion] < bas - 0.01 || proche[ion] >= bas) continue;
+      for (const [k, x] of Object.entries(exacts) as [Sel, number][]) {
+        if (ion in SELS[k].ions && g[k]! < x) g[k] = Math.ceil(x * 10 - 1e-9) / 10;
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(g).filter(([, x]) => x > 0));
+}
+
 // ── pH d'empâtage ──────────────────────────────────────────────────────────────────────────────────────────────────
 export const TAMPON = 35;   // mEq par kg de grain et par unité de pH
 
@@ -401,7 +424,7 @@ export function calculerEau(recette: RecetteBeerJson, eauEmpatage: number, eauRi
  */
 export function traitementAutomatique(recette: RecetteBeerJson, eauEmpatage: number, eauRincage: number, depart: Ions, o: Objectif, produits: Produits, phVise: number, acide: Acide = "lactique", acides: Concentrations = CONCENTRATIONS_PAR_DEFAUT, calciumMinimum: number = CALCIUM_MINIMUM.defaut): TraitementEau {
   const c = proposerSels(depart, o, produits, calciumMinimum);
-  const grammes = (v: number): Sels => Object.fromEntries(Object.entries(c).map(([k, cc]) => [k, arrondiSel((cc ?? 0) * v, v)]).filter(([, g]) => (g as number) > 0));
+  const grammes = (v: number): Sels => arrondirLesSels(Object.fromEntries(Object.entries(c).map(([k, cc]) => [k, (cc ?? 0) * v])), v, depart, o.plages);
   const choisi: Acide = produits[acide] ? acide : (Object.keys(ACIDES) as Acide[]).find((a) => produits[a]) ?? acide;
   const t: TraitementEau = { empatage: grammes(eauEmpatage), rincage: grammes(eauRincage), acide: choisi, concentration: concentrationPermise(choisi, acides[choisi]), acideEmpatage: 0, acideRincage: 0 };
   let w = calculerEau(recette, eauEmpatage, eauRincage, depart, t, phVise);
