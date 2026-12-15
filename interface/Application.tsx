@@ -918,6 +918,7 @@ export function Application() {
         surSupprimer={m ? () => supprimerMateriel(m.chemin) : null}
         surRetour={retourOuListe}
         annoncer={annoncer}
+        pointEbullition={reglages.pointEbullition}
       />
     );
   } else if (adresse.ecran === "nextcloud") {

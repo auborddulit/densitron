@@ -152,3 +152,47 @@ test("un palier par infusion écrit la vraie température de l'eau versée, et a
   assert.deepEqual(temperatures(ecrit(96.7)), [96.7, 90], "l'eau réellement versée, avec son volume calculé pour elle");
   assert.doesNotMatch(JSON.stringify(ecrit(96.7)), /altitude|pointEbullition|boiling_point/i);
 });
+
+/** Deux paliers par infusion, à 52 puis 66 °C (ticket n° 109). */
+function deuxInfusions(eauDuSecond?: number): RecetteBeerJson {
+  const r = exemple("oatmeal-stout");
+  r.mash!.mash_steps = [
+    { name: "Protéines", type: "infusion", step_temperature: c(52), step_time: min(15), water_grain_ratio: { unit: "l/kg", value: 3 } },
+    { name: "Saccharification", type: "infusion", step_temperature: c(66), step_time: min(60), ...(eauDuSecond === undefined ? {} : { infuse_temperature: c(eauDuSecond) }) },
+  ];
+  return r;
+}
+
+test("une recette enregistrée à 100 °C, puis réenregistrée à 96,7 °C, écrit 96,7 °C sur son palier par infusion, avec le volume de cette eau (ticket n° 109)", () => {
+  const enregistrer = (r: RecetteBeerJson, pe: number) => finaliserEau(r, reglagesParDefaut(r), contexteA(pe));
+  const a100 = enregistrer(deuxInfusions(), 100);
+  assert.deepEqual(a100.mash!.mash_steps[1]!.infuse_temperature, c(100));
+  const puis = enregistrer(a100, 96.7);
+  const second = puis.mash!.mash_steps[1]!;
+  assert.deepEqual(second.infuse_temperature, c(96.7), "la température écrite suit le point d'ébullition");
+  const v = calculerVolumes(puis, lireMateriel(PILOTE), 96.7);
+  assert.deepEqual(v.infusions.map((x) => x.temperature), [96.7]);
+  assert.deepEqual(second.amount, { unit: "l", value: Math.round(v.infusions[0]!.litres * 10) / 10 }, "le volume est celui de l'eau écrite");
+  assert.ok(second.amount!.value > a100.mash!.mash_steps[1]!.amount!.value, "l'eau moins chaude : il en faut plus");
+  assert.deepEqual(enregistrer(puis, 96.7), puis, "réenregistrée au même point d'ébullition, elle ne bouge plus");
+});
+
+test("une température d'infusion écrite sous le point d'ébullition reste celle du brasseur ; à 100 °C, rien ne change (ticket n° 109)", () => {
+  const enregistrer = (r: RecetteBeerJson, pe: number) => finaliserEau(r, reglagesParDefaut(r), contexteA(pe));
+  for (const pe of [100, 96.7]) {
+    assert.deepEqual(enregistrer(deuxInfusions(80), pe).mash!.mash_steps[1]!.infuse_temperature, c(80), `80 °C écrits, ébullition à ${pe} °C`);
+  }
+  const a100 = enregistrer(deuxInfusions(), 100);
+  assert.deepEqual(enregistrer(a100, 100), a100, "réenregistrée à 100 °C : le même fichier");
+  assert.deepEqual(enregistrer(deuxInfusions(100), 100), a100, "100 °C écrits par le brasseur, ébullition à 100 °C");
+});
+
+test("à 100 °C, une eau écrite plus chaude (105 °C, une recette importée) s'écrit à 100 °C ; revenue à 100 °C, une recette enregistrée à 96,7 °C les garde (décidé le 15 décembre 2026, ticket n° 109)", () => {
+  const enregistrer = (r: RecetteBeerJson, pe: number) => finaliserEau(r, reglagesParDefaut(r), contexteA(pe));
+  const importee = enregistrer(deuxInfusions(105), 100).mash!.mash_steps[1]!;
+  assert.deepEqual(importee.infuse_temperature, c(100), "le critère « à 100 °C, rien ne change » vaut pour une recette écrite par Densitron");
+  const a967 = enregistrer(deuxInfusions(), 96.7);
+  const revenue = enregistrer(a967, 100).mash!.mash_steps[1]!;
+  assert.deepEqual(revenue.infuse_temperature, c(96.7), "rien ne distingue une température calculée d'une température choisie");
+  assert.deepEqual(revenue.amount, a967.mash!.mash_steps[1]!.amount, "le volume écrit reste celui de la température écrite");
+});

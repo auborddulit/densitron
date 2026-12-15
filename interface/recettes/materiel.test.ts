@@ -33,5 +33,5 @@ test("matériel : l'écran dit que la cuve d'eau chaude part dans le fichier, sa
   const ecran = readFileSync(new URL("../pages/Materiel.tsx", import.meta.url), "utf8");
   assert.match(ecran, /\{NOTE_EAU_CHAUDE\}/, "la phrase est affichée dans la fiche de la cuve d'eau chaude");
   // Et c'est vrai : une cuve d'eau chaude ne change pas l'aperçu des volumes.
-  assert.deepEqual(apercuDuMateriel({ ...MATERIEL_NEUF, volumeEauChaude: 40, pertesEauChaude: 2 }), apercuDuMateriel(MATERIEL_NEUF));
+  assert.deepEqual(apercuDuMateriel({ ...MATERIEL_NEUF, volumeEauChaude: 40, pertesEauChaude: 2 }, 100), apercuDuMateriel(MATERIEL_NEUF, 100));
 });
