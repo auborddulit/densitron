@@ -8,6 +8,7 @@ import {
 } from "./eau.ts";
 import { exemple, MATERIELS_ESSAI, PILOTE } from "./essais.ts";
 import { lireMateriel } from "./materiel.ts";
+import { mettreALEchelle } from "./partage.ts";
 import { SELS, type Ion, type Sel, type Sels } from "./eau.ts";
 
 const DOUCE: Ions = { ca: 12, mg: 1, na: 3, so4: 6, cl: 1, hco3: 38 };
@@ -180,13 +181,14 @@ const sels = (nom: string, depart: Ions, minimum?: number, produits = PRODUITS_P
 test("calcium minimum à 50 : les sels proposés pour les recettes d'exemple sont ceux d'avant le réglage", () => {
   // Relevés sur main le 4 décembre 2026, avant le réglage : eau d'essai (dure) puis eau douce. Refaits au ticket n° 105,
   // la perte de 1 L du pilote passant du rinçage à l'empâtage : la même concentration, sur 1 L de plus à l'empâtage et
-  // 1 L de moins au rinçage. Le calcium minimum à 50 donne toujours les sels sans minimum.
+  // 1 L de moins au rinçage ; puis l'arrondi d'un sel qui laissait un ion sous sa plage monte d'un cran (Punk IPA,
+  // Cascade, Double IPA, Mosaic, Oatmeal Stout). Le calcium minimum à 50 donne toujours les sels sans minimum.
   const avant: Record<string, [object, object, object, object]> = {
-    "brewdog-punk-ipa-2007": [{ gypse: 1.9, chlorure: 0.9 }, { gypse: 1.6, chlorure: 0.8 }, { gypse: 2.8, chlorure: 1.7 }, { gypse: 2.4, chlorure: 1.5 }],
-    "cascade-pale-ale": [{ gypse: 1.7, chlorure: 0.8 }, { gypse: 1.7, chlorure: 0.8 }, { gypse: 2.6, chlorure: 1.6 }, { gypse: 2.6, chlorure: 1.6 }],
-    "double-ipa-mandarina": [{ gypse: 2.6, chlorure: 1.3 }, { gypse: 1.4, chlorure: 0.7 }, { gypse: 3.9, chlorure: 2.4 }, { gypse: 2.1, chlorure: 1.3 }],
-    "mosaic-smash-neipa": [{ gypse: 0.3, chlorure: 0.3, epsom: 0.1, sel: 2 }, { gypse: 0.2, chlorure: 0.2, epsom: 0.1, sel: 1.7 }, { gypse: 1.4, chlorure: 3.5, sel: 0.1 }, { gypse: 1.2, chlorure: 2.9, sel: 0.1 }],
-    "oatmeal-stout": [{ epsom: 0.5, sel: 0.7 }, { epsom: 0.5, sel: 0.6 }, { gypse: 1.3, chlorure: 1.7 }, { gypse: 1.2, chlorure: 1.5 }],
+    "brewdog-punk-ipa-2007": [{ gypse: 1.9, chlorure: 0.9 }, { gypse: 1.7, chlorure: 0.8 }, { gypse: 2.9, chlorure: 1.7 }, { gypse: 2.5, chlorure: 1.5 }],
+    "cascade-pale-ale": [{ gypse: 1.8, chlorure: 0.8 }, { gypse: 1.8, chlorure: 0.8 }, { gypse: 2.7, chlorure: 1.6 }, { gypse: 2.6, chlorure: 1.6 }],
+    "double-ipa-mandarina": [{ gypse: 2.6, chlorure: 1.3 }, { gypse: 1.4, chlorure: 0.7 }, { gypse: 4, chlorure: 2.4 }, { gypse: 2.1, chlorure: 1.3 }],
+    "mosaic-smash-neipa": [{ gypse: 0.3, chlorure: 0.3, epsom: 0.2, sel: 2 }, { gypse: 0.2, chlorure: 0.2, epsom: 0.2, sel: 1.7 }, { gypse: 1.5, chlorure: 3.5, sel: 0.1 }, { gypse: 1.2, chlorure: 2.9, sel: 0.1 }],
+    "oatmeal-stout": [{ epsom: 0.6, sel: 0.7 }, { epsom: 0.5, sel: 0.7 }, { gypse: 1.3, chlorure: 1.7 }, { gypse: 1.2, chlorure: 1.6 }],
   };
   for (const [nom, [dureE, dureR, douceE, douceR]] of Object.entries(avant)) {
     for (const minimum of [undefined, 50]) {
@@ -254,16 +256,16 @@ test("un style que le livre range dans deux rangées le dit : la couleur de la r
 });
 
 // ── L'arrondi des sels (ticket n° 105, réponses de l'administrateur du 15 décembre 2026) ───────────────────────────
-// Quand l'arrondi au dixième de gramme le plus proche fait passer un ion sous le bas de sa plage, un seul sel monte d'un
-// dixième de gramme : un sel qui apporte cet ion et ne fait sortir aucun autre ion du haut de sa plage (au sens strict) ;
-// s'il y en a plusieurs, celui qui change le moins les autres ions ; s'il n'y en a aucun, l'arrondi reste le même. Au
-// gramme près (dès 100 L), rien ne change.
+// Quand l'arrondi le plus proche fait passer un ion sous le bas de sa plage, un seul sel monte d'un cran de l'arrondi
+// (0,1 g sous 100 L d'eau, 1 g à partir de 100 L) : un sel que la proposition contient déjà, qui apporte cet ion et ne
+// fait sortir aucun autre ion du haut de sa plage (au sens strict) ; s'il y en a plusieurs, celui qui change le moins les
+// autres ions ; s'il n'y en a aucun, l'arrondi au plus proche reste.
 
 const EXEMPLES_EAU = ["brewdog-punk-ipa-2007", "cascade-pale-ale", "double-ipa-mandarina", "mosaic-smash-neipa", "oatmeal-stout", "west-coast-ipa"];
 const IONS_VISES: Ion[] = ["ca", "mg", "na", "so4", "cl"];
 /** Les sels calculés d'une recette d'exemple, sur un matériel d'essai : leurs grammes exacts et proposés, et la plage. */
-function selsDe(nom: string, depart: Ions, materiel = PILOTE) {
-  const r = exemple(nom);
+function selsDe(nom: string, depart: Ions, materiel = PILOTE, volume?: number) {
+  const r = volume ? mettreALEchelle(exemple(nom), volume) : exemple(nom);
   const x = calculerRecette(r, lireMateriel(materiel));
   const v = x.volumes!;
   const o = objectifEau(r, rangeeDe(r, { di: x.densites.di, ibu: x.amertume.ibu, srm: x.couleur.srm }));
@@ -273,6 +275,12 @@ function selsDe(nom: string, depart: Ions, materiel = PILOTE) {
   return { o, v, t, exacts };
 }
 const auPlusProche = (e: Sels, l: number): Sels => Object.fromEntries(Object.entries(e).map(([k, g]) => [k, arrondiSel(g!, l)]).filter(([, g]) => (g as number) > 0));
+const cran = (l: number) => (l >= 100 ? 1 : 0.1);
+const plusUnCran = (g: number, l: number) => Math.round((g + cran(l)) * 10) / 10;
+/** Les cas d'essai : six exemples, eau douce et dure, pilote et salle d'essai, et un brassin de 200 L sur la salle. */
+const CAS_EAU = EXEMPLES_EAU.flatMap((nom) => [DOUCE, DURE].flatMap((depart) => [
+  ...MATERIELS_ESSAI.map((m) => ({ nom, depart, m, volume: undefined as number | undefined })), { nom, depart, m: MATERIELS_ESSAI[1]!, volume: 200 },
+]));
 const AUCUN: Ions = { ca: 0, mg: 0, na: 0, so4: 0, cl: 0, hco3: 0 };
 const plagesLarges = (plus: Partial<Record<Ion, readonly [number, number]>>): Record<Ion, readonly [number, number]> =>
   ({ ca: [0, 1000], mg: [0, 1000], na: [0, 1000], so4: [0, 1000], cl: [0, 1000], hco3: [0, 1000], ...plus });
@@ -287,6 +295,26 @@ test("arrondi des sels, un sel qui convient : la Cascade sur eau douce prend 2,7
   // Le même cas, réduit : 10 L, des sulfates visés à 47 mg/L ; le gypse monte de 0,8 à 0,9 g.
   const exact = { gypse: (47 * 10) / SELS.gypse.ions.so4 };
   assert.deepEqual(arrondirLesSels(exact, 10, AUCUN, plagesLarges({ so4: [47, 400] })), { gypse: 0.9 });
+  // Un sel coché que la proposition laisse à 0 g ne monte pas : la correction rattrape un arrondi, elle n'ajoute rien.
+  assert.deepEqual(arrondirLesSels({ ...exact, epsom: 0 }, 10, AUCUN, plagesLarges({ so4: [47, 400] })), { gypse: 0.9 });
+});
+
+test("arrondi des sels, un brassin de plus de 100 L : le sel monte d'un cran de l'arrondi, 1 g, jamais plus", () => {
+  // 100 L, sulfates visés à 47 mg/L : 8,42 g exacts, 8 g au plus proche (44,6 mg/L), 9 g proposés.
+  const exact = { gypse: (47 * 100) / SELS.gypse.ions.so4 };
+  assert.deepEqual(arrondirLesSels(exact, 100, AUCUN, plagesLarges({ so4: [47, 400] })), { gypse: 9 });
+  assert.deepEqual(arrondirLesSels({ gypse: (47 * 150) / SELS.gypse.ions.so4 }, 150, AUCUN, plagesLarges({ so4: [47, 400] })), { gypse: 13 }, "150 L, 12,6 g exacts : 13 g au plus proche, déjà dans la plage");
+  // Les recettes d'exemple à 200 L sur la salle d'essai : de l'eau au-delà de 100 L, et des sels qui montent de 1 g.
+  let montes = 0;
+  for (const { nom, depart, m, volume } of CAS_EAU.filter((c) => c.volume)) {
+    const { v, t, exacts } = selsDe(nom, depart, m, volume);
+    for (const [ou, l] of [["empatage", v.eauEmpatage], ["rincage", v.eauRincage]] as const) {
+      assert.ok(l >= 100, `${nom}, ${ou} : ${l} L`);
+      const proche = auPlusProche(exacts(l), l);
+      for (const sel of Object.keys(t[ou]) as Sel[]) if (t[ou][sel] !== proche[sel]) { montes++; assert.equal(t[ou][sel], (proche[sel] ?? 0) + 1, `${nom}, ${ou}, ${sel}`); }
+    }
+  }
+  assert.ok(montes > 0, "le cas se présente à 200 L");
 });
 
 test("arrondi des sels, deux sels dont un seul convient : la Mosaic sur eau dure, au rinçage, monte le sel d'Epsom et non le gypse", () => {
@@ -319,23 +347,24 @@ test("arrondi des sels, aucun sel qui convient : l'arrondi reste celui d'aujourd
   assert.ok(ionsApres(depart, exact, 10).ca <= 100, "les grammes exacts tiennent le calcium dans sa plage");
   assert.deepEqual(arrondirLesSels(exact, 10, depart, plages), { gypse: 0.8 });
   assert.ok(ionsApres(depart, { gypse: 0.8 }, 10).so4 < 47);
-  // Au gramme près, dès 100 L, rien ne change.
-  assert.deepEqual(arrondirLesSels({ gypse: 8.4 }, 100, AUCUN, plagesLarges({ so4: [47, 400] })), { gypse: 8 });
+  // Le même cas à 100 L, au gramme : 8 g laissent 98,6 mg/L de calcium, 9 g en feraient 101.
+  const exact100 = { gypse: (47 * 100) / SELS.gypse.ions.so4 };
+  assert.deepEqual(arrondirLesSels(exact100, 100, depart, plages), { gypse: 8 });
 });
 
-test("arrondi des sels : seul un sel monte, d'un dixième, et seulement pour un ion que le plus proche laissait sous sa plage ; sinon le même", () => {
+test("arrondi des sels : seul un sel déjà proposé monte, d'un cran, et seulement pour un ion que le plus proche laissait sous sa plage ; sinon le même", () => {
   let montes = 0;
-  for (const nom of EXEMPLES_EAU) for (const depart of [DOUCE, DURE]) for (const m of MATERIELS_ESSAI) {
-    const { o, v, t, exacts } = selsDe(nom, depart, m);
+  for (const { nom, depart, m, volume } of CAS_EAU) {
+    const { o, v, t, exacts } = selsDe(nom, depart, m, volume);
     for (const [ou, l] of [["empatage", v.eauEmpatage], ["rincage", v.eauRincage]] as const) {
       const e = exacts(l), proche = auPlusProche(e, l), propose = t[ou];
-      if (l >= 100) { assert.deepEqual(propose, proche, `${nom}, ${l} L : au gramme, comme avant`); continue; }
       const sous = IONS_VISES.filter((k) => ionsApres(depart, e, l)[k] >= o.plages[k][0] - 0.01 && ionsApres(depart, proche, l)[k] < o.plages[k][0]);
       const changes = (Object.keys(e) as Sel[]).filter((sel) => (propose[sel] ?? 0) !== (proche[sel] ?? 0));
       assert.ok(changes.length <= sous.length, `${nom}, ${ou} : un sel au plus par ion sous sa plage`);
       for (const sel of changes) {
         montes++;
-        assert.equal(propose[sel], Math.round(((proche[sel] ?? 0) + 0.1) * 10) / 10, `${nom}, ${sel} : un dixième au-dessus`);
+        assert.ok((proche[sel] ?? 0) > 0, `${nom}, ${ou}, ${sel} : un sel que la proposition contenait déjà`);
+        assert.equal(propose[sel], plusUnCran(proche[sel]!, l), `${nom}, ${ou}, ${sel} : un cran au-dessus`);
         assert.ok(sous.some((k) => k in SELS[sel].ions), `${nom}, ${sel} : pour un ion sous sa plage`);
       }
       if (sous.length === 0) assert.deepEqual(propose, proche, `${nom} : aucun ion ne passe sous sa plage, l'arrondi reste le même`);
@@ -345,8 +374,8 @@ test("arrondi des sels : seul un sel monte, d'un dixième, et seulement pour un 
 });
 
 test("arrondi des sels : la correction ne fait sortir aucun ion du haut de sa plage, pour les recettes d'essai", () => {
-  for (const nom of EXEMPLES_EAU) for (const depart of [DOUCE, DURE]) for (const m of MATERIELS_ESSAI) {
-    const { o, v, t, exacts } = selsDe(nom, depart, m);
+  for (const { nom, depart, m, volume } of CAS_EAU) {
+    const { o, v, t, exacts } = selsDe(nom, depart, m, volume);
     for (const [ou, l] of [["empatage", v.eauEmpatage], ["rincage", v.eauRincage]] as const) {
       const avant = ionsApres(depart, auPlusProche(exacts(l), l), l), apres = ionsApres(depart, t[ou], l);
       for (const k of IONS_VISES) if (apres[k] > avant[k]) assert.ok(apres[k] <= o.plages[k][1] || avant[k] > o.plages[k][1], `${nom}, ${ou}, ${k} : ${apres[k]} au-dessus de ${o.plages[k][1]}`);
