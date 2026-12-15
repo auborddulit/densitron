@@ -105,6 +105,8 @@ const plageDe = (p: readonly [number, number] | undefined, f: (x: number) => str
 
 export interface FicheAffichee {
   nom: string;
+  /** Style, volume, rendement, matériel ; puis « ébullition à 96,7 °C » hors du niveau de la mer (ticket n° 98 : la
+   * ligne du résumé, pour ne pas agrandir les tuiles, décidé le 15 décembre 2026). */
   meta: string;
   tuiles: Tuile[];
   /** Le nuancier : la teinte de chaque case, la place de la recette (0 à 1), et sa légende (prototype) : la case la
@@ -440,7 +442,8 @@ export function preparerFiche(recette: RecetteBeerJson, contexte: Contexte = {},
   const hors = (val: number, plage?: readonly [number, number]) => (plage ? val < plage[0] - 1e-9 || val > plage[1] + 1e-9 : false);
   return {
     nom: recette.name,
-    meta: [style, formaterLitres(V), `rendement ${formaterNombre(recette.efficiency.brewhouse?.value ?? 75, 0)}\u00a0%`, materielBj?.name].filter(Boolean).join(" · "),
+    meta: [style, formaterLitres(V), `rendement ${formaterNombre(recette.efficiency.brewhouse?.value ?? 75, 0)}\u00a0%`, materielBj?.name,
+      analyse.pointEbullition < 100 ? `ébullition à ${formaterNombre(analyse.pointEbullition, Number.isInteger(analyse.pointEbullition) ? 0 : 1)}\u00a0°C` : null].filter(Boolean).join(" · "),
     tuiles: ([
       { titre: "DI", valeur: formaterPlato(d.di), hors: hors(d.di, pl?.di), style: plageDe(pl?.di, formaterPlato) },
       { titre: "DF", valeur: formaterPlato(d.df), hors: hors(d.df, pl?.df), style: plageDe(pl?.df, formaterPlato) },

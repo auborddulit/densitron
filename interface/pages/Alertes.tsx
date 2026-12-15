@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Réglages › Alertes (prototype, étape 7) : les 17 règles, par groupe ; chacune s'active ou non, et ses seuils se
+// Réglages › Alertes (prototype, étape 7) : les 18 règles, par groupe ; chacune s'active ou non, et ses seuils se
 // règlent. Une alerte se lit, elle n'empêche jamais d'enregistrer. Le compte des recettes concernées se refait avec
 // les réglages du moment. Liste compacte (décidé le 3 décembre 2026) : une ligne par règle (nom, seuil, Oui/Non), qui
 // s'ouvre au toucher sur l'explication et les seuils ; un filtre garde celles qui concernent une de vos recettes.

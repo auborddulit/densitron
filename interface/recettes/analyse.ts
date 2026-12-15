@@ -67,6 +67,8 @@ export interface Analyse {
   /** Les réglages des alertes du contexte. */
   alertes: ReglagesAlertes;
   uniteCouleur: UniteCouleur;
+  /** Le point d'ébullition de la brasserie, en °C (Réglages › Avancé) : 100 sans réglage. */
+  pointEbullition: number;
 }
 
 export function analyserRecette(recette: RecetteBeerJson, contexte: Contexte = {}): Analyse {
@@ -93,5 +95,5 @@ export function analyserRecette(recette: RecetteBeerJson, contexte: Contexte = {
     const resultat = calculerEau(recette, v.eauEmpatage, v.eauRincage, depart.ions, traitement, phVise);
     eau = { depart, phVise, auto: auto || !ecrit, rangee, objectif, traitement, resultat };
   }
-  return { materielBj, materiel, calcul, eau, sansEau, alertes: contexte.alertes ?? {}, uniteCouleur: contexte.uniteCouleur ?? "EBC" };
+  return { materielBj, materiel, calcul, eau, sansEau, alertes: contexte.alertes ?? {}, uniteCouleur: contexte.uniteCouleur ?? "EBC", pointEbullition: contexte.reglages?.pointEbullition ?? 100 };
 }

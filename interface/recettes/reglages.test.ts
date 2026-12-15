@@ -57,7 +57,7 @@ test("alertes : une règle désactivée se tait, un seuil réglé change le verd
 });
 
 test("alertes : chaque règle déclare ses seuils, avec une valeur dans ses bornes", () => {
-  assert.equal(REGLES.length, 17);
+  assert.equal(REGLES.length, 18);
   for (const regle of REGLES) for (const s of regle.seuils) assert.ok(s.min <= s.valeur && s.valeur <= s.max, `${regle.id}.${s.cle}`);
 });
 

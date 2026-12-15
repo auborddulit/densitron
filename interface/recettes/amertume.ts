@@ -7,7 +7,9 @@
 //     1995, mesuraient +4 et +20 % d'IBU ; Hahn et Shellhammer, ASBC 2017, une différence négligeable) ;
 //   - le houblon à l'empâtage compte pour une part d'une ébullition complète (Justus, MBAA Technical Quarterly 55(3),
 //     2018 : 9,1 % de rendement contre 44,0 % à 60 minutes, soit environ 20 % ; Brewtarget compte 0) ;
-//   - à cru ou au conditionnement : aucune amertume comptée.
+//   - à cru ou au conditionnement : aucune amertume comptée ;
+//   - le point d'ébullition de la brasserie (ticket n° 98) : en altitude, le moût bout sous 100 °C ; le moteur corrige
+//     l'ébullition, le premier moût et l'empâtage par le rapport de Malowicki, et le hopstand garde sa température.
 
 import { isMass, toGrams, toLiters } from "#adapters";
 import { computeIbu } from "#calc";
@@ -20,10 +22,12 @@ export interface ReglagesAmertume {
   premierMout: number;
   /** Part d'une ébullition complète pour le houblon à l'empâtage, en % (0 à 30). */
   houblonEmpatage: number;
+  /** Le point d'ébullition de la brasserie, en °C (85 à 100) ; absent : 100. */
+  pointEbullition?: number;
 }
 
-export const REGLAGES_AMERTUME: ReglagesAmertume = { methode: "Tinseth", premierMout: 10, houblonEmpatage: 20 };
-export const PLAGES_REGLAGES = { premierMout: [0, 20], houblonEmpatage: [0, 30] } as const;
+export const REGLAGES_AMERTUME: ReglagesAmertume = { methode: "Tinseth", premierMout: 10, houblonEmpatage: 20, pointEbullition: 100 };
+export const PLAGES_REGLAGES = { premierMout: [0, 20], houblonEmpatage: [0, 30], pointEbullition: [85, 100] } as const;
 
 export interface AmertumeHoublon {
   ajout: AjoutHoublon;
@@ -62,6 +66,7 @@ export function calculerAmertume(recette: RecetteBeerJson, diSg: number, reglage
       method: reglages.methode,
       og: diSg,
       batch_size_l: V,
+      ...(reglages.pointEbullition !== undefined && reglages.pointEbullition < 100 ? { boiling_point_c: reglages.pointEbullition } : {}),
       hops: [{ amount_g: h.grammes, alpha_acid_pct: h.ajout.alpha_acid?.value ?? 0, time_min: c.time_min, form: h.ajout.form ?? "pellet", ...(c.temperature_c !== undefined ? { temperature_c: c.temperature_c } : {}) }],
     });
     return r.total_ibu * c.facteur;

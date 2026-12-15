@@ -103,6 +103,8 @@ export interface EditeurAffiche {
   totalGrain: string;
   /** Ce que le premier moût et le houblon à l'empâtage font à l'amertume, avec les parts des réglages. */
   explications: { premierMout: string; houblonEmpatage: string };
+  /** La température la plus haute d'un hopstand, en °C entiers : sous 100 °C et pas au-dessus du point d'ébullition (ticket n° 98). */
+  hopstandMax: number;
   houblons: LigneHoublon[];
   amertume: string;
   divers: LigneDivers[];
@@ -156,6 +158,9 @@ function momentCourt(m: MomentAjout): string {
 }
 
 const REGLES_EMPATAGE = new Set(["cuve-empatage", "chaudiere", "epaisseur", "rincage", "saccharification"]);
+
+/** Un hopstand se tient sous l'ébullition : à 99 °C au plus au niveau de la mer, au point d'ébullition en altitude. */
+export const temperatureMaxHopstand = (pointEbullition: number): number => Math.min(99, Math.floor(pointEbullition + 1e-9));
 
 /**
  * `depart` : la recette telle qu'elle était à l'ouverture de l'éditeur (son fichier), et `contexteDepart` ses réglages
@@ -292,6 +297,7 @@ export function preparerEditeur(recette: RecetteBeerJson, contexte: Contexte = {
       premierMout: `Dans la chaudière dès le rinçage : il bout toute l’ébullition, amertume majorée de ${formaterNombre(parts.premierMout, 0)}\u00a0%.`,
       houblonEmpatage: `Dans la maische : amertume réduite à ${formaterNombre(parts.houblonEmpatage, 0)}\u00a0% de celle d’une ébullition entière.`,
     },
+    hopstandMax: temperatureMaxHopstand(analyse.pointEbullition),
     general: {
       nom: recette.name,
       style: codeStyle(recette),

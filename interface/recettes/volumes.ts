@@ -6,7 +6,8 @@
 //
 // Un palier « infusion » après le premier se monte en ajoutant de l'eau bouillante : sa quantité suit la formule de
 // Palmer (cahier des charges, fonction 2), W = (T2 − T1)(0,41 G + Wm) / (Tw − T2). Cette eau vient en déduction du
-// rinçage : le total d'eau ne change pas. Une étape « sparge » de BeerJSON est le rinçage, pas un palier.
+// rinçage : le total d'eau ne change pas. Une étape « sparge » de BeerJSON est le rinçage, pas un palier. L'eau ajoutée
+// ne dépasse pas le point d'ébullition de la brasserie (ticket n° 98) : en altitude, elle bout sous 100 °C.
 
 import { toCelsius, toLiters } from "#adapters";
 import { computeStrikeTemp, computeWater } from "#calc";
@@ -27,7 +28,8 @@ export const estRincage = (p: PalierEmpatage): boolean => p.type === "sparge";
 export const paliersDe = (recette: RecetteBeerJson): { palier: PalierEmpatage; indice: number }[] =>
   (recette.mash?.mash_steps ?? []).flatMap((palier, indice) => (estRincage(palier) ? [] : [{ palier, indice }]));
 
-/** Température de l'eau ajoutée pour monter un palier par infusion, quand le palier n'en donne pas : l'eau bouillante. */
+/** Température de l'eau ajoutée pour monter un palier par infusion, quand le palier n'en donne pas : l'eau bouillante, au
+ * niveau de la mer ; ailleurs, le point d'ébullition des réglages. */
 export const EAU_BOUILLANTE = 100;
 /** Chaleur du grain rapportée à celle de l'eau (formule de Palmer en métrique), en L par kg. */
 const CHALEUR_GRAIN = 0.41;
@@ -52,7 +54,8 @@ export interface Volumes {
   depassements: { cuve: "empatage" | "chaudiere"; volume: number; contenance: number }[];
 }
 
-export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMateriel): Volumes {
+/** `pointEbullition` : celui de la brasserie (Réglages › Avancé), qui plafonne l'eau des infusions. */
+export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMateriel, pointEbullition = EAU_BOUILLANTE): Volumes {
   const grainKg = grainsEmpates(lireFermentescibles(recette)).reduce((a, f) => a + f.kg, 0);
   const paliers = paliersDe(recette).map((x) => x.palier);
   const ratioLu = paliers.find((p) => p.water_grain_ratio)?.water_grain_ratio;
@@ -81,7 +84,7 @@ export function calculerVolumes(recette: RecetteBeerJson, materiel: ParametresMa
   let dansLaCuve = eau.mash_water_l;
   for (let k = 1; k < paliers.length && grainKg > 0; k++) {
     const p = paliers[k]!, t1 = toCelsius(paliers[k - 1]!.step_temperature), t2 = toCelsius(p.step_temperature);
-    const tw = p.infuse_temperature ? toCelsius(p.infuse_temperature) : EAU_BOUILLANTE;
+    const tw = Math.min(p.infuse_temperature ? toCelsius(p.infuse_temperature) : pointEbullition, pointEbullition);
     if (p.type !== "infusion" || t2 <= t1 || tw <= t2) continue;
     const litres = ((t2 - t1) * (CHALEUR_GRAIN * grainKg + dansLaCuve)) / (tw - t2);
     infusions.push({ indice: paliersDe(recette)[k]!.indice, litres, temperature: tw });

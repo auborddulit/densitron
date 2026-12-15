@@ -22,8 +22,15 @@
  *     Multiplied by `MALOWICKI_TO_BEER` (0.46) to map wort iso-AA to
  *     finished-beer IBU.
  *
+ *   - **Boiling point** (`boiling_point_c`, default 100 °C): at altitude
+ *     the wort boils below 100 °C. Tinseth / Rager stay the base and are
+ *     scaled by the Malowicki ratio u(T_boil, t) / u(100 °C, t) at equal
+ *     time; additions held at or above the boiling point count as boil
+ *     additions, sub-boil ones keep their own temperature.
+ *
  *   - **Post-boil cooling** (`post_boil_minutes_to_80c`): the same
- *     kinetics integrated along an exponential cooling curve, applied to
+ *     kinetics integrated along an exponential cooling curve, starting
+ *     from the boiling point, applied to
  *     every hot-side addition once its boil or hold time is over. This
  *     is the bitterness a slow chill or no-chill adds on top of the
  *     boil numbers.
@@ -71,10 +78,11 @@ const WET_HOP_DRY_FRACTION = 0.2;
 /**
  * Post-boil cooling curve: T(t) = AMBIENT + (FLAMEOUT − AMBIENT) · exp(−t/τ),
  * with τ set so the curve crosses 80 °C at `post_boil_minutes_to_80c`.
+ * FLAMEOUT is the boiling point (`boiling_point_c`, 100 °C by default).
  * Integration ends at COOLING_STOP_C, where SMPH stops counting
  * isomerisation (k1 < 3 · 10⁻⁴ /min).
  */
-const FLAMEOUT_C = 100;
+const STANDARD_BOILING_POINT_C = 100;
 const COOLING_AMBIENT_C = 20;
 const COOLING_STOP_C = 60;
 const COOLING_STEPS = 200;
@@ -103,8 +111,9 @@ function malowickiUtilization(tempC: number, timeMin: number): number {
  * `startC`. Steps along the cooling curve with piecewise-constant
  * temperature and the exact two-step solution within each step.
  */
-function coolingIsoGain(startC: number, heldMin: number, minutesTo80: number): number {
+function coolingIsoGain(startC: number, heldMin: number, minutesTo80: number, flameoutC: number): number {
   if (minutesTo80 <= 0 || startC <= COOLING_STOP_C) return 0;
+  const FLAMEOUT_C = flameoutC;
   const tau =
     minutesTo80 /
     Math.log((FLAMEOUT_C - COOLING_AMBIENT_C) / (80 - COOLING_AMBIENT_C));
@@ -139,6 +148,17 @@ export function computeIbu(input: IbuInput): IbuOutput {
 
   const { og, batch_size_l, hops } = input;
   const minutesTo80 = input.post_boil_minutes_to_80c ?? 0;
+  const boilingC = Math.min(input.boiling_point_c ?? STANDARD_BOILING_POINT_C, STANDARD_BOILING_POINT_C);
+  // Below 100 °C, boil utilisation scales by the Malowicki ratio at equal
+  // time (1 at 100 °C, so the standard path is left untouched). At 0 min
+  // the ratio tends to k1(T_boil) / k1(100 °C), which Rager still needs.
+  const boilRatio = (timeMin: number): number => {
+    if (boilingC >= STANDARD_BOILING_POINT_C) return 1;
+    const atStandard = malowickiUtilization(STANDARD_BOILING_POINT_C, timeMin);
+    return atStandard > 0
+      ? malowickiUtilization(boilingC, timeMin) / atStandard
+      : rateConstants(boilingC).k1 / rateConstants(STANDARD_BOILING_POINT_C).k1;
+  };
   // Rager uses a gravity adjustment as a flat post-divisor instead of
   // Tinseth's bigness factor. Compute both up-front; per-hop math
   // picks whichever the method needs.
@@ -160,8 +180,8 @@ export function computeIbu(input: IbuInput): IbuOutput {
     // against boil-only data and produce nonsense for hopstands —
     // the kinetic model is what the SMPH literature uses for this
     // regime.
-    const subBoil = h.temperature_c !== undefined && h.temperature_c < 100;
-    const contactC = subBoil ? h.temperature_c! : FLAMEOUT_C;
+    const subBoil = h.temperature_c !== undefined && h.temperature_c < boilingC;
+    const contactC = subBoil ? h.temperature_c! : boilingC;
     if (subBoil) {
       utilization = malowickiUtilization(contactC, h.time_min) *
         MALOWICKI_TO_BEER;
@@ -170,16 +190,16 @@ export function computeIbu(input: IbuInput): IbuOutput {
       // Rager 1990 — hyperbolic tangent in boil time, then divide
       // through (1 + GA) for high-gravity worts. Tends to read
       // higher than Tinseth at long boils.
-      utilization = (18.11 + 13.86 * Math.tanh((h.time_min - 31.32) / 18.27)) / 100;
+      utilization = ((18.11 + 13.86 * Math.tanh((h.time_min - 31.32) / 18.27)) / 100) * boilRatio(h.time_min);
       ibu = (mgPerL * utilization) / (1 + gravityAdjustment);
     } else {
       // Tinseth (default).
       const timeFactor = (1 - Math.exp(-0.04 * h.time_min)) / 4.15;
-      utilization = bigness * timeFactor;
+      utilization = bigness * timeFactor * boilRatio(h.time_min);
       ibu = utilization * mgPerL;
     }
     const coolingUtilization =
-      coolingIsoGain(contactC, h.time_min, minutesTo80) * MALOWICKI_TO_BEER;
+      coolingIsoGain(contactC, h.time_min, minutesTo80, boilingC) * MALOWICKI_TO_BEER;
     utilization += coolingUtilization;
     ibu += coolingUtilization * mgPerL;
     return {
