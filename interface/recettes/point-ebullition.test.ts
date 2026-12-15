@@ -103,12 +103,14 @@ test("le réglage se lit de façon tolérante, s'écrit, se fusionne et passe pa
   assert.ok(analyserRecette(exemple("cascade-pale-ale"), contexteA(96.7)).calcul.amertume.ibu < analyserRecette(exemple("cascade-pale-ale"), contexteA(100)).calcul.amertume.ibu);
 });
 
-test("la mention sous l'amertume apparaît sous 100 °C et disparaît à 100 °C", () => {
-  const amertume = (pe: number) => preparerFiche(exemple("oatmeal-stout"), contexteA(pe)).tuiles.find((t) => t.titre === "Amertume")!;
-  assert.equal(amertume(96.7).note, "ébullition à 96,7 °C");
-  assert.equal(amertume(90).note, "ébullition à 90 °C");
-  assert.equal(amertume(100).note, undefined);
-  assert.ok(preparerFiche(exemple("oatmeal-stout"), contexteA(100)).tuiles.every((t) => t.note === undefined));
+test("la mention suit la ligne du résumé de la fiche sous 100 °C, et disparaît à 100 °C ; les tuiles n'en disent rien", () => {
+  const fiche = (pe: number) => preparerFiche(exemple("oatmeal-stout"), contexteA(pe));
+  assert.match(fiche(96.7).meta, / · ébullition à 96,7\u00a0°C$/);
+  assert.match(fiche(90).meta, / · ébullition à 90\u00a0°C$/);
+  assert.doesNotMatch(fiche(100).meta, /ébullition/);
+  assert.equal(fiche(96.7).meta.split(" · ")[0], fiche(100).meta.split(" · ")[0], "le style reste en tête (comparaison des versions)");
+  assert.deepEqual(fiche(96.7).tuiles.map((t) => Object.keys(t)), fiche(100).tuiles.map((t) => Object.keys(t)));
+  assert.doesNotMatch(JSON.stringify(preparerEditeur(exemple("oatmeal-stout"), contexteA(96.7)).tuiles), /ébullition/, "rien dans la barre de l'éditeur");
 });
 
 test("un hopstand au-dessus du point d'ébullition se signale ; l'éditeur borne sa température", () => {

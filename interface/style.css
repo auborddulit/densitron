@@ -117,7 +117,6 @@ h2.souligne::after { content: ""; display: block; width: 28px; height: 2px; back
 .tuile.hors b { color: var(--dn-bad); }
 .style-tuile { font-size: var(--dn-text-sm); color: var(--dn-ink-2); line-height: 1.3; margin-top: var(--dn-space-1); }
 .tuile.hors .style-tuile { color: var(--dn-bad); }
-.note-tuile { font-size: var(--dn-text-sm); color: var(--dn-ink-2); line-height: 1.3; }
 
 .nuancier { margin: 0; display: flex; flex-direction: column; gap: var(--dn-space-3); }
 .nuancier .cases { position: relative; display: flex; height: 18px; border-radius: var(--dn-radius-xs); overflow: hidden; border: 1px solid var(--dn-line); }

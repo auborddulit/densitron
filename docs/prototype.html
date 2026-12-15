@@ -1490,13 +1490,13 @@ function nuancier(x) {
   return `<div class="nuancier" role="img" aria-label="Couleur : ${couleurTexte(x.ebc)}"><div class="cases">${NUANCIER.map((v, k) => `<span style="background:${teinteDe(v / 1.97)}"${k === i ? ' class="choisie"' : ''}></span>`).join('')}</div>
     <figcaption><span>${couleurTexte(4)}</span><span>${couleurTexte(x.ebc)}</span><span>${couleurTexte(110)}+</span></figcaption></div>`;
 }
-const tuile = (titre, valeur, hors, note) => `<div class="tuile${hors ? ' hors' : ''}"><span>${titre}</span><span>${valeur}</span>${note ? `<span class="petit">${note}</span>` : ''}</div>`;
+const tuile = (titre, valeur, hors) => `<div class="tuile${hors ? ' hors' : ''}"><span>${titre}</span><span>${valeur}</span></div>`;
 const hors = (v, plage) => v != null && plage && (v < plage[0] || v > plage[1]);
 function tuiles(x) {
   const s = x.style;
   return [
     tuile('DI', fmtP(x.di), s && hors(x.di, s.di)), tuile('DF', fmtP(x.df), s && hors(x.df, s.df)),
-    tuile('Alcool', `${fmt(x.alcool, 1)} %`, s && hors(x.alcool, s.abv)), tuile('Amertume', `${fmt(x.ibu, 0)} IBU`, s && hors(x.ibu, s.ibu), x.pointEbullition < 100 ? `ébullition à ${fmt(x.pointEbullition, Number.isInteger(x.pointEbullition) ? 0 : 1)} °C` : ''),
+    tuile('Alcool', `${fmt(x.alcool, 1)} %`, s && hors(x.alcool, s.abv)), tuile('Amertume', `${fmt(x.ibu, 0)} IBU`, s && hors(x.ibu, s.ibu)),
     tuile('Couleur', couleurTexte(x.ebc), s && hors(x.ebc, s.ebc)),
   ].join('');
 }
@@ -1550,7 +1550,7 @@ function enteteFiche(r, x, actif) {
       <button type="button" class="icone" data-action="menu-recette" aria-label="Autres actions : dupliquer, mettre à l’échelle, voir le fichier, supprimer">${ICONES.plusieurs}</button></span></nav>
     <header style="display:flex;flex-direction:column;gap:4px">
       <h1>${esc(r.nom)}</h1>
-      <p class="discret" style="font-size:14px">${st ? `${esc(st.nom)} (BJCP ${st.code})` : 'Sans style'} · ${fmtL(r.volume)} · rendement ${fmt(r.rendement, 0)} % · ${esc(m.nom)}</p>
+      <p class="discret" style="font-size:14px">${st ? `${esc(st.nom)} (BJCP ${st.code})` : 'Sans style'} · ${fmtL(r.volume)} · rendement ${fmt(r.rendement, 0)} % · ${esc(m.nom)}${pointEbullition(etat.reglages) < 100 ? ` · ébullition à ${fmt(pointEbullition(etat.reglages), Number.isInteger(pointEbullition(etat.reglages)) ? 0 : 1)} °C` : ''}</p>
       <p style="font-size:13px">${etat.conflit && etat.conflit.id === r.id ? 'Deux versions : <a href="#/conflit/' + esc(r.id) + '">choisir laquelle garder</a>' : r.attente ? (etat.enLigne ? 'Modifiée sur cet appareil · envoi en cours' : 'Modifiée sur cet appareil · en attente d’envoi') : `Enregistrée sur le Nextcloud · ${depuis(r.modifiee)}`}</p>
     </header>
     ${ongletsRecette(r, actif, false)}`;
