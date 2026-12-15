@@ -1078,7 +1078,7 @@ const REGLES = [
     explication: 'Le moût ne dépasse pas son point d’ébullition (Réglages) : un hopstand plus chaud ne peut pas se tenir. En altitude, il est sous 100 °C.',
     seuils: [],
     tester: (r, x) => [...new Set(r.houblons.filter((h) => h.moment === 'hopstand' && (h.temp ?? 80) > x.pointEbullition).map((h) => h.temp ?? 80))]
-      .map((t) => ({ niveau: 'mauvais', titre: `Hopstand à ${fmt(t, 0)} °C : au-dessus du point d’ébullition`, detail: `Votre moût bout à ${fmt(x.pointEbullition, 1)} °C.`, conseil: `Descendre le hopstand à ${fmt(Math.floor(x.pointEbullition), 0)} °C au plus.` })) },
+      .map((t) => ({ niveau: 'attente', titre: `Hopstand à ${fmt(t, 0)} °C : au-dessus du point d’ébullition`, detail: `Votre moût bout à ${fmt(x.pointEbullition, 1)} °C.`, conseil: `Descendre le hopstand à ${fmt(Math.floor(x.pointEbullition), 0)} °C au plus.` })) },
   { id: 'houblonnage', nom: 'Houblonnage à cru très fort', groupe: 'Fermentation',
     explication: 'Au-delà d’environ 15 g/L, le houblon donne des notes végétales et relance la fermentation (hop creep) : surveiller la DF.',
     seuils: [{ cle: 'max', nom: 'À vérifier au-delà de', unite: 'g/L', valeur: 15 }],

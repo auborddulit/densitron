@@ -224,7 +224,7 @@ export const REGLES: Regle[] = [
         if (m.etape === "hopstand" && m.temperature > pe + 1e-9) chauds.add(m.temperature);
       }
       return [...chauds].sort((x, y) => y - x).map((t) => ({
-        sujet: deg(t), niveau: "mauvais" as const,
+        sujet: deg(t), niveau: "attente" as const,
         titre: `Hopstand à ${deg(t)} : au-dessus du point d’ébullition`,
         detail: `Votre moût bout à ${deg(pe)}.`,
         conseil: `Descendre le hopstand à ${deg(Math.floor(pe))} au plus.`,

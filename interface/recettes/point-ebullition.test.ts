@@ -116,7 +116,7 @@ test("un hopstand au-dessus du point d'ébullition se signale ; l'éditeur borne
   const regle = (pe: number) => alertesDe(r, analyserRecette(r, contexteA(pe))).filter((a) => a.regle === "hopstand-ebullition");
   assert.deepEqual(regle(100), []);
   const [a] = regle(96.7);
-  assert.equal(a?.niveau, "mauvais");
+  assert.equal(a?.niveau, "attente", "à vérifier (décidé le 15 décembre 2026)");
   assert.match(a!.titre, /98 °C/);
   assert.match(a!.detail, /96,7 °C/);
   assert.deepEqual(alertesDe(r, analyserRecette(r, contexteA(96.7)), { "hopstand-ebullition": { actif: false } }).filter((x) => x.regle === "hopstand-ebullition"), [], "se désactive comme les autres");
