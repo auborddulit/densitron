@@ -331,14 +331,22 @@ export function arrondirLesSels(exacts: Sels, litres: number, depart: Ions, plag
   const g: Sels = {};
   for (const [k, x] of Object.entries(exacts) as [Sel, number][]) g[k] = arrondiSel(x, litres);
   if (litres < 100 && litres > 0) {
-    const exact = ionsApres(depart, exacts, litres), proche = ionsApres(depart, g, litres);
+    const exact = ionsApres(depart, exacts, litres);
+    const ions = Object.keys(plages) as Ion[];
     for (const ion of ["ca", "mg", "na", "so4", "cl"] as const) {
-      const bas = plages[ion][0];
+      const bas = plages[ion][0], avant = ionsApres(depart, g, litres);
       // Le calcul vise le bas de la plage : les grammes exacts y sont, au centième de mg/L près.
-      if (exact[ion] < bas - 0.01 || proche[ion] >= bas) continue;
-      for (const [k, x] of Object.entries(exacts) as [Sel, number][]) {
-        if (ion in SELS[k].ions && g[k]! < x) g[k] = Math.ceil(x * 10 - 1e-9) / 10;
+      if (exact[ion] < bas - 0.01 || avant[ion] >= bas) continue;
+      let choisi: { sel: Sel; ecart: number } | null = null;
+      for (const k of Object.keys(exacts) as Sel[]) {
+        if (!(ion in SELS[k].ions)) continue;
+        const essai = { ...g, [k]: Math.round((g[k]! + 0.1) * 10) / 10 }, apres = ionsApres(depart, essai, litres);
+        // La plage au sens strict : aucun ion qui monte ne finit au-dessus du haut de la sienne.
+        if (ions.some((i) => apres[i] > avant[i] && apres[i] > plages[i][1])) continue;
+        const ecart = ions.reduce((t, i) => (i === ion ? t : t + Math.abs(apres[i] - avant[i])), 0);
+        if (!choisi || ecart < choisi.ecart) choisi = { sel: k, ecart };
       }
+      if (choisi) g[choisi.sel] = Math.round((g[choisi.sel]! + 0.1) * 10) / 10;
     }
   }
   return Object.fromEntries(Object.entries(g).filter(([, x]) => x > 0));
