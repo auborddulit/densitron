@@ -183,3 +183,69 @@ test("un sucre au début de l'ébullition ne change aucun point d'attention de l
   assert.ok(b.calcul.densites.di > a.calcul.densites.di + 0.3);
   assert.ok(Math.abs(b.calcul.densites.avantEbullition! - a.calcul.densites.avantEbullition!) < 1e-9);
 });
+
+// ── Les balles de riz de l'alerte « Grain sans enveloppe » (ticket n° 104) ───────────────────────────────────────────
+/** Un brassin de `kg` de grain, dont autant de blé, d'avoine et de seigle qu'indiqué ; le reste en Pale Ale. */
+const brassin = (total: number, sansEnveloppe: [string, number][], ...m: e.Modification[]): RecetteBeerJson => base(
+  e.retirerFermentescible(1), e.retirerFermentescible(0), e.changerVolume(600),
+  malt("Malt Pale Ale", total - sansEnveloppe.reduce((s, [, kg]) => s + kg, 0)),
+  ...sansEnveloppe.map(([nom, kg]) => malt(nom, kg)), ...m,
+);
+const sansEnveloppe = (r: RecetteBeerJson) => de(alertes(r), "sans-enveloppe");
+/** Les textes, aux espaces insécables près. */
+const net = (s: string | undefined) => s?.replace(/\s/g, " ");
+const balles = (kg: number) => malt("Balles de riz", kg);
+const ble115 = (...m: e.Modification[]) => brassin(115, [["Malt de blé", 46]], ...m);
+
+test("115 kg de grain dont 46 kg de blé, sans balles de riz : le conseil propose 4,6 kg, 4 % du grain", () => {
+  const a = sansEnveloppe(ble115());
+  assert.equal(a.length, 1);
+  assert.equal(net(a[0]!.titre), "Avoine, blé, seigle : 40 % du grain");
+  assert.equal(net(a[0]!.conseil), "Ajouter 4,6 kg de balles de riz (4 % du grain) ou filtrer plus lentement.");
+  assert.deepEqual(a[0]!.ajout, { nom: "Balles de riz", kg: 4.6 });
+});
+
+test("100 kg de grain dont 70 kg d'avoine, de blé et de seigle : la proposition s'arrête à 5 % du grain", () => {
+  const a = sansEnveloppe(brassin(100, [["Malt de blé", 40], ["Flocons d’avoine", 20], ["Malt de seigle", 10]]));
+  assert.equal(net(a[0]!.titre), "Avoine, blé, seigle : 70 % du grain");
+  // 10 % des 70 kg feraient 7 kg : plus que les 5 kg de 5 % du grain
+  assert.equal(net(a[0]!.conseil), "Ajouter 5,0 kg de balles de riz (5 % du grain) ou filtrer plus lentement.");
+  assert.equal(a[0]!.ajout?.kg, 5);
+});
+
+test("les balles de riz déjà empâtées comptent : 2 kg, il en propose 2,6 kg de plus ; 5 kg, il ne propose plus d'en ajouter", () => {
+  const deux = sansEnveloppe(ble115(balles(2)))[0]!;
+  assert.equal(net(deux.conseil), "Ajouter 2,6 kg de balles de riz de plus (2 % du grain) ou filtrer plus lentement.");
+  assert.equal(deux.ajout?.kg, 2.6);
+  const cinq = sansEnveloppe(ble115(balles(5)));
+  assert.equal(cinq.length, 1, "la filtration reste lente");
+  assert.equal(cinq[0]!.ajout, undefined);
+  assert.doesNotMatch(cinq[0]!.conseil!, /Ajouter/);
+  assert.match(cinq[0]!.conseil!, /filtration lente/);
+});
+
+test("seules comptent les balles de riz empâtées, à l'empâtage", () => {
+  const ailleurs = (r: RecetteBeerJson) => e.changerMomentFermentescible(r.ingredients.fermentable_additions.length - 1, { etape: "ebullition", minutesAvantFin: 60 })(r);
+  assert.equal(sansEnveloppe(ble115(balles(5), ailleurs))[0]!.ajout?.kg, 4.6);
+});
+
+test("les balles de riz ne comptent pas dans la part des grains sans enveloppe, ni dans le grain du plafond", () => {
+  const avec = sansEnveloppe(ble115(balles(5)))[0]!;
+  assert.equal(net(avec.titre), "Avoine, blé, seigle : 40 % du grain");
+  // à 31 % de blé, la part reste au-dessus du seuil de 30 %, quelle que soit la masse de balles
+  assert.equal(sansEnveloppe(brassin(100, [["Malt de blé", 31]], balles(4))).length, 1);
+  // le plafond se compte sur les 100 kg de grain, pas sur 104 kg
+  assert.equal(sansEnveloppe(brassin(100, [["Malt de blé", 40], ["Flocons d’avoine", 20], ["Malt de seigle", 10]], balles(1)))[0]!.ajout?.kg, 4);
+});
+
+test("« Rice Hulls », dans une recette importée, est reconnu comme des balles de riz", () => {
+  const rice = (r: RecetteBeerJson) => e.ajouterFermentescible({ name: "Rice Hulls", type: "grain", grain_group: "adjunct", color: { unit: "EBC", value: 0 }, yield: { fine_grind: { unit: "%", value: 0 } } }, 2)(r);
+  const a = sansEnveloppe(ble115(rice))[0]!;
+  assert.equal(a.ajout?.kg, 2.6);
+  assert.equal(net(a.titre), "Avoine, blé, seigle : 40 % du grain");
+});
+
+test("sous le seuil de l'alerte, rien ne change : ni alerte, ni proposition", () => {
+  assert.deepEqual(sansEnveloppe(brassin(100, [["Malt de blé", 30]])), []);
+  assert.deepEqual(sansEnveloppe(base(malt("Malt de blé", 1))), []);
+});

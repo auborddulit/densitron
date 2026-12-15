@@ -25,7 +25,7 @@ import { Alertes } from "./pages/Alertes.tsx";
 import { APropos } from "./pages/APropos.tsx";
 import { Materiel } from "./pages/Materiel.tsx";
 import { Reglages, type MaterielListe } from "./pages/Reglages.tsx";
-import { REGLES, regleActive } from "./recettes/alertes.ts";
+import { REGLES, regleActive, type AjoutPropose } from "./recettes/alertes.ts";
 import { formaterLitres, formaterNombre } from "./recettes/fiche.ts";
 import { cheminDuMateriel, ecrireMateriel, lireFichierMateriel, lireMateriel, texteDuMateriel, type ParametresMateriel } from "./recettes/materiel.ts";
 import { mettreALEchelle, sansProfilVise } from "./recettes/partage.ts";
@@ -60,6 +60,7 @@ import { FicheRecette } from "./pages/FicheRecette.tsx";
 import { ListeRecettes } from "./pages/ListeRecettes.tsx";
 import type { RecetteBeerJson } from "./recettes/beerjson.ts";
 import { alertesDe } from "./recettes/alertes.ts";
+import { ajoutDeBallesDeRiz } from "./recettes/editeur.ts";
 import { analyserRecette, type Contexte } from "./recettes/analyse.ts";
 import {
   effacerLAppareil, garderArborescence, garderConnexion, garderDocuments, garderReglages, garderSynchro, lireArborescence, lireConnexion, lireDocuments, lireReglages, lireSynchro, renommerReglages,
@@ -645,15 +646,17 @@ export function Application() {
     return { depart: recette, recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g };
   };
 
-  const modifier = (fichier: string) => {
+  /** Ouvre l'éditeur ; `puis` : une modification déjà faite à l'ouverture, qui ne s'enregistre qu'avec « Enregistrer ». */
+  const modifier = (fichier: string, puis?: Modification): string | null => {
     const f = fichierDe(fichier);
-    if (!f) return;
-    if (!modifiable(f.statut)) { setQuestion({ fichier, quoi: "figee" }); return; }
+    if (!f) return null;
+    if (!modifiable(f.statut)) { setQuestion({ fichier, quoi: "figee" }); return null; }
     const g = reglagesDe(fichier, f.recette);
     // Un divers en cuillères ou en onces passe en millilitres ou en grammes dès l'ouverture (ticket n° 55).
     const recette = diversEnUnitesDeLAppli(f.recette);
-    changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g } }));
+    changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette: puis ? puis(recette) : recette, nouvelle: false, statut: f.statut, reglages: g, reglagesDepart: g } }));
     aller({ ecran: "editer", fichier, onglet: adresse.ecran === "recette" ? adresse.onglet : "recette" });
+    return fichier;
   };
   const nouvelle = (depuis: string | null) => {
     const source = depuis ? trouver(depuis) : undefined;
@@ -663,16 +666,31 @@ export function Application() {
     changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: true, statut: "brouillon", reglages: g, reglagesDepart: g } }));
     aller({ ecran: "editer", fichier, onglet: "recette" });
   };
-  /** La version suivante d'une recette figée : une copie, en test, dans un fichier qui naîtra à l'enregistrement. */
-  const nouvelleVersion = (depuis: string) => {
+  /**
+   * La version suivante d'une recette figée : une copie, en test, dans un fichier qui naîtra à l'enregistrement.
+   * `puis` : une modification déjà faite à l'ouverture (« Ajouter » d'une alerte, ticket n° 104).
+   */
+  const nouvelleVersion = (depuis: string, puis?: Modification): string | null => {
     const source = fichierDe(depuis);
-    if (!source) return;
+    if (!source) return null;
     setQuestion(null);
     const fichier = fichierDeLaVersionSuivante(depuis, tousLesNoms().map((f) => ({ fichier: f })));
     const recette = diversEnUnitesDeLAppli(copierRecette(source.recette, source.recette.name));
     const g = reglagesDe(depuis, source.recette);
-    changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette, nouvelle: true, statut: "test", reglages: g, reglagesDepart: g, origine: depuis } }));
+    changerBrouillons((b) => ({ ...b, [fichier]: { depart: recette, recette: puis ? puis(recette) : recette, nouvelle: true, statut: "test", reglages: g, reglagesDepart: g, origine: depuis } }));
     aller({ ecran: "editer", fichier, onglet: "recette" });
+    return fichier;
+  };
+  /**
+   * « Ajouter », dans une alerte de la fiche (les balles de riz, ticket n° 104) : la fiche reste en lecture ; l'éditeur
+   * s'ouvre avec l'ajout déjà fait, ou la version suivante d'une recette en production. L'annonce porte « Annuler ».
+   */
+  const ajouterDepuisLaFiche = (fichier: string, a: AjoutPropose) => {
+    const f = fichierDe(fichier);
+    if (!f || f.statut === "archivee") return;
+    const x = ajoutDeBallesDeRiz(a.kg);
+    const cible = f.statut === "production" ? nouvelleVersion(fichier, x.ajouter) : modifier(fichier, x.ajouter);
+    if (cible) annoncer(x.annonce, false, { libelle: "Annuler", faire: () => { appliquer(cible, x.annuler); annoncer(x.retire); } });
   };
 
   /** Mettre à l'échelle : une copie à un autre volume, ouverte dans l'éditeur ; le traitement de l'eau se refait. */
@@ -1010,6 +1028,7 @@ export function Application() {
         chemin={cheminDuFichier(ouverte.fichier, ouverte.statut, connexion ? connexion.dossier : null)}
         contexte={contexte}
         rapport={reglagesDe(ouverte.fichier, ouverte.recette).rapport}
+        surAjouterPropose={(a) => ajouterDepuisLaFiche(ouverte.fichier, a)}
         actions={
           <ActionsRecette
             key={ouverte.fichier}

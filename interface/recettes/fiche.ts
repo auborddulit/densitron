@@ -222,6 +222,19 @@ export function pourEcrireLaProposition(modifier: { libelle: string; action: "mo
 }
 
 /**
+ * Ce que fait « Ajouter » des balles de riz depuis la fiche (ticket n° 104, réponse du 8 décembre 2026) : la fiche reste
+ * en lecture, le bouton ouvre l'éditeur avec les balles déjà ajoutées, et rien ne s'enregistre avant « Enregistrer ».
+ * En production, il passe par la nouvelle version, comme « Créer la version N » ; une recette archivée n'a pas de
+ * bouton (null), le conseil seul.
+ */
+export function pourAjouterDepuisLaFiche(c: { statut: string; modifier: { libelle: string; action: "modifier" | "version" } }): string | null {
+  if (c.statut === "archivee") return null;
+  return c.modifier.action === "version"
+    ? `La recette est en production, figée : « Ajouter » les met dans une nouvelle version (${c.modifier.libelle}), qui ne s’enregistre qu’avec « Enregistrer ».`
+    : "« Ajouter » ouvre l’éditeur avec les balles de riz : rien n’est enregistré avant « Enregistrer ».";
+}
+
+/**
  * Comment reprendre votre eau, d'après le bouton de la fiche (`modifier` de la carte du statut) : une recette en
  * production est figée, le changement passe par une nouvelle version (ticket n° 85).
  */

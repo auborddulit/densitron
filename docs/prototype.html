@@ -494,7 +494,7 @@ details > summary{cursor:pointer}
 // ════════════════════════════════════════════════════════════════════════════════
 
 // Fermentescibles. rendement : extrait sur sec (%). max : taux d'incorporation conseillé par le malteur (%).
-// cat : base, crystal, torrefie, ble, avoine, seigle, special, sucre, fume, acide.
+// cat : base, crystal, torrefie, ble, avoine, seigle, special, sucre, fume, acide, balles (balles de riz).
 const MALTS = {
   'pils':          { nom: 'Malt Pilsner', ebc: 3.5, rendement: 81, cat: 'base', max: 100 },
   'pale':          { nom: 'Malt Pale Ale', ebc: 6, rendement: 81, cat: 'base', max: 100 },
@@ -519,6 +519,7 @@ const MALTS = {
   'carafa-2':      { nom: 'Carafa Special II (sans peau)', ebc: 1100, rendement: 70, cat: 'torrefie', max: 5, fabricant: 'Weyermann' },
   'fume':          { nom: 'Malt fumé au hêtre', ebc: 6, rendement: 80, cat: 'fume', max: 100 },
   'acide':         { nom: 'Malt acide', ebc: 4, rendement: 75, cat: 'acide', max: 10 },
+  'balles-riz':    { nom: 'Balles de riz', ebc: 0, rendement: 0, cat: 'balles', max: 5, type: 'autre' },
   'sucre':         { nom: 'Sucre blanc', ebc: 0, rendement: 100, cat: 'sucre', max: 20, type: 'sucre' },
   'sucre-candi':   { nom: 'Sucre candi brun', ebc: 160, rendement: 95, cat: 'sucre', max: 20, type: 'sucre' },
   'extrait-sec':   { nom: 'Extrait de malt sec, clair', ebc: 8, rendement: 95, cat: 'base', max: 100, type: 'extrait-sec' },
@@ -991,6 +992,16 @@ function preparerEau(r, materiels, reglages, produits) {
 // Les seuils se règlent dans Réglages › Alertes ; une règle se désactive.
 // ════════════════════════════════════════════════════════════════════════════════
 const part = (kg, total) => (total > 0 ? (kg / total) * 100 : 0);
+// Les balles de riz (ticket n° 104) : le grain et la part d'avoine, de blé et de seigle se comptent sans elles ; la
+// proposition vaut 10 % des grains sans enveloppe, au plus 5 % du grain, moins les balles déjà empâtées.
+function ballesDeRiz(x) {
+  const autres = x.grains.filter((f) => f.ing.cat !== 'balles'), grainKg = somme(autres, (f) => f.kg);
+  const sans = somme(autres.filter((f) => ['avoine', 'ble', 'seigle'].includes(f.ing.cat)), (f) => f.kg);
+  const deja = somme(x.grains.filter((f) => f.ing.cat === 'balles'), (f) => f.kg);
+  const reste = Math.min(0.1 * sans, 0.05 * grainKg) - deja;
+  return { grainKg, part: part(sans, grainKg), deja, complement: Math.max(0, reste >= 1 ? Math.round(reste * 10) / 10 : Math.round(reste * 100) / 100) };
+}
+const fmtBalles = (kg) => (kg >= 1 ? `${fmt(kg, 1)} kg` : `${fmt(kg * 1000, 0)} g`);
 const REGLES = [
   { id: 'malt-max', nom: 'Un malt au-dessus de son taux conseillé', groupe: 'Grain',
     explication: 'Chaque fermentescible de la bibliothèque porte le taux d’incorporation maximal conseillé par le malteur (fiche technique). Au-delà : goût brûlé ou âcre, astringence, filtration difficile.',
@@ -1015,8 +1026,11 @@ const REGLES = [
   { id: 'sans-enveloppe', nom: 'Grain sans enveloppe : filtration difficile', groupe: 'Grain',
     explication: 'Avoine, blé et seigle n’ont pas d’enveloppe pour faire le lit filtrant. Au-delà d’un tiers du grain, la filtration peut se boucher : balles de riz, filtration lente.',
     seuils: [{ cle: 'max', nom: 'À vérifier au-delà de', unite: '% du grain', valeur: 30 }],
-    tester: (r, x, s) => { const p = part(somme(x.grains.filter((f) => ['avoine', 'ble', 'seigle'].includes(f.ing.cat)), (f) => f.kg), x.grainKg);
-      return p > s.max ? [{ niveau: 'attente', titre: `Avoine, blé, seigle : ${fmt(p, 0)} % du grain`, detail: 'Filtration lente à prévoir.', conseil: 'Ajouter des balles de riz (2 à 5 % du grain) ou filtrer plus lentement.' }] : []; } },
+    tester: (r, x, s) => { const b = ballesDeRiz(x); if (b.part <= s.max) return [];
+      const a = { niveau: 'attente', titre: `Avoine, blé, seigle : ${fmt(b.part, 0)} % du grain`, detail: 'Filtration lente à prévoir.' };
+      return b.complement > 0
+        ? [{ ...a, conseil: `Ajouter ${fmtBalles(b.complement)} de balles de riz${b.deja > 0 ? ' de plus' : ''} (${fmt(part(b.complement, b.grainKg), 0)} % du grain) ou filtrer plus lentement.`, ajout: b.complement }]
+        : [{ ...a, conseil: 'Les balles de riz de la recette suffisent : prévoir seulement une filtration lente.' }]; } },
   { id: 'sucre', nom: 'Trop de sucre', groupe: 'Grain',
     explication: 'Le sucre allège le corps. Au-delà de 20 % des fermentescibles, la bière devient mince et peut prendre un goût de cidre.',
     seuils: [{ cle: 'max', nom: 'À vérifier au-delà de', unite: '% des fermentescibles', valeur: 20 }],
@@ -1485,10 +1499,13 @@ function tuiles(x) {
     tuile('Couleur', couleurTexte(x.ebc), s && hors(x.ebc, s.ebc)),
   ].join('');
 }
-function listeAlertes(a, avecConseil = true) {
+function listeAlertes(a, avecConseil = true, avecAjout = false) {
   return a.map((x) => `<div class="alerte"><span class="badge ${x.niveau}">${x.etiquette || { mauvais: 'À corriger', attente: 'À vérifier', info: 'Pour info' }[x.niveau]}</span>
-    <span class="texte"><b>${esc(x.titre)}</b><span class="discret">${esc(x.detail || '')}</span>${avecConseil && x.conseil ? `<span class="discret">→ ${esc(x.conseil)}</span>` : ''}</span></div>`).join('');
+    <span class="texte"><b>${esc(x.titre)}</b><span class="discret">${esc(x.detail || '')}</span>${avecConseil && x.conseil ? `<span class="discret">→ ${esc(x.conseil)}</span>` : ''}${avecAjout && x.ajout ? boutonAjouterBalles(x.ajout) : ''}</span></div>`).join('');
 }
+// « Ajouter » les balles de riz proposées (ticket n° 104). Depuis la fiche, il ouvre l'éditeur (ou la version suivante
+// d'une recette en production) avec les balles déjà ajoutées : rien ne s'enregistre avant « Enregistrer ».
+const boutonAjouterBalles = (kg) => `<button type="button" class="bouton compact" style="align-self:flex-start;margin-top:4px" data-action="ajouter-balles" data-kg="${kg}">Ajouter</button>`;
 function badgesVifs(a) {
   if (!a.length) return '<span class="badge bon">Rien à signaler</span>';
   const n = (niv) => a.filter((x) => x.niveau === niv).length;
@@ -1599,7 +1616,7 @@ const ECRANS = {
     ${nuancier(x)}
     ${cycleDeVie(r, a)}
     <div class="colonnes"><div>
-      ${a.length ? `<section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Points d’attention</h2><div class="carte">${listeAlertes(a)}</div></section>` : `<div class="statut bon"><span>Rien à signaler : la recette tient dans son style, son matériel et les taux conseillés.</span></div>`}
+      ${a.length ? `<section style="display:flex;flex-direction:column;gap:8px"><h2 class="souligne">Points d’attention</h2><div class="carte">${listeAlertes(a, true, r.statut !== 'archivee')}</div></section>` : `<div class="statut bon"><span>Rien à signaler : la recette tient dans son style, son matériel et les taux conseillés.</span></div>`}
       ${st ? `<section class="carte pad"><h2 class="souligne">Face au style</h2>
         ${jauge('DI', x.di, st.di, 6, 24, fmtP)}${jauge('DF', x.df, st.df, 0, 8, fmtP)}${jauge('Alcool', x.alcool, st.abv, 2, 12, (v) => `${fmt(v, 1)} %`)}
         ${jauge('Amertume', x.ibu, st.ibu, 0, 120, (v) => `${fmt(v, 0)} IBU`)}${jauge('Couleur', x.ebc, st.ebc, 0, 100, couleurTexte)}</section>` : ''}
@@ -2069,8 +2086,11 @@ function ouvrirFenetre(html, titre) {
 }
 function fermerFenetre() { $('#fenetres').innerHTML = ''; }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#fenetres').innerHTML) fermerFenetre(); });
-function notifier(texte) {
+function notifier(texte, o = {}) {
   const n = document.createElement('div'); n.className = 'note'; n.textContent = texte;
+  // Une annonce peut porter un bouton (« Annuler »), utilisable tant qu'elle est affichée.
+  if (o.action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'lien'; b.textContent = o.libelle; b.dataset.action = o.action; b.dataset.kg = o.kg;
+    b.style.cssText = 'pointer-events:auto;color:inherit;margin-left:12px;text-decoration:underline;min-height:44px'; n.appendChild(b); }
   const pile = $('#notes'); while (pile.children.length >= 2) pile.firstElementChild.remove();
   pile.appendChild(n); setTimeout(() => n.remove(), 3600);
 }
@@ -2403,7 +2423,14 @@ const ACTIONS = {
   },
   'vers-alertes': () => { $('#section-alertes').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'voir-alerte': (el) => { const a = alertesAffichees[+el.dataset.i] || alertes(brouillon(route().r))[+el.dataset.i]; if (!a) return; const regle = REGLES.find((x) => x.id === a.regle);
-    ouvrirFenetre(`<h2>${esc(a.titre)}</h2><p>${esc(a.detail || '')}</p>${a.conseil ? `<p><b>Piste :</b> ${esc(a.conseil)}</p>` : ''}<p class="discret">${esc(regle.explication)}</p><p class="petit">Seuils et règles : Réglages › Alertes.</p><button type="button" class="bouton secondaire" data-action="fermer-fenetre">Fermer</button>`, 'Alerte'); },
+    ouvrirFenetre(`<h2>${esc(a.titre)}</h2><p>${esc(a.detail || '')}</p>${a.conseil ? `<p><b>Piste :</b> ${esc(a.conseil)}</p>` : ''}<p class="discret">${esc(regle.explication)}</p><p class="petit">Seuils et règles : Réglages › Alertes.</p><div class="actions">${a.ajout ? `<button type="button" class="bouton" data-action="ajouter-balles" data-kg="${a.ajout}">Ajouter</button>` : ''}<button type="button" class="bouton secondaire" data-action="fermer-fenetre">Fermer</button></div>`, 'Alerte'); },
+  'ajouter-balles': (el) => { const kg = +el.dataset.kg, ici = route(); fermerFenetre();
+    if (ici.ecran === 'fiche' && ici.r.statut === 'production') ACTIONS['nouvelle-version']();
+    else if (ici.ecran === 'fiche') { delete etat.brouillons[ici.r.id]; aller(`#/r/${encodeURIComponent(ici.r.id)}/modifier`); }
+    const r = route().r; brouillon(r).fermentescibles.push({ ing: 'balles-riz', kg, moment: 'empatage' }); afficher();
+    notifier(`Balles de riz ajoutées : ${fmtBalles(kg)}`, { action: 'retirer-balles', libelle: 'Annuler', kg }); },
+  'retirer-balles': (el) => { const b = brouillon(route().r), i = b.fermentescibles.map((f) => f.ing === 'balles-riz' && f.kg === +el.dataset.kg).lastIndexOf(true);
+    el.closest('.note').remove(); if (i < 0) return; b.fermentescibles.splice(i, 1); afficher(); notifier('Balles de riz retirées'); },
   'retirer-ferm': (el) => { brouillon(route().r).fermentescibles.splice(+el.dataset.i, 1); redessinerEnGardant(); },
   'retirer-houblon': (el) => { brouillon(route().r).houblons.splice(+el.dataset.i, 1); redessinerEnGardant(); },
   'fermer-ajout': () => { etat.choixIngredient = null; etat.rechercheIngredient = ''; etat.filtresPour = null; etat.quantiteAjout = null; revenir(`#/r/${encodeURIComponent(route().r.id)}/modifier`); },

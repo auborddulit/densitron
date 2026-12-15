@@ -276,3 +276,17 @@ test('alerte : un malt au-dessus de son taux conseillé, et bloquante au-delà d
     assert.deepEqual(essai(r as unknown as Recette).alertes.filter((a) => a.regle === 'malt-max').map((a) => a.niveau), [niveau]);
   }
 });
+
+test('alerte : le grain sans enveloppe propose une masse de balles de riz, et ne compte pas celles qui y sont (ticket n° 104)', () => {
+  const avec = (ferm: { ing: string; kg: number }[]) => {
+    const r = recette('oatmeal-stout-91bc') as unknown as { fermentescibles: { ing: string; kg: number }[] };
+    r.fermentescibles = ferm;
+    return (essai(r as unknown as Recette).alertes as (Alerte & { conseil?: string; ajout?: number })[]).filter((a) => a.regle === 'sans-enveloppe');
+  };
+  const ble = [{ ing: 'pale', kg: 69 }, { ing: 'ble', kg: 46 }];
+  assert.deepEqual(avec(ble).map((a) => [a.titre, a.conseil, a.ajout]), [['Avoine, blé, seigle : 40 % du grain', 'Ajouter 4.6 kg de balles de riz (4 % du grain) ou filtrer plus lentement.', 4.6]]);
+  assert.equal(avec([...ble, { ing: 'balles-riz', kg: 2 }])[0]!.ajout, 2.6);
+  const assez = avec([...ble, { ing: 'balles-riz', kg: 5 }]);
+  assert.deepEqual(assez.map((a) => [a.titre, a.ajout]), [['Avoine, blé, seigle : 40 % du grain', undefined]]);
+  assert.equal(avec([{ ing: 'pale', kg: 30 }, { ing: 'ble', kg: 70 }])[0]!.ajout, 5);
+});

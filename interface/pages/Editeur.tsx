@@ -13,10 +13,11 @@ import type { Declencheur, MomentAjout } from "../recettes/ajouts.ts";
 import type { RecetteBeerJson } from "../recettes/beerjson.ts";
 import * as e from "../recettes/edition.ts";
 import {
-  GENRES_FERMENTESCIBLE, LIBELLES_DECLENCHEUR, LIBELLES_GENRE, choixMoments, declencheurChoisi, fleche, generalDeplieALOuverture, libelleChoix, momentChoisi, preparerEditeur, retrait,
+  GENRES_FERMENTESCIBLE, LIBELLES_DECLENCHEUR, LIBELLES_GENRE, choixMoments, declencheurChoisi, fleche, generalDeplieALOuverture, libelleChoix, momentChoisi, preparerEditeur, retrait, ajoutDeBallesDeRiz,
   type ChoixDeclencheur, type ChoixMoment, type EditeurAffiche, type Quoi,
 } from "../recettes/editeur.ts";
 import type { Contexte } from "../recettes/analyse.ts";
+import type { AjoutPropose } from "../recettes/alertes.ts";
 import { contexteEau, type ReglagesEau } from "../recettes/reglages-eau.ts";
 import { STYLES } from "../recettes/styles.ts";
 import { OngletEauEdition, OngletEmpatageEdition } from "./EditeurEmpatageEau.tsx";
@@ -135,13 +136,19 @@ function OngletRecette({ recette, ed, surModifier, surAjouter, annoncer, deplie,
     surModifier(r.retirer);
     annoncer(r.annonce, false, { libelle: "Annuler", faire: () => { surModifier(r.annuler); annoncer(r.remis); } });
   };
+  /** « Ajouter », dans une alerte (les balles de riz, ticket n° 104) : l'annonce porte « Annuler », qui les retire. */
+  const ajouterPropose = (a: AjoutPropose) => {
+    const x = ajoutDeBallesDeRiz(a.kg);
+    surModifier(x.ajouter);
+    annoncer(x.annonce, false, { libelle: "Annuler", faire: () => { surModifier(x.annuler); annoncer(x.retire); } });
+  };
   return (
     <>
       {/* « Rien à signaler » se lit déjà dans la barre : la section ne s'affiche que s'il y a quelque chose. */}
       {ed.alertes.length > 0 && (
         <section id="points-attention" className="section">
           <h2 className="souligne">Points d’attention</h2>
-          <ListeAlertes alertes={ed.alertes} />
+          <ListeAlertes alertes={ed.alertes} surAjouter={ajouterPropose} />
         </section>
       )}
 
