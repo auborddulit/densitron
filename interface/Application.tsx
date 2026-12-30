@@ -47,7 +47,7 @@ import {
   type ChoixConflit, type EtatSynchro, type Magasin, type OptionsSynchro,
 } from "./nextcloud/synchro.ts";
 import {
-  annulerConnexion, attendreConnexion, configurerPasserelle, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
+  annulerConnexion, attendreConnexion, dansLAppli, ErreurNextcloud, oublierPasserelle, ouvrirConnexion, ouvrirDansLeNavigateur, relaisDisponible, reprendreConnexion, reprendrePasserelle, bureauChoisir, bureauMode, bureauQuitter, garderConnexionCommune, lireConnexionCommune,
   reglerLesBarres, transportAppli, type CodeErreur,
 } from "./nextcloud/transport.ts";
 import { ChoixIngredient } from "./pages/ChoixIngredient.tsx";
@@ -366,7 +366,7 @@ export function Application() {
   }, []);
 
   /**
-   * Après la connexion, par Nextcloud ou à la main : vérifier le compte. Une première connexion choisit ensuite son
+   * Après la connexion par Nextcloud : vérifier le compte. Une première connexion choisit ensuite son
    * dossier en naviguant dans le Nextcloud ; une reconnexion garde le sien et termine tout de suite.
    */
   const apresConnexion = async (nette: Connexion, gardeDansLeCoffre: boolean): Promise<boolean> => {
@@ -445,28 +445,19 @@ export function Application() {
     void synchroniserMaintenant(maniere === "rejoindre" ? { recettes: "retirer", rejoindre: true } : undefined);
     return true;
   };
-  /** Secours : un mot de passe d'application saisi à la main. */
-  const seConnecter = async (c: Connexion, motDePasse: string): Promise<boolean> => {
-    const nette: Connexion = { adresse: c.adresse.trim(), utilisateur: c.utilisateur.trim(), dossier: dossierNet(c.dossier) };
-    setSync((x) => ({ ...x, enCours: true, erreur: null }));
-    let gardeDansLeCoffre: boolean;
-    try {
-      gardeDansLeCoffre = await configurerPasserelle(nette.adresse, nette.utilisateur, motDePasse);
-    } catch (e) {
-      setSync((x) => ({ ...x, enCours: false, erreur: erreurDe(e) }));
-      return false;
-    }
-    return apresConnexion(nette, gardeDansLeCoffre);
-  };
-  /** Le Login Flow v2 : la page de connexion de Nextcloud s'ouvre dans le navigateur ; l'appli attend la réponse. */
-  const seConnecterParNextcloud = async (adresse: string): Promise<void> => {
+  /**
+   * Le Login Flow v2 : la page de connexion de Nextcloud s'ouvre dans le navigateur ; l'appli attend la réponse.
+   * `reprise` : une connexion commencée avant que l'appli soit fermée, retrouvée au lancement ; sa page est déjà
+   * ouverte, il ne reste qu'à attendre, le temps qui lui reste.
+   */
+  const seConnecterParNextcloud = async (adresse: string, reprise?: { page: string; reste: number }): Promise<void> => {
     const annule = tentatives.commencer();
     setAttente(true);
     setSync((x) => ({ ...x, erreur: null }));
     try {
-      const page = await ouvrirConnexion(adresse.trim());
+      const page = reprise ? reprise.page : await ouvrirConnexion(adresse.trim());
       if (annule()) return;
-      const c = await attendreLaConnexion(() => attendreConnexion(page), { annule });
+      const c = await attendreLaConnexion(() => attendreConnexion(page), reprise ? { annule, delai: reprise.reste * 1000 } : { annule });
       if (annule()) return;
       if (!c) {
         setSync((x) => ({ ...x, erreur: { code: "serveur", message: "La connexion n’a pas été faite à temps dans le navigateur. Recommencez." } }));
@@ -492,10 +483,22 @@ export function Application() {
     // D'abord la connexion commune de l'ordinateur : une fenêtre ouverte après l'onglet prend la sienne.
     await suivreLAppli();
     const c = connexionRef.current;
-    if (!c || !dansLAppli()) return;
+    if (!dansLAppli()) return;
+    // Une connexion commencée avant que l'appli soit fermée (le navigateur était ouvert) : l'attente reprend.
+    const reprendreLAttente = async () => {
+      const enCours = await reprendreConnexion();
+      if (enCours) void seConnecterParNextcloud("", enCours);
+    };
+    if (!c) {
+      void reprendreLAttente();
+      return;
+    }
     void reprendrePasserelle(c.adresse, c.utilisateur).then((ok) => {
       setGarde(ok);
-      if (!ok) return;
+      if (!ok) {
+        void reprendreLAttente();
+        return;
+      }
       pretRef.current = true;
       setPret(true);
       void synchroniserMaintenant();
@@ -936,7 +939,6 @@ export function Application() {
         aEnvoyer={aEnvoyer}
         texteAEnvoyer={texteAEnvoyer(enAttente)}
         surRetour={() => (window.history.state ? window.history.back() : aller(LISTE))}
-        surConnecter={seConnecter}
         surConnecterParNextcloud={(adresse) => { void seConnecterParNextcloud(adresse); }}
         choixAFaire={choixAFaire ? { adresse: choixAFaire.nette.adresse, utilisateur: choixAFaire.nette.utilisateur } : null}
         lister={(d) => listerDossier(transportAppli, d)}

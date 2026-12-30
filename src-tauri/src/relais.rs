@@ -31,18 +31,18 @@ use tauri::{AppHandle, Manager, Wry};
 
 use crate::hubeau::{hubeau_demander, Hubeau};
 use crate::nextcloud::{
-    nextcloud_configurer, nextcloud_connexion_annuler, nextcloud_connexion_attendre, nextcloud_connexion_ouvrir, nextcloud_oublier,
+    nextcloud_connexion_annuler, nextcloud_connexion_attendre, nextcloud_connexion_ouvrir, nextcloud_connexion_reprendre, nextcloud_oublier,
     nextcloud_reprendre, nextcloud_requete, Nextcloud, Requete,
 };
 
 pub const PORT: u16 = 47180;
 /// Les commandes que l'onglet peut demander : celles de la passerelle, rien d'autre.
 pub const COMMANDES: [&str; 13] = [
-    "nextcloud_configurer",
     "nextcloud_reprendre",
     "nextcloud_oublier",
     "nextcloud_connexion_ouvrir",
     "nextcloud_connexion_attendre",
+    "nextcloud_connexion_reprendre",
     "nextcloud_connexion_annuler",
     "nextcloud_requete",
     "hubeau_demander",
@@ -344,15 +344,12 @@ fn en_json<T: serde::Serialize>(v: Result<T, String>) -> Result<Value, String> {
 async fn executer(app: &AppHandle<Wry>, commande: &str, args: Value) -> Result<Value, String> {
     let nc = || app.state::<Nextcloud>();
     match commande {
-        "nextcloud_configurer" => en_json(nextcloud_configurer(app.clone(), nc(), texte(&args, "adresse")?, texte(&args, "utilisateur")?, texte(&args, "motDePasse")?).await),
         "nextcloud_reprendre" => en_json(nextcloud_reprendre(app.clone(), nc(), texte(&args, "adresse")?, texte(&args, "utilisateur")?).await),
         "nextcloud_oublier" => en_json(nextcloud_oublier(app.clone(), nc()).await),
         "nextcloud_connexion_ouvrir" => en_json(nextcloud_connexion_ouvrir(app.clone(), nc(), texte(&args, "adresse")?).await),
         "nextcloud_connexion_attendre" => en_json(nextcloud_connexion_attendre(app.clone(), nc(), texte(&args, "page")?).await),
-        "nextcloud_connexion_annuler" => {
-            nextcloud_connexion_annuler(nc());
-            Ok(Value::Null)
-        }
+        "nextcloud_connexion_reprendre" => en_json(nextcloud_connexion_reprendre(app.clone(), nc()).await),
+        "nextcloud_connexion_annuler" => en_json(nextcloud_connexion_annuler(app.clone(), nc()).await),
         "nextcloud_requete" => {
             let requete: Requete = serde_json::from_value(args.get("requete").cloned().unwrap_or(Value::Null)).map_err(|e| format!("requete: {e}"))?;
             en_json(nextcloud_requete(nc(), requete).await)

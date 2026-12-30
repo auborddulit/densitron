@@ -2,8 +2,8 @@
 //
 // Se connecter au Nextcloud (demandes 6a et 6b). Par le Login Flow v2 : la page de connexion de Nextcloud s'ouvre dans
 // le navigateur, l'appli attend la réponse, et le mot de passe d'application va droit dans la passerelle et le coffre
-// du système, sans passer par la page. En secours : un mot de passe d'application saisi à la main. Dans les deux cas,
-// on vérifie ensuite que le Nextcloud accepte le compte.
+// du système, sans passer par la page. C'est la seule façon de se connecter (ticket n° 115). On vérifie ensuite que
+// le Nextcloud accepte le compte.
 
 import { CORPS_PROPFIND } from "./propfind.ts";
 import { ErreurNextcloud, type Transport } from "./transport.ts";

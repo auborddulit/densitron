@@ -14,8 +14,10 @@
 //   de la page ne peut donc ni lire ni toucher le reste du Nextcloud.
 //
 // Le mot de passe d'application ne passe jamais par la page : il arrive par le Login Flow v2 de Nextcloud (la page de
-// connexion s'ouvre dans le navigateur, double authentification comprise), ou, en secours, saisi à la main ; il est
+// connexion s'ouvre dans le navigateur, double authentification comprise), et par lui seul (ticket n° 115) ; il est
 // gardé ici en mémoire et dans le coffre du système (coffre.rs), d'où il revient au lancement suivant (demande 6b).
+// Se déconnecter le retire aussi du Nextcloud (`revoquer`). Une connexion en cours dort dans le coffre, pour reprendre
+// si l'appli est fermée pendant que le navigateur est ouvert (`nextcloud_connexion_reprendre`).
 // Les certificats auto-signés et le HTTP local sont reportés : le Nextcloud utilisé a un vrai certificat
 // (décidé le 3 décembre 2026).
 //
@@ -23,7 +25,7 @@
 // cryptographie de ring : rien ne dépend du système, ce qui donne le même comportement sur Linux et Android.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
@@ -56,6 +58,8 @@ pub struct Reponse {
 }
 
 struct Configuration {
+    /// Le serveur lui-même, fini par « / » : c'est là que se retire le mot de passe d'application.
+    base: Url,
     racine: Url,
     utilisateur: String,
     mot_de_passe: String,
@@ -67,6 +71,35 @@ struct Ouverture {
     base: Url,
     sondage: Url,
     jeton: String,
+    /// L'heure (secondes depuis 1970) après laquelle Nextcloud a oublié cette connexion.
+    limite: u64,
+}
+
+/// Une connexion en cours, telle qu'elle dort dans le coffre du système.
+#[derive(Serialize, Deserialize)]
+struct OuvertureGardee {
+    page: String,
+    base: String,
+    sondage: String,
+    jeton: String,
+    limite: u64,
+}
+
+/// Ce que la page apprend d'une connexion en cours retrouvée au lancement : la page ouverte dans le navigateur, et les
+/// secondes qui restent pour la finir. Jamais le jeton.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct EnCours {
+    pub page: String,
+    pub reste: u64,
+}
+
+/// Nextcloud garde une connexion en cours vingt minutes.
+pub const DUREE_DE_L_OUVERTURE: u64 = 20 * 60;
+/// La clé du coffre où dort la connexion en cours.
+const CLE_OUVERTURE: &str = "connexion-en-cours";
+
+fn maintenant() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 pub struct Nextcloud {
@@ -247,6 +280,33 @@ pub fn lire_identifiants(json: &str, base: &Url) -> Result<(String, String), Str
     Ok((f.login_name, f.app_password))
 }
 
+/// Une connexion en cours, écrite pour le coffre.
+fn ecrire_ouverture_gardee(o: &Ouverture) -> String {
+    let g = OuvertureGardee { page: o.page.to_string(), base: o.base.to_string(), sondage: o.sondage.to_string(), jeton: o.jeton.clone(), limite: o.limite };
+    serde_json::to_string(&g).unwrap_or_default()
+}
+
+/// Une connexion en cours, relue du coffre, avec les mêmes exigences qu'à son ouverture : un serveur en HTTPS, la page
+/// et le sondage chez lui, un jeton. Expirée (ou datée de plus de vingt minutes dans l'avenir), elle ne vaut plus rien.
+fn lire_ouverture_gardee(json: &str, maintenant: u64) -> Option<Ouverture> {
+    let g: OuvertureGardee = serde_json::from_str(json).ok()?;
+    let base = base_du_serveur(&g.base).ok()?;
+    let page = Url::parse(&g.page).ok()?;
+    let sondage = Url::parse(&g.sondage).ok()?;
+    if !meme_serveur(&page, &base) || !meme_serveur(&sondage, &base) || g.jeton.is_empty() {
+        return None;
+    }
+    if g.limite <= maintenant || g.limite > maintenant + DUREE_DE_L_OUVERTURE {
+        return None;
+    }
+    Some(Ouverture { page, base, sondage, jeton: g.jeton, limite: g.limite })
+}
+
+/// Où retirer le mot de passe d'application : https://serveur[/sous-dossier]/ocs/v2.php/core/apppassword.
+pub fn adresse_de_revocation(base: &Url) -> Result<Url, String> {
+    base.join("ocs/v2.php/core/apppassword").map_err(|e| erreur("adresse", e))
+}
+
 /// La racine WebDAV des fichiers d'un compte : https://serveur[/sous-dossier]/remote.php/dav/files/<compte>/.
 pub fn racine_webdav(adresse: &str, utilisateur: &str) -> Result<Url, String> {
     let mut url = base_du_serveur(adresse)?;
@@ -353,10 +413,11 @@ impl Nextcloud {
 
     pub fn configurer(&self, adresse: &str, utilisateur: &str, mot_de_passe: &str) -> Result<(), String> {
         let racine = racine_webdav(adresse, utilisateur)?;
+        let base = base_du_serveur(adresse)?;
         if mot_de_passe.is_empty() {
             return Err(erreur("adresse", "mot de passe d'application vide"));
         }
-        let c = Configuration { racine, utilisateur: utilisateur.trim().to_string(), mot_de_passe: mot_de_passe.to_string() };
+        let c = Configuration { base, racine, utilisateur: utilisateur.trim().to_string(), mot_de_passe: mot_de_passe.to_string() };
         *self.configuration.lock().map_err(|_| erreur("non-configure", "état illisible"))? = Some(Arc::new(c));
         Ok(())
     }
@@ -383,8 +444,50 @@ impl Nextcloud {
         }
         let texte = r.text().await.map_err(|e| erreur("reseau", e))?;
         let (page, sondage, jeton) = lire_ouverture(&texte, &base)?;
-        *self.ouverture.lock().map_err(|_| erreur("non-configure", "état illisible"))? = Some(Arc::new(Ouverture { page: page.clone(), base, sondage, jeton }));
+        *self.ouverture.lock().map_err(|_| erreur("non-configure", "état illisible"))? = Some(Arc::new(Ouverture { page: page.clone(), base, sondage, jeton, limite: maintenant() + DUREE_DE_L_OUVERTURE }));
         Ok(page)
+    }
+
+    /// La connexion en cours, écrite pour le coffre ; rien s'il n'y en a pas.
+    fn ouverture_a_garder(&self) -> Option<String> {
+        self.ouverture.lock().ok()?.as_ref().map(|o| ecrire_ouverture_gardee(o))
+    }
+
+    /// La connexion en cours, si elle n'a pas expiré : sa page, et les secondes qui restent.
+    fn en_cours(&self) -> Option<EnCours> {
+        let mut o = self.ouverture.lock().ok()?;
+        let m = maintenant();
+        if o.as_ref().is_some_and(|c| c.limite <= m) {
+            *o = None;
+        }
+        o.as_ref().map(|c| EnCours { page: c.page.to_string(), reste: c.limite - m })
+    }
+
+    /// Reprend une connexion en cours relue du coffre. Faux si elle ne vaut plus rien.
+    fn reprendre_ouverture(&self, json: &str) -> bool {
+        let Some(o) = lire_ouverture_gardee(json, maintenant()) else { return false };
+        match self.ouverture.lock() {
+            Ok(mut courante) => {
+                *courante = Some(Arc::new(o));
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Retire du Nextcloud le mot de passe d'application de la connexion en cours (se déconnecter, renoncer). Au
+    /// mieux : sans réseau, il reste sur le serveur, où l'utilisateur peut le retirer lui-même. Jamais d'erreur.
+    pub async fn revoquer(&self) -> bool {
+        let Ok(c) = self.configuration() else { return false };
+        let Ok(url) = adresse_de_revocation(&c.base) else { return false };
+        self.client
+            .delete(url)
+            .basic_auth(&c.utilisateur, Some(&c.mot_de_passe))
+            .header("OCS-APIRequest", "true")
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success())
     }
 
     /// Le Login Flow v2, attente : une demande ; rien tant que la connexion n'est pas faite dans le navigateur.
@@ -474,14 +577,6 @@ pub fn raison_du_coffre(reponse: &str, mot_de_passe: &str) -> String {
     sans_secret.chars().map(|c| if c.is_control() { ' ' } else { c }).take(200).collect::<String>().trim().to_string()
 }
 
-/// Saisie à la main d'un mot de passe d'application (secours) : configure la passerelle et le garde dans le coffre.
-#[tauri::command]
-pub async fn nextcloud_configurer<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>, adresse: String, utilisateur: String, mot_de_passe: String) -> Result<bool, String> {
-    etat.configurer(&adresse, &utilisateur, &mot_de_passe)?;
-    let passerelle: &Nextcloud = &etat;
-    Ok(garder(&app, passerelle, &mot_de_passe).is_ok())
-}
-
 /// Au lancement : reprend le mot de passe gardé dans le coffre, s'il y en a un.
 #[tauri::command]
 pub async fn nextcloud_reprendre<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>, adresse: String, utilisateur: String) -> Result<bool, String> {
@@ -500,14 +595,17 @@ pub async fn nextcloud_reprendre<R: Runtime>(app: AppHandle<R>, etat: tauri::Sta
     }
 }
 
-/// Se déconnecter (ou renoncer) : la passerelle oublie le compte, et le coffre efface le mot de passe.
+/// Se déconnecter (ou renoncer) : le Nextcloud retire le mot de passe d'application (au mieux), la passerelle oublie
+/// le compte, et le coffre efface le mot de passe.
 /// Comme les autres commandes du coffre, elle tourne hors du fil de la fenêtre : le coffre peut demander qu'on le
 /// déverrouille.
 #[tauri::command]
 pub async fn nextcloud_oublier<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>) -> Result<(), String> {
+    etat.revoquer().await;
     if let Some(cle) = etat.cle_du_coffre() {
         let _ = coffre::effacer(&app, &cle);
     }
+    let _ = coffre::effacer(&app, CLE_OUVERTURE);
     etat.annuler();
     etat.oublier();
     Ok(())
@@ -518,6 +616,11 @@ pub async fn nextcloud_oublier<R: Runtime>(app: AppHandle<R>, etat: tauri::State
 pub async fn nextcloud_connexion_ouvrir<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>, adresse: String) -> Result<String, String> {
     use tauri_plugin_opener::OpenerExt;
     let page = etat.ouvrir(&adresse).await?;
+    // La connexion en cours dort dans le coffre : l'appli fermée pendant que le navigateur est ouvert la retrouvera.
+    // Sans coffre, rien n'est gardé, et il faudra recommencer.
+    if let Some(a_garder) = etat.ouverture_a_garder() {
+        let _ = coffre::ecrire(&app, CLE_OUVERTURE, &a_garder);
+    }
     app.opener().open_url(page.as_str(), None::<&str>).map_err(|e| erreur("navigateur", e))?;
     Ok(page.to_string())
 }
@@ -527,15 +630,35 @@ pub async fn nextcloud_connexion_ouvrir<R: Runtime>(app: AppHandle<R>, etat: tau
 #[tauri::command]
 pub async fn nextcloud_connexion_attendre<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>, page: String) -> Result<Option<Connecte>, String> {
     let Some((adresse, utilisateur, mot_de_passe)) = etat.attendre(&page).await? else { return Ok(None) };
+    let _ = coffre::effacer(&app, CLE_OUVERTURE);
     etat.configurer(&adresse, &utilisateur, &mot_de_passe)?;
     let passerelle: &Nextcloud = &etat;
     let coffre = garder(&app, passerelle, &mot_de_passe).err();
     Ok(Some(Connecte { adresse, utilisateur, garde: coffre.is_none(), coffre }))
 }
 
+/// Au lancement : une connexion commencée avant que l'appli soit fermée, s'il en reste une et qu'elle n'a pas expiré.
+/// La page reprend alors son attente.
 #[tauri::command]
-pub fn nextcloud_connexion_annuler(etat: tauri::State<'_, Nextcloud>) {
+pub async fn nextcloud_connexion_reprendre<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>) -> Result<Option<EnCours>, String> {
+    if let Some(e) = etat.en_cours() {
+        return Ok(Some(e));
+    }
+    if let Ok(Some(gardee)) = coffre::lire(&app, CLE_OUVERTURE) {
+        if etat.reprendre_ouverture(&gardee) {
+            return Ok(etat.en_cours());
+        }
+        let _ = coffre::effacer(&app, CLE_OUVERTURE);
+    }
+    Ok(None)
+}
+
+/// Renoncer à une connexion en cours : la passerelle et le coffre l'oublient.
+#[tauri::command]
+pub async fn nextcloud_connexion_annuler<R: Runtime>(app: AppHandle<R>, etat: tauri::State<'_, Nextcloud>) -> Result<(), String> {
     etat.annuler();
+    let _ = coffre::effacer(&app, CLE_OUVERTURE);
+    Ok(())
 }
 
 #[tauri::command]
@@ -659,6 +782,75 @@ mod essais {
         let ailleurs = r#"{"server":"https://autre.exemple.test","loginName":"alix","appPassword":"x"}"#;
         assert!(lire_identifiants(ailleurs, &base).is_err());
         assert!(lire_identifiants(r#"{"server":"https://cloud.exemple.test","loginName":"","appPassword":"x"}"#, &base).is_err());
+    }
+
+    #[test]
+    fn le_mot_de_passe_d_application_se_retire_sur_le_serveur_configure() {
+        let base = base_du_serveur("https://cloud.exemple.test").unwrap();
+        assert_eq!(adresse_de_revocation(&base).unwrap().as_str(), "https://cloud.exemple.test/ocs/v2.php/core/apppassword");
+        let sous_dossier = base_du_serveur("cloud.exemple.test/nextcloud").unwrap();
+        assert_eq!(adresse_de_revocation(&sous_dossier).unwrap().as_str(), "https://cloud.exemple.test/nextcloud/ocs/v2.php/core/apppassword");
+        // Sans compte configuré, rien ne part.
+        let n = Nextcloud::new().unwrap();
+        assert!(!tauri::async_runtime::block_on(n.revoquer()));
+    }
+
+    fn ouverture_d_essai(limite: u64) -> Ouverture {
+        Ouverture {
+            page: Url::parse("https://cloud.exemple.test/nextcloud/login/v2/flow/xyz").unwrap(),
+            base: base_du_serveur("https://cloud.exemple.test/nextcloud").unwrap(),
+            sondage: Url::parse("https://cloud.exemple.test/nextcloud/login/v2/poll").unwrap(),
+            jeton: "abc".into(),
+            limite,
+        }
+    }
+
+    #[test]
+    fn une_connexion_gardee_se_relit_telle_quelle() {
+        let o = lire_ouverture_gardee(&ecrire_ouverture_gardee(&ouverture_d_essai(1_600)), 1_000).unwrap();
+        assert_eq!(o.page.as_str(), "https://cloud.exemple.test/nextcloud/login/v2/flow/xyz");
+        assert_eq!(o.base.as_str(), "https://cloud.exemple.test/nextcloud/");
+        assert_eq!(o.sondage.as_str(), "https://cloud.exemple.test/nextcloud/login/v2/poll");
+        assert_eq!(o.jeton, "abc");
+        assert_eq!(o.limite, 1_600);
+    }
+
+    #[test]
+    fn une_connexion_gardee_expiree_illisible_ou_d_un_autre_serveur_est_refusee() {
+        let bonne = ecrire_ouverture_gardee(&ouverture_d_essai(1_600));
+        assert!(lire_ouverture_gardee(&bonne, 1_599).is_some());
+        // Expirée, ou datée de plus de vingt minutes dans l'avenir.
+        assert!(lire_ouverture_gardee(&bonne, 1_600).is_none());
+        assert!(lire_ouverture_gardee(&bonne, 1_600 - DUREE_DE_L_OUVERTURE - 1).is_none());
+        assert!(lire_ouverture_gardee("", 1_000).is_none());
+        assert!(lire_ouverture_gardee("{}", 1_000).is_none());
+        for (cle, valeur) in [
+            ("page", "https://autre.exemple.test/login/v2/flow/xyz"),
+            ("sondage", "https://autre.exemple.test/login/v2/poll"),
+            ("sondage", "http://cloud.exemple.test/nextcloud/login/v2/poll"),
+            ("base", "http://cloud.exemple.test/nextcloud/"),
+            ("jeton", ""),
+        ] {
+            let mut g: serde_json::Value = serde_json::from_str(&bonne).unwrap();
+            g[cle] = serde_json::Value::String(valeur.into());
+            assert!(lire_ouverture_gardee(&g.to_string(), 1_000).is_none(), "{cle} = {valeur}");
+        }
+    }
+
+    #[test]
+    fn une_connexion_reprise_donne_sa_page_et_le_temps_qui_reste() {
+        let n = Nextcloud::new().unwrap();
+        assert_eq!(n.en_cours(), None);
+        assert!(n.ouverture_a_garder().is_none());
+        assert!(!n.reprendre_ouverture("{}"));
+        assert!(n.reprendre_ouverture(&ecrire_ouverture_gardee(&ouverture_d_essai(maintenant() + 600))));
+        let e = n.en_cours().unwrap();
+        assert_eq!(e.page, "https://cloud.exemple.test/nextcloud/login/v2/flow/xyz");
+        assert!(e.reste > 590 && e.reste <= 600);
+        assert_eq!(serde_json::to_value(&e).unwrap()["page"], "https://cloud.exemple.test/nextcloud/login/v2/flow/xyz");
+        assert!(n.ouverture_a_garder().is_some());
+        n.annuler();
+        assert_eq!(n.en_cours(), None);
     }
 
     #[test]
