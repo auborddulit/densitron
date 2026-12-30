@@ -42,11 +42,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            nextcloud::nextcloud_configurer,
             nextcloud::nextcloud_reprendre,
             nextcloud::nextcloud_oublier,
             nextcloud::nextcloud_connexion_ouvrir,
             nextcloud::nextcloud_connexion_attendre,
+            nextcloud::nextcloud_connexion_reprendre,
             nextcloud::nextcloud_connexion_annuler,
             nextcloud::nextcloud_requete,
             hubeau::hubeau_demander,

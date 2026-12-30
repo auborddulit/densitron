@@ -82,15 +82,11 @@ const appeler = async <T,>(commande: string, args?: Record<string, unknown>): Pr
   }
 };
 
-/** Saisie à la main d'un mot de passe d'application : rend vrai s'il est gardé dans le coffre du système. */
-export const configurerPasserelle = (adresse: string, utilisateur: string, motDePasse: string): Promise<boolean> =>
-  appeler<boolean>("nextcloud_configurer", { adresse, utilisateur, motDePasse });
-
 /** Au lancement : reprend le mot de passe gardé dans le coffre ; faux s'il n'y en a pas. */
 export const reprendrePasserelle = (adresse: string, utilisateur: string): Promise<boolean> =>
   dansLAppli() ? appeler<boolean>("nextcloud_reprendre", { adresse, utilisateur }).catch(() => false) : Promise.resolve(false);
 
-/** La passerelle oublie le compte, et le coffre efface le mot de passe. */
+/** Le Nextcloud retire le mot de passe d'application (au mieux), la passerelle oublie le compte, et le coffre l'efface. */
 export async function oublierPasserelle(): Promise<void> {
   await invoquer("nextcloud_oublier").catch(() => undefined);
 }
@@ -103,6 +99,11 @@ export interface Connecte { adresse: string; utilisateur: string; garde: boolean
 export const ouvrirConnexion = (adresse: string): Promise<string> => appeler<string>("nextcloud_connexion_ouvrir", { adresse });
 /** Login Flow v2 : la connexion est-elle faite dans le navigateur ? */
 export const attendreConnexion = (page: string): Promise<Connecte | null> => appeler<Connecte | null>("nextcloud_connexion_attendre", { page });
+/** Ce que la page apprend d'une connexion en cours : sa page, et les secondes qui restent. Jamais le jeton. */
+export interface EnCours { page: string; reste: number }
+/** Au lancement : une connexion commencée avant que l'appli soit fermée, gardée dans le coffre ; null sinon. */
+export const reprendreConnexion = (): Promise<EnCours | null> =>
+  dansLAppli() ? appeler<EnCours | null>("nextcloud_connexion_reprendre").catch(() => null) : Promise.resolve(null);
 export async function annulerConnexion(): Promise<void> {
   await invoquer("nextcloud_connexion_annuler").catch(() => undefined);
 }

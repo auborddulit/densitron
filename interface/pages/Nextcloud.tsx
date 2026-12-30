@@ -2,8 +2,8 @@
 //
 // L'écran du Nextcloud. Se connecter (prototype) : la page de connexion de Nextcloud s'ouvre dans le navigateur, double
 // authentification comprise, et Densitron reçoit un mot de passe d'application, gardé dans le coffre du système
-// (Login Flow v2, demande 6b). En secours, un mot de passe d'application saisi à la main. Une fois relié :
-// synchroniser, se déconnecter. Dans un navigateur ouvert sans l'appli de bureau, le Nextcloud n'est pas joignable.
+// (Login Flow v2, demande 6b) : c'est la seule façon de se connecter (ticket n° 115). Une fois relié :
+// synchroniser, se déconnecter (le Nextcloud retire alors le mot de passe d'application). Dans un navigateur ouvert sans l'appli de bureau, le Nextcloud n'est pas joignable.
 
 import { useState } from "react";
 import { Fenetre } from "../composants.tsx";
@@ -42,7 +42,6 @@ interface Proprietes {
   /** Changer de dossier une fois connecté : déplacer tout, ou utiliser un dossier qui contient déjà Densitron. */
   surChangerDeDossier: (dossier: string, maniere: "deplacer" | "rejoindre") => Promise<boolean>;
   surRenoncer: () => void;
-  surConnecter: (c: Connexion, motDePasse: string) => Promise<boolean>;
   surSynchroniser: () => void;
   surDeconnecter: () => void;
 }
@@ -52,8 +51,6 @@ const dossierAffiche = (d: string) => (d.trim() ? d.trim().replace(/^\/+|\/+$/g,
 export function Nextcloud(p: Proprietes) {
   const { dansLAppli, connexion, pret, enCours, attente, garde, erreur, derniere, aEnvoyer } = p;
   const [adresse, setAdresse] = useState(connexion?.adresse ?? "https://");
-  const [utilisateur, setUtilisateur] = useState(connexion?.utilisateur ?? "");
-  const [motDePasse, setMotDePasse] = useState("");
   const [deconnexion, setDeconnexion] = useState(false);
   const [changer, setChanger] = useState(false);
   const [changement, setChangement] = useState(false);
@@ -61,11 +58,6 @@ export function Nextcloud(p: Proprietes) {
   const parNextcloud = (ev: React.FormEvent) => {
     ev.preventDefault();
     p.surConnecterParNextcloud(connexion?.adresse ?? adresse);
-  };
-  const aLaMain = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    const c = connexion ?? { adresse, utilisateur, dossier: "" };
-    if (await p.surConnecter(c, motDePasse)) setMotDePasse("");
   };
 
   return (
@@ -146,24 +138,10 @@ export function Nextcloud(p: Proprietes) {
             <p className="discret">
               Votre navigateur s’ouvre sur la page de connexion de Nextcloud, double authentification comprise. Densitron
               ne voit jamais votre mot de passe : il reçoit un mot de passe d’application, gardé dans le coffre du
-              système, que vous pouvez révoquer dans Nextcloud.
+              système. Il est retiré de votre Nextcloud quand vous vous déconnectez ici ; vous pouvez aussi le
+              révoquer dans Nextcloud.
             </p>
           </form>
-          <details className="carte pad">
-            <summary className="lien">Saisir un mot de passe d’application à la place</summary>
-            <form onSubmit={aLaMain}>
-              {!connexion && (
-                <label className="champ">Compte
-                  <input autoComplete="username" autoCapitalize="none" value={utilisateur} onChange={(e) => setUtilisateur(e.target.value)} required />
-                </label>
-              )}
-              <label className="champ">Mot de passe d’application
-                <input type="password" autoComplete="off" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} required />
-              </label>
-              <button type="submit" className="bouton secondaire" disabled={enCours || attente}>Se connecter</button>
-              <p className="discret">Créez-le dans Nextcloud, menu Paramètres personnels › Sécurité.</p>
-            </form>
-          </details>
         </>
       )}
       {dansLAppli && connexion && (
@@ -198,7 +176,7 @@ export function Nextcloud(p: Proprietes) {
       )}
       <Fenetre ouverte={deconnexion} titre="Se déconnecter ?" surFermer={() => setDeconnexion(false)}>
         <p>
-          Les recettes copiées sur cet appareil sont effacées, et le mot de passe d’application quitte le coffre. Elles restent sur le Nextcloud.
+          Les recettes copiées sur cet appareil sont effacées. Le mot de passe d’application quitte le coffre, et votre Nextcloud le retire. Les recettes restent sur le Nextcloud.
           {aEnvoyer > 0 && <b> Attention : des modifications n’ont pas encore été envoyées.</b>}
         </p>
         <div className="actions">
